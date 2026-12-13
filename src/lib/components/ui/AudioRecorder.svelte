@@ -50,8 +50,6 @@
   let handingOver = $state(false)
   let announcement = $state('')
   let microphones = $state.raw<MediaDeviceInfo[]>([])
-  // Without microphone permission the browser hides the devices behind one blank entry.
-  let microphonesHidden = $state(false)
   let deviceId = $state(readDeviceId())
   let container = $state<HTMLDivElement | null>(null)
 
@@ -139,15 +137,14 @@
     if (!env.mediaDevices) return
     try {
       const devices = await env.mediaDevices.enumerateDevices()
-      const inputs = devices.filter(device => device.kind === 'audioinput')
-      microphones = inputs.filter(device => device.deviceId)
-      microphonesHidden = inputs.length > microphones.length
+      microphones = devices.filter(device => device.kind === 'audioinput' && device.deviceId)
     } catch {
       microphones = []
     }
   }
 
-  // Asking for the microphone once makes the browser list them, so one can be chosen before recording.
+  // Browsers only list the microphones once the site may use one, so asking once lets one be
+  // chosen before the first recording.
   async function revealMicrophones(): Promise<void> {
     try {
       const stream = await env.mediaDevices!.getUserMedia({ audio: true })
@@ -206,11 +203,11 @@
 
 <!-- The microphone choice is rarely changed, so it sits behind a gear. -->
 {#snippet tools()}
-  {#if microphonesHidden || microphones.length > 1}
+  {#if env.mediaDevices}
     <details
       class="dropdown dropdown-top"
       ontoggle={e => {
-        if (e.currentTarget.open && microphonesHidden) void revealMicrophones()
+        if (e.currentTarget.open && !microphones.length) void revealMicrophones()
       }}
     >
       <summary
