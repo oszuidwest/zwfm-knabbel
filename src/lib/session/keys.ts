@@ -10,10 +10,14 @@ export type SessionAction = 'record' | 'retake' | 'next' | 'previous' | 'stop' |
 export function sessionAction(event: {
   key: string
   target?: EventTarget | null
+  repeat?: boolean
   altKey?: boolean
   ctrlKey?: boolean
   metaKey?: boolean
 }): SessionAction | null {
+  // A held key repeats; only the first press counts, or holding Enter would
+  // start and stop takes, and holding an arrow would race through stories.
+  if (event.repeat) return null
   if (event.altKey || event.ctrlKey || event.metaKey) return null
   if (isTextEntry(event.target) || inDialog(event.target)) return null
 
@@ -44,9 +48,10 @@ function isTag(target: EventTarget | null | undefined, ...tags: string[]): boole
   return !!tag && tags.includes(tag)
 }
 
+/** Inside a dialog on top of the session, such as the text editor; not the session itself. */
 function inDialog(target: EventTarget | null | undefined): boolean {
   return !!(target as { closest?: (selector: string) => unknown } | null | undefined)?.closest?.(
-    'dialog'
+    'dialog:not([data-session])'
   )
 }
 

@@ -10,6 +10,14 @@ export interface PendingTake {
   file: Blob
   fileName: string
   createdAt: number
+  /** The story as it was when the take was made, to spot later changes. */
+  storyUpdatedAt?: string
+  storyStatus?: string
+  /** The browser tab that recorded it, so another live tab leaves it alone. */
+  tabId?: string
+  /** The last upload failed for a reason a retry will not fix. */
+  permanent?: boolean
+  error?: string
 }
 
 export interface TakeStore {

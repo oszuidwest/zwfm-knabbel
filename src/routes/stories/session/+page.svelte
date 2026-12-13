@@ -1,24 +1,30 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
-  import { getStories, patchStoriesId, postStoriesIdAudio } from '#lib/api/generated/sdk.gen.js'
-  import { getUploadFailure } from '#lib/api/client.js'
-  import { getAuthContext } from '#lib/stores/auth.svelte.js'
+  import { onDestroy, onMount } from 'svelte'
+  import {
+    getStories,
+    getStoriesId,
+    patchStoriesId,
+    postStoriesIdAudio,
+  } from '#lib/api/generated/sdk.gen.js'
+  import { ApiError } from '#lib/api/client.js'
   import { toast } from '#lib/stores/toast.js'
-  import { Mic, RefreshCw } from '#lib/components/icons.js'
+  import { Mic, RefreshCw, Trash2, Upload } from '#lib/components/icons.js'
   import { PageHeader } from '#lib/components/ui/index.js'
+  import { browserEnvironment, Recorder } from '#lib/audio/recorder.js'
+  import { describeUploadFailure } from '#lib/session/failure.js'
+  import { assessLeftover, leftoverTakes, type LeftoverAssessment } from '#lib/session/leftover.js'
   import { buildQueue, recordableVoices } from '#lib/session/queue.js'
   import { COUNTDOWN_KEY, DEVICE_KEY, VOICE_KEY, readPref, writePref } from '#lib/session/prefs.js'
-  import { mayActivate } from '#lib/session/story-edit.js'
-  import { openTakeStore } from '#lib/session/take-store.js'
+  import { holdTabLock, liveTabIds, TAB_ID } from '#lib/session/tabs.js'
+  import { openTakeStore, type PendingTake, type TakeStore } from '#lib/session/take-store.js'
   import { UploadQueue, type UploadItem } from '#lib/session/uploads.js'
-  import { toLocalDateString } from '#lib/utils/format.js'
+  import { formatDateTime, toLocalDateString } from '#lib/utils/format.js'
   import { resolveInternalHref } from '#lib/utils/routes.js'
   import type { Story, Voice } from '#lib/types/index.js'
   import MicCheck from './MicCheck.svelte'
   import SessionReader from './SessionReader.svelte'
 
   let { data } = $props()
-  const auth = getAuthContext()
 
   type Phase = 'voice' | 'check' | 'reading' | 'summary'
 
@@ -29,61 +35,123 @@
   let empty = $state(false)
   let deviceId = $state(readPref(DEVICE_KEY))
   let countdown = $state(readPref(COUNTDOWN_KEY) === '1')
-  let leftover = $state(0)
   let persistent = $state(true)
   let counts = $state({ saved: 0, failed: 0, busy: 0 })
+  let unprotected = $state(0)
   let failedItems = $state.raw<UploadItem[]>([])
   let uploadStatus = $state.raw(new Map<number, UploadItem['status']>())
   let uploads = $state.raw<UploadQueue | null>(null)
+  let leftover = $state.raw<PendingTake[]>([])
+  let assessments = $state.raw<LeftoverAssessment[] | null>(null)
+  let assessing = $state(false)
+  let reader = $state<SessionReader | null>(null)
+  let recorderUnsaved = $state(false)
+
+  let store: TakeStore | null = null
 
   const voices = $derived(recordableVoices(data.voices))
   const rememberedVoiceId = Number(readPref(VOICE_KEY)) || undefined
-  const canActivate = $derived(mayActivate(auth))
+
+  // Kept open for the whole session, so a take starts the moment it is asked
+  // for and the meter moves between takes.
+  const recorder = new Recorder(
+    browserEnvironment(),
+    () => {
+      // Sound kept so far; a countdown keeps none yet.
+      recorderUnsaved = ['recording', 'stopping', 'recorded'].includes(recorder.state)
+      reader?.sync()
+    },
+    { keepOpen: true }
+  )
 
   function syncUploads(): void {
     if (!uploads) return
     counts = uploads.counts
+    unprotected = uploads.unprotected
     failedItems = uploads.items.filter(item => item.status === 'failed')
     uploadStatus = new Map(uploads.items.map(item => [item.take.storyId, item.status]))
+    reader?.sync()
   }
 
   onMount(() => {
     let disposed = false
-    void openTakeStore().then(async store => {
+    holdTabLock()
+    void openTakeStore().then(async opened => {
       if (disposed) return
-      persistent = store.persistent
+      store = opened
+      persistent = opened.persistent
       uploads = new UploadQueue(
-        store,
+        opened,
         {
           upload: (storyId, file) =>
             postStoriesIdAudio({ path: { id: storyId }, body: { audio: file } }),
           activate: storyId =>
             patchStoriesId({ path: { id: storyId }, body: { status: 'active' } }),
-          describe: err => getUploadFailure(err) ?? 'Upload mislukt',
+          describe: describeUploadFailure,
         },
         syncUploads
       )
-      leftover = (await store.list()).length
+      // Takes of a tab that is still open are that tab's business.
+      leftover = leftoverTakes(await opened.list(), TAB_ID, await liveTabIds())
     })
     return () => {
       disposed = true
     }
   })
 
-  // Takes are kept in the browser until uploaded, but a closing tab still asks
-  // while uploads run or the reader is recording.
+  onDestroy(() => recorder.dispose())
+
+  // Takes are kept in the browser until uploaded, but closing still asks while
+  // uploads run, while a take exists only in memory, or while recording.
   $effect(() => {
-    if (counts.busy === 0 && phase !== 'reading') return
+    if (counts.busy === 0 && unprotected === 0 && !recorderUnsaved) return
     const warn = (event: BeforeUnloadEvent) => event.preventDefault()
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   })
 
-  async function resumeLeftover(): Promise<void> {
+  async function assessLeftovers(): Promise<void> {
+    assessing = true
+    try {
+      assessments = await Promise.all(
+        leftover.map(async take => {
+          let story: Story | null = null
+          try {
+            story = await getStoriesId({ path: { id: take.storyId } })
+          } catch (err) {
+            if (!(err instanceof ApiError && err.status === 404)) throw err
+          }
+          return assessLeftover(take, story)
+        })
+      )
+    } catch {
+      toast.error('Kon de berichten van de vorige sessie niet controleren')
+    } finally {
+      assessing = false
+    }
+  }
+
+  function settleLeftover(take: PendingTake): void {
+    leftover = leftover.filter(candidate => candidate.id !== take.id)
+    assessments = assessments?.filter(assessment => assessment.take.id !== take.id) ?? null
+    if (leftover.length === 0) assessments = null
+  }
+
+  async function uploadLeftover(assessment: LeftoverAssessment): Promise<void> {
     if (!uploads) return
-    const count = await uploads.resume()
-    leftover = 0
-    toast.info(`${count} ${count === 1 ? 'opname wordt' : 'opnames worden'} alsnog geüpload`)
+    await uploads.adopt({ ...assessment.take, activate: assessment.activate })
+    settleLeftover(assessment.take)
+  }
+
+  async function discardLeftover(take: PendingTake): Promise<void> {
+    await store?.delete(take.id).catch(() => {})
+    settleLeftover(take)
+  }
+
+  async function uploadSafeLeftovers(): Promise<void> {
+    for (const assessment of assessments ?? []) {
+      if (assessment.kind === 'safe') await uploadLeftover(assessment)
+    }
   }
 
   async function chooseVoice(chosen: Voice): Promise<void> {
@@ -108,6 +176,25 @@
       loading = false
     }
   }
+
+  // Called from the click on "Begin": opening the microphone there is what
+  // Safari needs to let audio run.
+  function startReading(): void {
+    void recorder.open(deviceId || undefined)
+    phase = 'reading'
+  }
+
+  function endSession(): void {
+    recorder.close()
+    phase = 'summary'
+  }
+
+  const kindLabels: Record<LeftoverAssessment['kind'], string> = {
+    safe: 'Klaar om te uploaden',
+    changed: 'Gewijzigd',
+    gone: 'Bestaat niet meer',
+    failed: 'Geweigerd',
+  }
 </script>
 
 <PageHeader
@@ -115,24 +202,83 @@
   subtitle={voice ? voice.name : 'Spreek je berichten achter elkaar in'}
 />
 
-{#if leftover > 0 && uploads}
-  <div
-    class="mt-4 alert alert-warning"
+{#if leftover.length > 0 && uploads && phase !== 'reading'}
+  <section
+    class="mt-4 alert flex-col items-stretch alert-warning"
     role="alert"
   >
-    <span>
-      {leftover}
-      {leftover === 1 ? 'opname uit een vorige sessie is' : 'opnames uit een vorige sessie zijn'} nog
-      niet geüpload.
-    </span>
-    <button
-      type="button"
-      class="btn btn-sm"
-      onclick={resumeLeftover}
-    >
-      Nu uploaden
-    </button>
-  </div>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <span>
+        {leftover.length}
+        {leftover.length === 1
+          ? 'opname uit een vorige sessie is'
+          : 'opnames uit een vorige sessie zijn'} nog niet geüpload.
+      </span>
+      {#if !assessments}
+        <button
+          type="button"
+          class="btn btn-sm"
+          onclick={assessLeftovers}
+          disabled={assessing}
+        >
+          {#if assessing}<span class="loading loading-sm loading-spinner"></span>{/if}
+          Bekijken
+        </button>
+      {:else if assessments.some(assessment => assessment.kind === 'safe')}
+        <button
+          type="button"
+          class="btn btn-sm"
+          onclick={uploadSafeLeftovers}
+        >
+          Alle veilige uploaden
+        </button>
+      {/if}
+    </div>
+    {#if assessments}
+      <ul class="flex flex-col gap-2">
+        {#each assessments as assessment (assessment.take.id)}
+          <li
+            class="flex flex-wrap items-center gap-2 rounded-box bg-base-100 p-2 text-base-content"
+          >
+            <div class="min-w-0 flex-1">
+              <strong>{assessment.take.storyTitle}</strong>
+              <span class="text-sm text-base-content/60">
+                · opgenomen {formatDateTime(new Date(assessment.take.createdAt).toISOString())}
+                · {kindLabels[assessment.kind]}
+              </span>
+              {#if assessment.reason}
+                <p class="text-sm">{assessment.reason}</p>
+              {/if}
+            </div>
+            {#if assessment.kind !== 'gone'}
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                onclick={() => uploadLeftover(assessment)}
+              >
+                <Upload
+                  aria-hidden="true"
+                  class="h-4 w-4"
+                />
+                {assessment.kind === 'safe' ? 'Uploaden' : 'Toch uploaden'}
+              </button>
+            {/if}
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              onclick={() => discardLeftover(assessment.take)}
+            >
+              <Trash2
+                aria-hidden="true"
+                class="h-4 w-4"
+              />
+              Weggooien
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </section>
 {/if}
 
 {#if !persistent}
@@ -179,18 +325,19 @@
     <MicCheck
       bind:deviceId
       bind:countdown
-      onstart={() => (phase = 'reading')}
+      onstart={startReading}
     />
   </div>
 {:else if phase === 'reading' && uploads}
   <SessionReader
+    bind:this={reader}
     bind:stories
     bind:countdown
     {uploads}
+    {recorder}
     {uploadStatus}
-    {canActivate}
     {deviceId}
-    onfinish={() => (phase = 'summary')}
+    onfinish={endSession}
   />
 {:else if phase === 'summary'}
   <section
@@ -202,22 +349,49 @@
       {counts.saved} opgeslagen, {counts.failed} mislukt{#if counts.busy > 0}, {counts.busy} nog bezig{/if}
     </p>
     {#if failedItems.length > 0}
-      <ul class="list-inside list-disc text-sm">
+      <ul class="flex flex-col gap-2 text-sm">
         {#each failedItems as item (item.take.id)}
-          <li><strong>{item.take.storyTitle}</strong>: {item.error}</li>
+          <li class="flex flex-wrap items-center gap-2">
+            <span class="min-w-0 flex-1">
+              <strong>{item.take.storyTitle}</strong>: {item.error}
+              {#if item.permanent}<span class="text-base-content/60">
+                  (opnieuw proberen helpt niet)
+                </span>{/if}
+            </span>
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs"
+              onclick={() => uploads?.discard(item.take.id)}
+            >
+              <Trash2
+                aria-hidden="true"
+                class="h-3 w-3"
+              />
+              Weggooien
+            </button>
+          </li>
         {/each}
       </ul>
-      <button
-        type="button"
-        class="btn w-fit btn-warning"
-        onclick={() => uploads?.retryFailed()}
-      >
-        <RefreshCw
-          aria-hidden="true"
-          class="h-4 w-4"
-        />
-        Mislukte opnieuw proberen
-      </button>
+      {#if failedItems.some(item => !item.permanent)}
+        <button
+          type="button"
+          class="btn w-fit btn-warning"
+          onclick={() => uploads?.retryFailed()}
+        >
+          <RefreshCw
+            aria-hidden="true"
+            class="h-4 w-4"
+          />
+          Mislukte opnieuw proberen
+        </button>
+      {/if}
+    {/if}
+    {#if unprotected > 0}
+      <p class="text-sm text-warning">
+        {unprotected}
+        {unprotected === 1 ? 'opname staat' : 'opnames staan'} alleen in dit venster. Sluit het niet voordat
+        {unprotected === 1 ? 'hij is' : 'ze zijn'} geüpload.
+      </p>
     {/if}
     <div class="flex flex-wrap gap-2">
       <button

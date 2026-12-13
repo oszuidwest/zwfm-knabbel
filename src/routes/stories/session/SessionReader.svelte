@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, tick } from 'svelte'
+  import { onDestroy, tick, untrack } from 'svelte'
   import {
     ArrowLeft,
     ArrowRight,
@@ -12,26 +12,25 @@
     X,
   } from '#lib/components/icons.js'
   import { LevelMeter, Modal } from '#lib/components/ui/index.js'
-  import { browserEnvironment, Recorder, type RecorderState } from '#lib/audio/recorder.js'
+  import type { Recorder, RecorderState } from '#lib/audio/recorder.js'
   import { putStoriesId } from '#lib/api/generated/sdk.gen.js'
-  import { getUploadFailure } from '#lib/api/client.js'
-  import { toast } from '#lib/stores/toast.js'
-  import { takeWarnings } from '#lib/session/checks.js'
+  import { showModal } from '#lib/utils/dialog.js'
+  import { SessionController } from '#lib/session/controller.js'
   import { fitFontSize } from '#lib/session/fit.js'
-  import { sessionAction, type SessionAction } from '#lib/session/keys.js'
   import { COUNTDOWN_KEY, writePref } from '#lib/session/prefs.js'
   import { saveStoryText } from '#lib/session/story-edit.js'
+  import { TAB_ID } from '#lib/session/tabs.js'
   import type { UploadItem, UploadQueue } from '#lib/session/uploads.js'
   import { formatDuration } from '#lib/utils/format.js'
-  import { estimateReadingSeconds } from '#lib/utils/reading.js'
   import type { Story } from '#lib/types/index.js'
 
   interface Props {
     stories: Story[]
     uploads: UploadQueue
+    /** The session's recorder, opened from the click that started the session. */
+    recorder: Recorder
     /** Upload state per story id, kept current by the page. */
     uploadStatus: Map<number, UploadItem['status']>
-    canActivate: boolean
     deviceId: string
     countdown: boolean
     /** Called when the session ends; uploads carry on in the background. */
@@ -41,8 +40,8 @@
   let {
     stories = $bindable(),
     uploads,
+    recorder,
     uploadStatus,
-    canActivate,
     deviceId,
     countdown = $bindable(),
     onfinish,
@@ -51,29 +50,52 @@
   const MIN_FONT = 20
   const MAX_FONT = 80
   const COUNTDOWN_SECONDS = 3
+  // A tab out of sight for this long gives the microphone back.
+  const HIDDEN_RELEASE_MS = 60_000
 
   let index = $state(0)
+  let saving = $state(false)
+  let warnings = $state<string[]>([])
   let recorderState = $state<RecorderState>('idle')
   let error = $state('')
   let level = $state(0)
   let clipping = $state(false)
   let elapsed = $state(0)
+  let countdownLeft = $state(0)
   let takeUrl = $state<string | undefined>()
   let takeSeconds = $state(0)
-  let warnings = $state<string[]>([])
-  let countdownLeft = $state(0)
+  let notice = $state('')
   let editing = $state(false)
   let editText = $state('')
+  let editError = $state('')
   let savingText = $state(false)
   let fontSize = $state(MAX_FONT)
   let fits = $state(true)
   let textBox = $state<HTMLDivElement | null>(null)
   let measureBox = $state<HTMLDivElement | null>(null)
   let player = $state<HTMLAudioElement | null>(null)
-  let root = $state<HTMLDivElement | null>(null)
+
+  let shownTake: File | null = null
+
+  // One controller per session, on the stories and recorder it started with.
+  const controller = new SessionController({
+    stories: untrack(() => stories),
+    recorder: untrack(() => recorder),
+    addUpload: take => uploads.add(take),
+    confirm: message => confirm(message),
+    tabId: TAB_ID,
+    countdownSeconds: () => (countdown ? COUNTDOWN_SECONDS : 0),
+    deviceId: () => deviceId || undefined,
+    onchange: sync,
+    onfinish: finish,
+    onplay: play,
+    onvolatile: () =>
+      (notice =
+        'Deze browser kon de opname niet bewaren. Laat het venster open tot alles is geüpload.'),
+  })
 
   const story = $derived(stories[index])
-  const estimate = $derived(estimateReadingSeconds(story?.text))
+  const estimate = $derived(controller.estimate)
   const live = $derived(recorderState === 'recording')
   const busy = $derived(
     recorderState === 'starting' ||
@@ -82,114 +104,42 @@
       recorderState === 'stopping'
   )
   const storyUpload = $derived(story ? uploadStatus.get(story.id) : undefined)
+  const hasTake = $derived(!!takeUrl || recorderState === 'recording')
 
-  const recorder = new Recorder(browserEnvironment(), sync)
-
-  function sync(): void {
-    recorderState = recorder.state
+  // Recorder changes reach the screen through the page's onchange as well.
+  export function sync(): void {
+    index = controller.index
+    saving = controller.saving
+    recorderState = recorder.state as RecorderState
     error = recorder.error
     elapsed = recorder.elapsedSeconds
     countdownLeft = recorder.state === 'countdown' ? recorder.countdownSeconds : 0
-    level = recorder.busy ? recorder.level : 0
+    level = recorder.isOpen ? recorder.level : 0
     clipping = recorder.lastClipAt > 0 && Date.now() - recorder.lastClipAt < 1500
     const file = recorder.take
-    if (file && !takeUrl) {
-      takeUrl = URL.createObjectURL(file)
-      takeSeconds = recorder.elapsedSeconds
-      warnings = takeWarnings({
-        durationSeconds: takeSeconds,
-        peakLevel: recorder.peakLevel,
-        estimatedSeconds: estimate,
-      })
-    } else if (!file && takeUrl) {
-      URL.revokeObjectURL(takeUrl)
-      takeUrl = undefined
-      warnings = []
+    if (file !== shownTake) {
+      if (takeUrl) URL.revokeObjectURL(takeUrl)
+      shownTake = file
+      takeUrl = file ? URL.createObjectURL(file) : undefined
+      takeSeconds = file ? recorder.elapsedSeconds : 0
     }
-  }
-
-  function startTake(): void {
-    if (busy || !story) return
-    if (recorder.take) recorder.discard()
-    // Started straight from the key press or click: Safari only lets audio start there.
-    void recorder.start(deviceId || undefined, countdown ? COUNTDOWN_SECONDS : 0)
-  }
-
-  async function stopTake(): Promise<void> {
-    await recorder.stop()
-  }
-
-  function toggleRecording(): void {
-    // Stopping during the countdown calls the take off.
-    if (recorderState === 'countdown' || recorderState === 'recording') void stopTake()
-    else startTake()
-  }
-
-  function retake(): void {
-    if (busy) return
-    startTake()
-  }
-
-  async function save(activate: boolean): Promise<void> {
-    if (recorderState === 'starting' || recorderState === 'stopping') return
-    if (recorderState === 'countdown' || recorderState === 'recording') await stopTake()
-    const take = recorder.take
-    if (!take || !story) {
-      goTo(index + 1)
-      return
-    }
-    if (warnings.length > 0 && !confirm(`${warnings.join('\n')}\n\nToch opslaan?`)) return
-
-    try {
-      await uploads.add({
-        storyId: story.id,
-        storyTitle: story.title,
-        activate: activate && canActivate,
-        file: take,
-        fileName: take.name,
-      })
-    } catch {
-      toast.error('Opname kon niet worden bewaard. Probeer het opnieuw.')
-      return
-    }
-    recorder.discard()
-    goTo(index + 1)
-  }
-
-  function previous(): void {
-    if (index === 0 || busy) return
-    if (recorder.take && !confirm('De opname van dit bericht is nog niet opgeslagen. Weggooien?'))
-      return
-    recorder.discard()
-    goTo(index - 1)
-  }
-
-  function goTo(next: number): void {
-    if (next >= stories.length) {
-      finish(false)
-      return
-    }
-    index = Math.max(0, next)
+    warnings = controller.warnings()
   }
 
   function play(): void {
-    if (player) {
-      player.currentTime = 0
-      void player.play()
-    }
+    if (!player) return
+    player.currentTime = 0
+    void player.play()
   }
 
-  function finish(ask: boolean): void {
-    const unsaved = busy || !!recorder.take
-    if (
-      ask &&
-      unsaved &&
-      !confirm('De huidige opname is nog niet opgeslagen. Sessie toch stoppen?')
-    ) {
-      return
-    }
-    recorder.dispose()
+  function finish(): void {
     onfinish()
+  }
+
+  /** Runs a button's action and gives the keyboard back to the text. */
+  function act(action: () => void): void {
+    action()
+    textBox?.focus()
   }
 
   function toggleCountdown(): void {
@@ -198,66 +148,66 @@
   }
 
   function openEditor(): void {
-    if (busy || !story) return
+    if (busy || saving || !story) return
+    if (
+      recorder.take &&
+      !confirm(
+        'Er is al een opname van deze tekst. Na het aanpassen klopt die niet meer. Doorgaan?'
+      )
+    ) {
+      return
+    }
     editText = story.text
+    editError = ''
     editing = true
   }
 
-  // Back on the reader, so Space scrolls and no button stays focused.
   function closeEditor(): void {
     editing = false
-    void tick().then(() => root?.focus())
+    void tick().then(() => textBox?.focus())
   }
 
   async function saveText(): Promise<void> {
     if (!story) return
     savingText = true
+    editError = ''
     try {
       const text = await saveStoryText(story.id, editText, (id, body) =>
         putStoriesId({ path: { id }, body })
       )
-      stories[index] = { ...story, text }
+      controller.textEdited({ ...story, text })
+      stories = controller.stories
       closeEditor()
-      toast.success('Tekst opgeslagen')
+      notice = 'Tekst opgeslagen.'
     } catch (err) {
-      const message =
-        err instanceof Error && !('status' in err) ? err.message : getUploadFailure(err)
-      // No message: the API client already showed the problem.
-      if (message) toast.error(message)
+      editError = err instanceof Error && err.message ? err.message : 'Tekst opslaan mislukt'
     } finally {
       savingText = false
     }
   }
 
-  const handlers: Record<SessionAction, () => void> = {
-    record: toggleRecording,
-    retake,
-    next: () => void save(false),
-    previous,
-    stop: () => finish(true),
-    play,
-  }
-
   function handleKeydown(event: KeyboardEvent): void {
     if (editing) return
-    const action = sessionAction(event)
-    if (!action) return
-    event.preventDefault()
-    handlers[action]()
+    if (controller.handleKey(event)) event.preventDefault()
   }
 
-  // The whole text should fit without scrolling; only when it does not fit at
-  // the smallest size does the reader scroll, with Space as before.
+  // Escape reaches handleKeydown; the dialog's own cancel would close it unasked.
+  function preventCancel(event: Event): void {
+    event.preventDefault()
+  }
+
+  // The whole text should fit without scrolling. The measuring copy has the
+  // same padding, width and type as the real one; only a text that does not fit
+  // at the smallest size scrolls, with Space.
   function fit(): void {
     if (!textBox || !measureBox) return
-    const available = textBox.clientHeight
-    measureBox.style.width = `${textBox.clientWidth}px`
+    measureBox.style.width = `${textBox.getBoundingClientRect().width}px`
     const result = fitFontSize(
       size => {
         measureBox!.style.fontSize = `${size}px`
         return measureBox!.scrollHeight
       },
-      available,
+      textBox.clientHeight,
       MIN_FONT,
       MAX_FONT
     )
@@ -274,14 +224,29 @@
     return () => observer.disconnect()
   })
 
-  // A new story starts at the top of its text.
+  // A new story starts at the top, with the keyboard on the text.
   $effect(() => {
     void index
     textBox?.scrollTo({ top: 0 })
+    textBox?.focus()
+  })
+
+  $effect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const onVisibility = () => {
+      clearTimeout(timer)
+      if (document.visibilityState === 'hidden' && !recorder.busy) {
+        timer = setTimeout(() => recorder.close(), HIDDEN_RELEASE_MS)
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
   })
 
   onDestroy(() => {
-    recorder.dispose()
     if (takeUrl) URL.revokeObjectURL(takeUrl)
   })
 
@@ -295,10 +260,12 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<div
-  bind:this={root}
-  class="fixed inset-0 z-40 flex flex-col bg-black text-white focus:outline-hidden"
-  tabindex="-1"
+<dialog
+  data-session
+  class="fixed inset-0 m-0 flex h-full max-h-none w-full max-w-none flex-col overflow-hidden border-0 bg-black p-0 text-white"
+  aria-label="Inspreeksessie"
+  oncancel={preventCancel}
+  {@attach showModal}
 >
   {#if live}
     <div
@@ -322,7 +289,13 @@
         <span class="ml-2">{formatDuration(takeSeconds)}</span>
       {/if}
     </span>
-    <div class="w-24 md:w-40">
+    <!-- Grey during the countdown, as on the story form: nothing is recorded yet. -->
+    <div
+      class={[
+        'w-24 transition-[filter,opacity] duration-300 md:w-40',
+        recorderState === 'countdown' && 'opacity-40 grayscale',
+      ]}
+    >
       <LevelMeter
         compact
         {level}
@@ -334,7 +307,7 @@
         type="checkbox"
         class="toggle toggle-xs"
         checked={countdown}
-        onchange={toggleCountdown}
+        onchange={() => act(toggleCountdown)}
       />
       3-2-1
     </label>
@@ -342,7 +315,7 @@
       type="button"
       class="btn btn-ghost text-white btn-sm"
       onclick={openEditor}
-      disabled={busy}
+      disabled={busy || saving}
     >
       <Pencil
         aria-hidden="true"
@@ -353,7 +326,7 @@
     <button
       type="button"
       class="btn btn-ghost text-white btn-sm"
-      onclick={() => finish(true)}
+      onclick={() => act(() => controller.finish(true))}
       aria-label="Sessie stoppen (Escape)"
     >
       <X
@@ -366,7 +339,11 @@
 
   <div
     bind:this={textBox}
-    class={['relative flex-1 px-5 py-6 md:px-12', fits ? 'overflow-hidden' : 'overflow-y-auto']}
+    class={[
+      'relative flex-1 px-5 py-6 focus:outline-hidden md:px-12',
+      fits ? 'overflow-hidden' : 'overflow-y-auto',
+    ]}
+    tabindex="-1"
   >
     <p
       class="mx-auto max-w-6xl font-mono leading-[1.6] wrap-break-word whitespace-pre-wrap text-white/95"
@@ -384,13 +361,15 @@
       </div>
     {/if}
   </div>
-  <!-- Measures the text at a given size, out of sight, for the auto-fit. -->
+  <!-- A measuring copy, laid out like the text above, for the auto-fit. -->
   <div
     bind:this={measureBox}
-    class="pointer-events-none invisible fixed top-0 left-0 font-mono leading-[1.6] wrap-break-word whitespace-pre-wrap"
+    class="pointer-events-none invisible fixed top-0 left-0 px-5 py-6 md:px-12"
     aria-hidden="true"
   >
-    <div class="mx-auto max-w-6xl px-5 py-6 md:px-12">{story?.text}</div>
+    <p class="mx-auto max-w-6xl font-mono leading-[1.6] wrap-break-word whitespace-pre-wrap">
+      {story?.text}
+    </p>
   </div>
 
   <footer class="flex flex-col gap-2 border-t border-white/10 px-4 py-3 md:px-8">
@@ -402,20 +381,22 @@
         <span class="text-error">{error}</span>
       {:else if warnings.length > 0}
         <span class="text-warning">{warnings.join(' ')}</span>
+      {:else if clipping}
+        <span class="text-error">Te hard: ga iets verder van de microfoon af.</span>
       {:else if storyUpload}
         <span class={storyUpload === 'failed' ? 'text-error' : 'text-white/60'}>
           {uploadLabels[storyUpload]}
         </span>
-      {:else if clipping}
-        <span class="text-error">Te hard: ga iets verder van de microfoon af.</span>
+      {:else if notice}
+        <span class="text-white/70">{notice}</span>
       {/if}
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <button
         type="button"
         class="btn btn-ghost text-white"
-        onclick={previous}
-        disabled={index === 0 || busy}
+        onclick={() => act(() => controller.previous())}
+        disabled={index === 0 || busy || saving}
       >
         <ArrowLeft
           aria-hidden="true"
@@ -427,14 +408,14 @@
         type="button"
         class={[
           'btn',
-          recorderState === 'recording' || recorderState === 'countdown'
+          recorderState === 'countdown' || recorderState === 'recording'
             ? 'btn-error'
             : 'btn-outline text-white',
         ]}
-        onclick={toggleRecording}
-        disabled={recorderState === 'starting' || recorderState === 'stopping'}
+        onclick={() => act(() => controller.toggleRecording())}
+        disabled={recorderState === 'starting' || recorderState === 'stopping' || saving}
       >
-        {#if recorderState === 'recording' || recorderState === 'countdown'}
+        {#if recorderState === 'countdown' || recorderState === 'recording'}
           <Square
             aria-hidden="true"
             class="h-4 w-4 fill-current"
@@ -452,8 +433,8 @@
       <button
         type="button"
         class="btn btn-ghost text-white"
-        onclick={retake}
-        disabled={!takeUrl || busy}
+        onclick={() => act(() => controller.retake())}
+        disabled={!takeUrl || busy || saving}
       >
         <RefreshCw
           aria-hidden="true"
@@ -464,7 +445,7 @@
       <button
         type="button"
         class="btn btn-ghost text-white"
-        onclick={play}
+        onclick={() => act(play)}
         disabled={!takeUrl}
       >
         <Play
@@ -474,32 +455,44 @@
         Afspelen <kbd class="kbd kbd-xs">P</kbd>
       </button>
       <span class="flex-1"></span>
-      <button
-        type="button"
-        class="btn btn-primary"
-        onclick={() => save(false)}
-        disabled={recorderState === 'starting' || recorderState === 'stopping'}
-      >
-        {takeUrl || recorderState === 'recording' ? 'Opslaan' : 'Overslaan'}
-        <ArrowRight
-          aria-hidden="true"
-          class="h-4 w-4"
-        />
-      </button>
-      {#if canActivate}
+      {#if hasTake}
+        <button
+          type="button"
+          class="btn btn-primary"
+          onclick={() => act(() => void controller.save(false))}
+          disabled={recorderState === 'starting' || recorderState === 'stopping' || saving}
+        >
+          {#if saving}<span class="loading loading-sm loading-spinner"></span>{/if}
+          Opslaan
+          <ArrowRight
+            aria-hidden="true"
+            class="h-4 w-4"
+          />
+        </button>
         <button
           type="button"
           class="btn btn-success"
-          onclick={() => save(true)}
-          disabled={!(takeUrl || recorderState === 'recording') ||
-            recorderState === 'starting' ||
-            recorderState === 'stopping'}
+          onclick={() => act(() => void controller.save(true))}
+          disabled={recorderState === 'starting' || recorderState === 'stopping' || saving}
         >
           <Check
             aria-hidden="true"
             class="h-4 w-4"
           />
           Opslaan en activeren
+        </button>
+      {:else}
+        <button
+          type="button"
+          class="btn border-dashed btn-outline text-white/80"
+          onclick={() => act(() => void controller.save(false))}
+          disabled={busy || saving}
+        >
+          Overslaan
+          <ArrowRight
+            aria-hidden="true"
+            class="h-4 w-4"
+          />
         </button>
       {/if}
     </div>
@@ -512,34 +505,42 @@
       class="hidden"
     ></audio>
   {/if}
-</div>
 
-{#if editing && story}
-  <Modal
-    title="Tekst aanpassen"
-    onclose={closeEditor}
-  >
-    <textarea
-      class="textarea h-64 w-full"
-      bind:value={editText}
-      aria-label="Tekst van het bericht"></textarea>
-    <p class="mt-2 text-sm text-base-content/60">Alleen de tekst wordt opgeslagen.</p>
-    {#snippet actions()}
-      <button
-        type="button"
-        class="btn"
-        onclick={closeEditor}
-      >
-        Annuleren
-      </button>
-      <button
-        type="button"
-        class="btn btn-primary"
-        onclick={saveText}
-        disabled={savingText}
-      >
-        Opslaan
-      </button>
-    {/snippet}
-  </Modal>
-{/if}
+  {#if editing && story}
+    <Modal
+      title="Tekst aanpassen"
+      onclose={closeEditor}
+    >
+      <textarea
+        class="textarea h-64 w-full"
+        bind:value={editText}
+        aria-label="Tekst van het bericht"></textarea>
+      <p class="mt-2 text-sm text-base-content/60">Alleen de tekst wordt opgeslagen.</p>
+      {#if editError}
+        <p
+          class="mt-2 text-sm text-error"
+          role="alert"
+        >
+          {editError}
+        </p>
+      {/if}
+      {#snippet actions()}
+        <button
+          type="button"
+          class="btn"
+          onclick={closeEditor}
+        >
+          Annuleren
+        </button>
+        <button
+          type="button"
+          class="btn btn-primary"
+          onclick={saveText}
+          disabled={savingText}
+        >
+          Opslaan
+        </button>
+      {/snippet}
+    </Modal>
+  {/if}
+</dialog>

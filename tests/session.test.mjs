@@ -86,7 +86,14 @@ test('keys map to session actions, also from a presenter clicker', () => {
 })
 
 test('typing in a field or working in a dialog is not a session action', () => {
-  const inDialog = { tagName: 'BUTTON', closest: selector => (selector === 'dialog' ? {} : null) }
+  // The text editor is a dialog on top of the session; the session itself is
+  // a dialog marked data-session, which does not count.
+  const inDialog = {
+    tagName: 'BUTTON',
+    closest: selector => (selector === 'dialog:not([data-session])' ? {} : null),
+  }
+  const inSession = { tagName: 'DIV', closest: () => null }
+  assert.equal(keys.sessionAction({ key: 'Enter', target: inSession }), 'record')
   assert.equal(keys.sessionAction({ key: 'r', target: { tagName: 'TEXTAREA' } }), null)
   assert.equal(keys.sessionAction({ key: 'p', target: { tagName: 'INPUT', type: 'text' } }), null)
   assert.equal(keys.sessionAction({ key: 'Enter', target: inDialog }), null)
@@ -129,12 +136,6 @@ test('a short or nearly silent take is flagged before saving', () => {
     checks.takeWarnings({ durationSeconds: 30, peakLevel: 0.005, estimatedSeconds: 35 }).join(),
     /vrijwel stil/
   )
-})
-
-test('activating is only offered to users who may edit stories', () => {
-  const as = permissions => ({ can: (resource, action) => permissions[resource]?.includes(action) })
-  assert.equal(edit.mayActivate(as({ stories: ['read', 'write'] })), true)
-  assert.equal(edit.mayActivate(as({ stories: ['read'] })), false)
 })
 
 test('a text fix saves only the text, and never an empty one', async () => {

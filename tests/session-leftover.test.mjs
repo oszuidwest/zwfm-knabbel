@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict'
+import { after, before, test } from 'node:test'
+import { createServer } from 'vite'
+
+let server
+let leftover
+let failure
+let ApiError
+
+before(async () => {
+  server = await createServer({
+    server: { middlewareMode: true, watch: null, ws: false },
+    appType: 'custom',
+  })
+  leftover = await server.ssrLoadModule('/src/lib/session/leftover.ts')
+  failure = await server.ssrLoadModule('/src/lib/session/failure.ts')
+  ;({ ApiError } = await server.ssrLoadModule('/src/lib/api/client.ts'))
+})
+
+after(async () => {
+  await server?.close()
+})
+
+const take = (extra = {}) => ({
+  id: 't1',
+  storyId: 7,
+  storyTitle: 'Brand',
+  activate: true,
+  storyStatus: 'draft',
+  storyUpdatedAt: '2026-12-13T10:00:00Z',
+  tabId: 'old-tab',
+  createdAt: Date.parse('2026-12-13T10:05:00Z'),
+  fileName: 'opname.wav',
+  file: new Blob(['x']),
+  ...extra,
+})
+const story = (extra = {}) => ({
+  id: 7,
+  title: 'Brand',
+  audio_file: '',
+  status: 'draft',
+  deleted_at: null,
+  ...extra,
+})
+
+test('an unchanged story is safe to upload and to activate', () => {
+  assert.deepEqual(
+    { ...leftover.assessLeftover(take(), story()), take: undefined },
+    { take: undefined, kind: 'safe', reason: '', activate: true }
+  )
+})
+
+test('a story that got audio since needs a decision', () => {
+  const result = leftover.assessLeftover(take(), story({ audio_file: 'story_7.wav' }))
+  assert.equal(result.kind, 'changed')
+  assert.match(result.reason, /al audio/)
+})
+
+test('a story set back to draft or otherwise changed status is not activated again', () => {
+  const result = leftover.assessLeftover(
+    take({ storyStatus: 'active' }),
+    story({ status: 'draft' })
+  )
+  assert.equal(result.kind, 'changed')
+  assert.equal(result.activate, false)
+})
+
+test('a deleted story can only be thrown away', () => {
+  assert.equal(leftover.assessLeftover(take(), null).kind, 'gone')
+  assert.equal(
+    leftover.assessLeftover(take(), story({ deleted_at: '2026-12-13T11:00:00Z' })).kind,
+    'gone'
+  )
+})
+
+test('a take refused for good says why', () => {
+  const result = leftover.assessLeftover(
+    take({ permanent: true, error: 'Stil of te zacht' }),
+    story()
+  )
+  assert.equal(result.kind, 'failed')
+  assert.equal(result.reason, 'Stil of te zacht')
+})
+
+test('takes of a tab that is still open are not offered', () => {
+  const takes = [
+    take({ id: 'a', tabId: 'me' }),
+    take({ id: 'b', tabId: 'other-live' }),
+    take({ id: 'c', tabId: 'closed' }),
+  ]
+  assert.deepEqual(
+    leftover.leftoverTakes(takes, 'me', new Set(['me', 'other-live'])).map(t => t.id),
+    ['c']
+  )
+  assert.deepEqual(
+    leftover.leftoverTakes(takes, 'me', null).map(t => t.id),
+    ['b', 'c'],
+    'without the Web Locks API, other tabs cannot be told apart'
+  )
+})
+
+test('failures a retry will not fix are told apart from passing ones', () => {
+  for (const status of [400, 404, 409, 410, 413, 422]) {
+    assert.equal(
+      failure.describeUploadFailure(new ApiError(status, 'nee')).permanent,
+      true,
+      String(status)
+    )
+  }
+  for (const status of [500, 502, 503, 504, 0]) {
+    assert.equal(
+      failure.describeUploadFailure(new ApiError(status, 'later')).permanent,
+      false,
+      String(status)
+    )
+  }
+  assert.equal(failure.describeUploadFailure(new TypeError('Failed to fetch')).permanent, false)
+})

@@ -43,7 +43,7 @@ function steps(overrides = {}) {
     steps: {
       upload: async (id, file) => log.push(`upload ${id} ${file.name} ${file.type}`),
       activate: async id => log.push(`activate ${id}`),
-      describe: err => err.message,
+      describe: err => ({ reason: err.message, permanent: err.permanent ?? false }),
       ...overrides,
     },
   }
@@ -93,7 +93,7 @@ test('uploads run in the background, one after another', async () => {
   assert.equal(uploads.counts.saved, 2)
 })
 
-test('a failed upload keeps the take, survives a reload, and can be retried', async () => {
+test('a failed upload keeps the take, survives a reload, and can be adopted again', async () => {
   const store = await openTakeStore(idb)
   const failing = steps({
     upload: async () => {
@@ -108,12 +108,60 @@ test('a failed upload keeps the take, survives a reload, and can be retried', as
 
   // A reload: a new store on the same database, and a new queue.
   const reopened = await openTakeStore(idb)
+  const [left] = await reopened.list()
+  assert.equal(left.error, 'Netwerkfout', 'the failure is remembered with the take')
   const working = steps()
   const second = new UploadQueue(reopened, working.steps)
-  assert.equal(await second.resume(), 1)
+  await second.adopt(left)
   await second.settled()
   assert.deepEqual(working.log, ['upload 4 opname-4.wav audio/wav'])
   assert.equal((await reopened.list()).length, 0)
+})
+
+test('a take refused for good is not retried and can be thrown away', async () => {
+  const store = await openTakeStore(idb)
+  let attempts = 0
+  const { steps: s } = steps({
+    upload: async () => {
+      attempts++
+      throw Object.assign(new Error('Stil of te zacht'), { permanent: true })
+    },
+  })
+  const uploads = new UploadQueue(store, s)
+  await uploads.add(take(8))
+  await uploads.settled()
+  assert.equal(uploads.items[0].permanent, true)
+  assert.equal((await store.list())[0].permanent, true)
+
+  uploads.retryFailed()
+  await uploads.settled()
+  assert.equal(attempts, 1, 'not retried')
+
+  await uploads.discard(uploads.items[0].take.id)
+  assert.equal(uploads.items.length, 0)
+  assert.equal((await store.list()).length, 0)
+})
+
+test('a take the browser will not store is still uploaded, from memory', async () => {
+  const store = await openTakeStore(idb)
+  store.put = async () => {
+    throw new Error('QuotaExceededError')
+  }
+  let release
+  const { log, steps: s } = steps({
+    upload: async (id, file) => {
+      await new Promise(resolve => (release = resolve))
+      log.push(`upload ${id} ${file.name} ${file.type}`)
+    },
+  })
+  const uploads = new UploadQueue(store, s)
+  assert.deepEqual(await uploads.add(take(9)), { persisted: false })
+  assert.equal(uploads.unprotected, 1, 'would be lost on closing')
+  await new Promise(r => setTimeout(r, 0))
+  release()
+  await uploads.settled()
+  assert.deepEqual(log, ['upload 9 opname-9.wav audio/wav'])
+  assert.equal(uploads.unprotected, 0)
 })
 
 test('retrying a failed activation does not upload the audio again', async () => {
