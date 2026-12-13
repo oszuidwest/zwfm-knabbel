@@ -122,6 +122,7 @@
         <StoryFields
           bind:form
           bind:audioFile
+          canRecord={canWrite}
           {errors}
           voices={data.voices}
           {selectedVoice}

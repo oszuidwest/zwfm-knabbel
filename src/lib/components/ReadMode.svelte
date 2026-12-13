@@ -1,14 +1,38 @@
 <script lang="ts">
-  import { X, TriangleAlert } from './icons'
+  import { X, TriangleAlert, Mic } from './icons'
+  import AudioRecorder from './ui/AudioRecorder.svelte'
   import { showModal } from '#lib/utils/dialog.js'
   import { formatDuration } from '#lib/utils/format.js'
+  import { noVoiceUploadHint } from '#lib/utils/labels.js'
+
+  interface RecordOptions {
+    /** A story without a voice cannot take audio yet. */
+    hasVoice: boolean
+    /** Uploads the take as the story's audio; rejects when that failed. */
+    onupload: (file: File) => Promise<void>
+  }
 
   interface Props {
     text: string | undefined
     onclose: () => void
+    /** Offers recording while reading, for users who may upload audio. */
+    record?: RecordOptions
   }
 
-  let { text, onclose }: Props = $props()
+  let { text, onclose, record }: Props = $props()
+
+  let showRecorder = $state(false)
+  let pendingTake = $state(false)
+
+  function requestClose(): void {
+    if (pendingTake && !confirm('De opname is nog niet opgeslagen. Leesmodus toch sluiten?')) return
+    onclose()
+  }
+
+  async function uploadTake(file: File): Promise<void> {
+    await record!.onupload(file)
+    showRecorder = false
+  }
 
   let scrollContainer = $state<HTMLDivElement | null>(null)
   let scrollProgress = $state(0)
@@ -77,12 +101,14 @@
   function handleKeydown(event: KeyboardEvent): void {
     if (event.key === 'Escape') {
       event.preventDefault()
-      onclose()
+      requestClose()
       return
     }
 
     // Space scrolls the script, but must still activate a focused button.
     if (event.key === ' ' && event.target instanceof HTMLButtonElement) return
+    // The recorder's own controls (microphone list, player) keep their keys.
+    if (event.target instanceof Element && event.target.closest('[data-recorder]')) return
 
     if (!scrollContainer) return
 
@@ -126,7 +152,7 @@
   tabindex="-1"
   oncancel={e => {
     e.preventDefault()
-    onclose()
+    requestClose()
   }}
   {@attach openFocused}
 >
@@ -151,7 +177,12 @@
       onscroll={handleScroll}
       class="relative flex-1 overflow-x-hidden overflow-y-auto scroll-smooth before:pointer-events-none before:sticky before:top-0 before:right-0 before:left-0 before:z-5 before:-mb-8 before:block before:h-8 before:bg-linear-to-b before:from-black before:to-transparent"
     >
-      <div class="mx-auto max-w-5xl px-5 pt-4 pb-24 md:px-12 md:pt-8 lg:px-16">
+      <div
+        class={[
+          'mx-auto max-w-5xl px-5 pt-4 md:px-12 md:pt-8 lg:px-16',
+          showRecorder ? 'pb-72' : 'pb-24',
+        ]}
+      >
         <p
           class="font-mono text-[clamp(1.125rem,2.5vw+0.5rem,2rem)] leading-[1.9] tracking-wide wrap-break-word whitespace-pre-wrap text-white/95 first-letter:float-left first-letter:mt-[0.05em] first-letter:mr-[0.08em] first-letter:text-[3.5em] first-letter:leading-[0.8] first-letter:font-semibold first-letter:text-primary"
         >
@@ -160,9 +191,54 @@
       </div>
     </div>
 
+    {#if record}
+      {#if showRecorder}
+        <div
+          class="fixed right-0 bottom-0 left-0 z-40 border-t border-white/10 bg-black/95 px-5 py-4 pr-20 md:px-12 md:pr-24"
+          role="region"
+          aria-label="Opnemen"
+        >
+          {#if record.hasVoice}
+            <AudioRecorder
+              dark
+              ontake={uploadTake}
+              onpendingchange={pending => (pendingTake = pending)}
+              takeLabel="Opslaan bij dit bericht"
+            />
+          {:else}
+            <p class="font-mono text-sm text-white/70">{noVoiceUploadHint}</p>
+          {/if}
+        </div>
+      {/if}
+
+      <button
+        class={[
+          'btn fixed bottom-5 left-5 z-50 btn-circle size-12 md:bottom-6 md:left-6 md:size-14',
+          showRecorder ? 'btn-error' : 'border-white/20 bg-white/10 btn-ghost text-white',
+        ]}
+        onclick={() => {
+          if (
+            showRecorder &&
+            pendingTake &&
+            !confirm('De opname is nog niet opgeslagen. Toch verbergen?')
+          )
+            return
+          showRecorder = !showRecorder
+          if (!showRecorder) pendingTake = false
+        }}
+        aria-label={showRecorder ? 'Opnemen verbergen' : 'Opnemen'}
+        aria-expanded={showRecorder}
+      >
+        <Mic
+          aria-hidden="true"
+          class="size-5 md:size-6"
+        />
+      </button>
+    {/if}
+
     <button
       class="btn fixed right-5 bottom-5 z-50 btn-circle size-12 btn-primary md:right-6 md:bottom-6 md:size-14"
-      onclick={onclose}
+      onclick={requestClose}
       aria-label="Sluiten (Escape)"
     >
       <X

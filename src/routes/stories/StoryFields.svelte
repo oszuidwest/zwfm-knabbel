@@ -4,6 +4,7 @@
   import { noVoiceUploadHint, statusOptions } from '#lib/utils/labels.js'
   import {
     AIAudioField,
+    AudioRecorder,
     BreakingToggle,
     TextInput,
     TextareaInput,
@@ -26,6 +27,8 @@
     disabled: boolean
     /** The saved audio of the story being edited. */
     audioUrl?: string
+    /** Whether the user may upload audio, and so record it. */
+    canRecord?: boolean
     ongenerate: () => void
   }
 
@@ -39,8 +42,17 @@
     generating,
     disabled,
     audioUrl,
+    canRecord = false,
     ongenerate,
   }: Props = $props()
+
+  // Bumped when a take replaces the picked file, so the file input forgets it.
+  let takeCount = $state(0)
+
+  function useTake(file: File): void {
+    audioFile = file
+    takeCount++
+  }
 
   const voiceOptions = $derived(toSelectOptions(voices))
 
@@ -140,8 +152,8 @@
     {ongenerate}
   />
 {:else}
-  <!-- Remounting on a cleared voice also empties the native file input. -->
-  {#key !form.voice_id}
+  <!-- Remounting on a cleared voice or a new take also empties the native file input. -->
+  {#key `${!form.voice_id}-${takeCount}`}
     <FileInput
       id="audio"
       label={mode === 'create' ? 'Audiobestand (optioneel)' : 'Audiobestand'}
@@ -153,4 +165,11 @@
       disabled={disabled || !form.voice_id}
     />
   {/key}
+  {#if canRecord}
+    <AudioRecorder
+      ontake={useTake}
+      disabled={disabled || !form.voice_id}
+      takeLabel="Opname gebruiken"
+    />
+  {/if}
 {/if}

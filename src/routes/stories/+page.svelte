@@ -1,7 +1,9 @@
 <script lang="ts">
   import { goto, refreshAll } from '$app/navigation'
   import { page } from '$app/state'
-  import { deleteStoriesId } from '#lib/api/generated/sdk.gen.js'
+  import { deleteStoriesId, postStoriesIdAudio } from '#lib/api/generated/sdk.gen.js'
+  import { ApiError, getUploadFailure } from '#lib/api/client.js'
+  import { toast } from '#lib/stores/toast.js'
   import { getAuthContext } from '#lib/stores/auth.svelte.js'
   import { deleteWithConfirm } from '#lib/utils/crud.js'
   import { isFromWordPress } from '#lib/utils/story-origin.js'
@@ -69,6 +71,20 @@
       onSuccess: () => refreshAll(),
       successMessage: 'Bericht verplaatst naar de prullenbak',
     })
+
+  async function uploadTake(story: Story, file: File): Promise<void> {
+    try {
+      await postStoriesIdAudio({ path: { id: story.id }, body: { audio: file } })
+    } catch (err) {
+      if (!(err instanceof ApiError && err.notified)) {
+        toast.error(`Opname opslaan mislukt: ${getUploadFailure(err)}`)
+      }
+      // Rejecting keeps the take in the recorder for another try.
+      throw err
+    }
+    toast.success(`Opname opgeslagen bij "${story.title}"`)
+    await refreshAll()
+  }
 
   async function handleRestored(story: Story, edit: boolean): Promise<void> {
     // Closing the dialog during the restore drops the move to the edit page.
@@ -495,9 +511,13 @@
 {/if}
 
 {#if readModeStory}
+  {@const story = readModeStory}
   <ReadMode
-    text={readModeStory.text}
+    text={story.text}
     onclose={() => (readModeStory = null)}
+    record={canWrite && !trashView
+      ? { hasVoice: !!story.voice_id, onupload: file => uploadTake(story, file) }
+      : undefined}
   />
 {/if}
 
