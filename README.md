@@ -10,6 +10,8 @@ Stories are the main thing. You create them, set a date range and which weekdays
 
 Newsreaders can record a story's audio in the browser, both on the story form and in the read mode, instead of recording elsewhere and uploading a file. Takes are recorded as uncompressed 16-bit mono WAV, with the browser's echo cancellation, noise suppression and automatic gain switched off, so the voice reaches Babbel as the microphone heard it. Recording needs HTTPS and microphone permission, and works in current Chrome, Edge, Firefox and Safari. Babbel's optional silence trimming (`BABBEL_AUDIO_TRIM_SILENCE_DB`) removes the silence at the start and end of a take.
 
+For reading several stories in one go there is a recording session ("Inspreken" on the stories page). A newsreader picks their voice once, checks the microphone once, and then reads the stories of that voice that still lack audio, breaking news first, with the text sized to fit the screen. Enter starts and stops a take, R records again, P plays it back, the right arrow (or a presenter clicker's next button) saves and moves on, the left arrow goes back and Escape ends the session. Takes upload in the background and are kept in the browser (IndexedDB) until their upload worked, so a reload or a crash does not lose them; the next session offers to upload what was left.
+
 Each station gets its own voice and jingle setup. The mix point (when the newsreader voice starts over the jingle) is configurable per station.
 
 Three user roles: admin, editor, viewer. Login goes through Microsoft Entra ID (OIDC).
