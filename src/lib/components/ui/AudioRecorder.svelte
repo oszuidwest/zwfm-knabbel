@@ -280,8 +280,8 @@
           aria-valuenow={Math.round(meterDb)}
         >
           <div
-            class="absolute inset-y-0 right-0 bg-base-300 transition-[width] duration-75 ease-linear"
-            style="width: {100 - meterPercent(meterDb)}%"
+            class="absolute inset-0 bg-base-300 transition-transform duration-75 ease-linear"
+            style="translate: {meterPercent(meterDb)}%"
           ></div>
           {#if holdDb > -59}
             <div
