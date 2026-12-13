@@ -31,6 +31,7 @@ export {
   RefreshCw,
   Search,
   SlidersHorizontal,
+  Square,
   Trash2,
   Upload,
   User,
