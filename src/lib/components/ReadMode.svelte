@@ -3,6 +3,7 @@
   import AudioRecorder from './ui/AudioRecorder.svelte'
   import { showModal } from '#lib/utils/dialog.js'
   import { formatDuration } from '#lib/utils/format.js'
+  import { countWords, estimateReadingSeconds } from '#lib/utils/reading.js'
 
   interface RecordOptions {
     /** Why this story cannot be recorded for, such as a missing or AI voice; empty when it can. */
@@ -90,9 +91,8 @@
 
   const hasText = $derived(!!text?.trim())
 
-  const wordCount = $derived(text?.trim().split(/\s+/).filter(Boolean).length ?? 0)
-  // Broadcast reading pace: 150 words per minute.
-  const readingTimeSeconds = $derived(Math.ceil((wordCount / 150) * 60))
+  const wordCount = $derived(countWords(text))
+  const readingTimeSeconds = $derived(estimateReadingSeconds(text))
   const readingTimeFormatted = $derived(formatDuration(readingTimeSeconds))
 
   // Focus the dialog itself, not its close button, so Space keeps scrolling the script.
