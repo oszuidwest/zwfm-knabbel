@@ -727,8 +727,9 @@ export const getStoriesIdAudio = <ThrowOnError extends boolean = true>(
  * - 413: the file is larger than 100 MB.
  * - 422: the `audio` file is missing (`required`), has an unsupported
  * extension (`unsupported`), cannot be decoded as audio
- * (`undecodable_audio`), or is silent or below -50 LUFS
- * (`silent_audio`). Existing audio is kept.
+ * (`undecodable_audio`), or is silent, below -50 LUFS, or shorter
+ * than 100 ms after silence trimming (`silent_audio`). Existing audio
+ * is kept.
  * - 500: the server could not store or process the file.
  * - 504: the database did not save the upload in time. The new audio
  * may already be live; upload it again to record it.

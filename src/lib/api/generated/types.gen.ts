@@ -1133,7 +1133,7 @@ export type FieldError = {
    * upload file extension, or in `PATCH /stories/{id}` a story field
    * other than `status` without a restore, or a soft delete with
    * another field
-   * - `silent_audio` - uploaded story audio is silent or below -50 LUFS; `field` is `audio`
+   * - `silent_audio` - uploaded story audio is silent, below -50 LUFS, or shorter than 100 ms after silence trimming; `field` is `audio`
    * - `undecodable_audio` - the uploaded file is not audio that FFmpeg
    * can decode, such as a corrupt, empty or non-audio file; `field` is
    * `audio` or `jingle`
