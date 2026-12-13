@@ -28,13 +28,14 @@ after(async () => {
 const voices = [{ id: 3, name: 'Anna' }]
 const noVoiceHint = 'Kies eerst de stem die in de opname te horen is.'
 
+// The disabled attribute, not a disabled: class.
+const disabled = /\sdisabled[\s>=]/
+
 function renderPage(page, data) {
   const html = render(EditorPage, { props: { page, data } }).body
-  return {
-    html,
-    fileInput: html.match(/<input id="audio"[^>]*>/)[0],
-    recordButton: html.match(/<button[^>]*>(?=(?:(?!<\/button>)[\s\S])*Opnemen)/)[0],
-  }
+  const button = text =>
+    html.match(new RegExp(`<button[^>]*>(?=(?:(?!</button>)[\\s\\S])*${text})`))[0]
+  return { html, uploadLink: button('Bestand uploaden'), recordButton: button('Opnemen') }
 }
 
 function editData(story) {
@@ -57,9 +58,9 @@ function editData(story) {
 }
 
 test('a new story offers no audio upload before a voice is chosen', () => {
-  const { html, fileInput, recordButton } = renderPage(NewStory, { voices })
-  assert.match(fileInput, /disabled/)
-  assert.match(recordButton, /disabled/)
+  const { html, uploadLink, recordButton } = renderPage(NewStory, { voices })
+  assert.match(uploadLink, disabled)
+  assert.match(recordButton, disabled)
   assert.ok(html.includes(noVoiceHint))
 })
 
@@ -68,13 +69,13 @@ test('editing a story blocks a new upload until it has a voice, and keeps its au
     StoryEditForm,
     editData({ voice_id: null, audio_file: 'story_1.wav', audio_url: '/stories/1/audio' })
   )
-  assert.match(withoutVoice.fileInput, /disabled/)
-  assert.match(withoutVoice.recordButton, /disabled/)
+  assert.match(withoutVoice.uploadLink, disabled)
+  assert.match(withoutVoice.recordButton, disabled)
   assert.ok(withoutVoice.html.includes(noVoiceHint))
   assert.match(withoutVoice.html, /<audio controls[^>]*src="[^"]*\/stories\/1\/audio"/)
 
   const withVoice = renderPage(StoryEditForm, editData({ voice_id: 3 }))
-  assert.doesNotMatch(withVoice.fileInput, /disabled/)
-  assert.doesNotMatch(withVoice.recordButton, /disabled/)
+  assert.doesNotMatch(withVoice.uploadLink, disabled)
+  assert.doesNotMatch(withVoice.recordButton, disabled)
   assert.ok(!withVoice.html.includes(noVoiceHint))
 })

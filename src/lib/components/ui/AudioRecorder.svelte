@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick } from 'svelte'
+  import { onDestroy, onMount, tick, type Snippet } from 'svelte'
   import { beforeNavigate } from '$app/navigation'
-  import { Check, Mic, RefreshCw, Square, Trash2 } from '#lib/components/icons.js'
+  import { Check, Mic, RefreshCw, Settings2, Square, Trash2 } from '#lib/components/icons.js'
   import { browserEnvironment, Recorder, toDbfs, type RecorderState } from '#lib/audio/recorder.js'
   import { formatDuration } from '#lib/utils/format.js'
 
@@ -19,6 +19,8 @@
     /** Use a take as soon as it stops, for forms that save it later. */
     autoUse?: boolean
     disabled?: boolean
+    /** Shown after the record controls, such as an upload link. */
+    children?: Snippet
   }
 
   let {
@@ -27,12 +29,15 @@
     pending = $bindable(false),
     autoUse = false,
     disabled = false,
+    children,
   }: Props = $props()
 
   const DEVICE_KEY = 'knabbel.recorder.deviceId'
   const CLIP_HOLD_MS = 1500
-  const PEAK_HOLD_MS = 1500
-  const DECAY_DB_PER_SECOND = 24
+  // Peak meter ballistics as in zwfm-encoder: IEC 60268-10 Type I, 20 dB fallback in 1.7 s.
+  const DECAY_DB_PER_SECOND = 20 / 1.7
+  const PEAK_HOLD_MS = 500
+  const METER_SCALE = [-60, -48, -24, -12, -6, 0]
 
   let recorderState = $state<RecorderState>('idle')
   let error = $state('')
@@ -42,7 +47,6 @@
   let elapsed = $state(0)
   let limit = $state(0)
   let takeUrl = $state<string | undefined>()
-  let busy = $state(false)
   let handingOver = $state(false)
   let announcement = $state('')
   let microphones = $state.raw<MediaDeviceInfo[]>([])
@@ -61,7 +65,7 @@
     error = recorder.error
     elapsed = recorder.elapsedSeconds
     limit = recorder.effectiveMaxSeconds
-    busy = recorder.busy
+    const busy = recorder.busy
     clipping = recorder.lastClipAt > 0 && Date.now() - recorder.lastClipAt < CLIP_HOLD_MS
     updateMeter(busy ? recorder.level : 0)
 
@@ -75,15 +79,17 @@
     pending = busy || (recorderState === 'recorded' && !autoUse)
   }
 
+  // Instant attack, steady fallback; the peak marker holds, then falls twice as fast.
   function updateMeter(level: number): void {
     const now = performance.now()
-    const db = toDbfs(level)
-    const decayed = meterDb - (DECAY_DB_PER_SECOND * (now - lastMeterAt)) / 1000
+    const fallback = (DECAY_DB_PER_SECOND * (now - lastMeterAt)) / 1000
     lastMeterAt = now
-    meterDb = Math.max(db, decayed, -60)
-    if (db >= holdDb || now - holdAt > PEAK_HOLD_MS) {
-      holdDb = db
+    meterDb = Math.max(toDbfs(level), meterDb - fallback)
+    if (meterDb >= holdDb) {
+      holdDb = meterDb
       holdAt = now
+    } else if (now - holdAt > PEAK_HOLD_MS) {
+      holdDb = Math.max(meterDb, holdDb - 2 * fallback)
     }
   }
 
@@ -137,10 +143,11 @@
     }
   }
 
-  function chooseDevice(id: string): void {
-    deviceId = id
+  function chooseDevice(select: HTMLSelectElement): void {
+    deviceId = select.value
+    select.closest('details')?.removeAttribute('open')
     try {
-      localStorage.setItem(DEVICE_KEY, id)
+      localStorage.setItem(DEVICE_KEY, deviceId)
     } catch {
       // Private windows and blocked storage simply forget the choice.
     }
@@ -182,6 +189,51 @@
   const meterPercent = (db: number) => ((db + 60) / 60) * 100
 </script>
 
+<!-- The microphone choice is rarely changed, so it sits behind a gear. -->
+{#snippet tools()}
+  {#if microphones.length > 1}
+    <details class="dropdown dropdown-top">
+      <summary
+        class="btn btn-square btn-ghost"
+        aria-label="Microfoon kiezen"
+        title="Microfoon"
+      >
+        <Settings2
+          aria-hidden="true"
+          class="h-4 w-4"
+        />
+      </summary>
+      <label
+        class="dropdown-content z-10 mb-1 flex w-64 flex-col gap-2 rounded-box bg-base-100 p-3 text-sm font-medium shadow"
+      >
+        Microfoon
+        <select
+          class="select w-full"
+          value={deviceId}
+          onchange={e => chooseDevice(e.currentTarget)}
+          disabled={recorderState === 'starting'}
+        >
+          <option value="">Standaardmicrofoon</option>
+          {#each microphones as microphone, index (microphone.deviceId)}
+            <option value={microphone.deviceId}>
+              {microphone.label || `Microfoon ${index + 1}`}
+            </option>
+          {/each}
+        </select>
+      </label>
+    </details>
+    {#if children}
+      <span
+        class="text-base-content/30"
+        aria-hidden="true"
+      >
+        |
+      </span>
+    {/if}
+  {/if}
+  {@render children?.()}
+{/snippet}
+
 <div
   bind:this={container}
   class="flex flex-col gap-3"
@@ -217,28 +269,42 @@
       </span>
       <span class="text-sm text-base-content/60">nog {formatDuration(remaining)}</span>
     </div>
-    <div
-      class="relative h-2 w-full overflow-hidden rounded-full bg-base-300"
-      role="meter"
-      aria-label="Opnameniveau in dBFS"
-      aria-valuemin={-60}
-      aria-valuemax={0}
-      aria-valuenow={Math.round(meterDb)}
-    >
-      <div
-        class={['h-full', clipping ? 'bg-error' : meterDb > -6 ? 'bg-warning' : 'bg-success']}
-        style="width: {meterPercent(meterDb)}%"
-      ></div>
-      <div
-        class="absolute top-0 h-full w-0.5 bg-current opacity-70"
-        style="left: {meterPercent(holdDb)}%"
-      ></div>
-    </div>
-    <div class="flex justify-between text-xs text-base-content/60 tabular-nums">
-      <span>-60 dB</span>
-      <span>-20</span>
-      <span>-6</span>
-      <span>0</span>
+    <div class="flex items-center gap-3">
+      <div class="flex-1">
+        <div
+          class="relative h-4 overflow-hidden rounded-sm bg-[linear-gradient(to_right,var(--color-success)_80%,var(--color-warning)_80%_90%,var(--color-error)_90%)]"
+          role="meter"
+          aria-label="Opnameniveau in dBFS"
+          aria-valuemin={-60}
+          aria-valuemax={0}
+          aria-valuenow={Math.round(meterDb)}
+        >
+          <div
+            class="absolute inset-0 bg-base-300 transition-transform duration-75 ease-linear"
+            style="translate: {meterPercent(meterDb)}%"
+          ></div>
+          {#if holdDb > -59}
+            <div
+              class={[
+                'absolute inset-y-0 w-0.75 -translate-x-full transition-[left] duration-75 ease-linear',
+                clipping ? 'bg-error' : 'bg-base-content',
+              ]}
+              style="left: {meterPercent(holdDb)}%"
+            ></div>
+          {/if}
+        </div>
+        <div class="relative mt-1 h-4 text-xs text-base-content/60 tabular-nums">
+          {#each METER_SCALE as db (db)}
+            <span
+              class="absolute -translate-x-1/2 first:translate-x-0 last:-translate-x-full"
+              style="left: {meterPercent(db)}%"
+            >
+              {db}
+            </span>
+          {/each}
+        </div>
+      </div>
+      <span class="w-16 self-start text-right text-sm tabular-nums">{holdDb.toFixed(1)} dB</span>
     </div>
     {#if clipping}
       <p
@@ -260,7 +326,7 @@
     <p class="text-sm text-base-content/60">
       Opname van {formatDuration(elapsed)}
     </p>
-    <div class="flex flex-wrap gap-2">
+    <div class="flex flex-wrap items-center gap-2">
       {#if !autoUse}
         <button
           type="button"
@@ -303,25 +369,29 @@
         />
         Weggooien
       </button>
+      {@render tools()}
     </div>
   {:else}
-    <button
-      type="button"
-      class="btn w-max btn-error"
-      onclick={record}
-      disabled={disabled || recorderState === 'starting'}
-    >
-      {#if recorderState === 'starting'}
-        <span class="loading loading-sm loading-spinner"></span>
-        Microfoon starten…
-      {:else}
-        <Mic
-          aria-hidden="true"
-          class="h-4 w-4"
-        />
-        Opnemen
-      {/if}
-    </button>
+    <div class="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        class="btn btn-error"
+        onclick={record}
+        disabled={disabled || recorderState === 'starting'}
+      >
+        {#if recorderState === 'starting'}
+          <span class="loading loading-sm loading-spinner"></span>
+          Microfoon starten…
+        {:else}
+          <Mic
+            aria-hidden="true"
+            class="h-4 w-4"
+          />
+          Opnemen
+        {/if}
+      </button>
+      {@render tools()}
+    </div>
     {#if recorderState === 'error'}
       <p
         class="text-sm text-error"
@@ -330,24 +400,5 @@
         {error}
       </p>
     {/if}
-  {/if}
-
-  {#if microphones.length > 1}
-    <label class="flex items-center gap-2 text-sm text-base-content/60">
-      Microfoon
-      <select
-        class="select w-auto max-w-xs select-sm"
-        value={deviceId}
-        onchange={e => chooseDevice(e.currentTarget.value)}
-        disabled={disabled || busy}
-      >
-        <option value="">Standaardmicrofoon</option>
-        {#each microphones as microphone, index (microphone.deviceId)}
-          <option value={microphone.deviceId}>
-            {microphone.label || `Microfoon ${index + 1}`}
-          </option>
-        {/each}
-      </select>
-    </label>
   {/if}
 </div>
