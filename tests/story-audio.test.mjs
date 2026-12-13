@@ -29,7 +29,7 @@ const voices = [{ id: 3, name: 'Anna' }]
 const noVoiceHint = 'Kies eerst de stem die in de opname te horen is.'
 
 // The disabled attribute, not a disabled: class.
-const disabled = /\sdisabled(?=[\s>=])/
+const disabled = /\sdisabled[\s>=]/
 
 function renderPage(page, data) {
   const html = render(EditorPage, { props: { page, data } }).body
