@@ -246,9 +246,11 @@ test('discarding while the microphone starts releases it once it arrives', async
 })
 
 test('counts down with the meter live, keeps nothing before zero, and stopping calls it off', async () => {
-  const fake = fakeBrowser()
+  // The worklet still holds part of a countdown batch when the countdown ends.
+  const fake = fakeBrowser({ flushSamples: new Float32Array(480).fill(0.1) })
   const seconds = []
-  fake.env.delay = ms => (ms === 1000 ? new Promise(resolve => seconds.push(resolve)) : never())
+  // Seconds and flush timeouts wait for the test; the 5 s resume timeout never fires.
+  fake.env.delay = ms => (ms === 5000 ? never() : new Promise(resolve => seconds.push(resolve)))
   const settle = () => new Promise(resolve => setImmediate(resolve))
   const recorder = new Recorder(fake.env)
 
@@ -264,13 +266,13 @@ test('counts down with the meter live, keeps nothing before zero, and stopping c
   await starting
   assert.equal(recorder.state, 'recording')
   fake.send(new Array(48000).fill(0.1))
+  await recorder.stop()
   assert.equal(recorder.elapsedSeconds, 1)
-  recorder.discard()
 
   const again = recorder.start(undefined, 5)
   await settle()
   await recorder.stop()
-  seconds.shift()()
+  seconds.forEach(resolve => resolve())
   await again
   assert.equal(recorder.state, 'idle')
   assert.equal(fake.calls.stoppedTracks, 2)

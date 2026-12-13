@@ -115,9 +115,14 @@
     })
   }
 
-  function record(): void {
+  function record(event: MouseEvent): void {
+    // Safari does not focus a clicked button; the focus handoff below needs it there.
+    ;(event.currentTarget as HTMLButtonElement).focus()
+    const previous = recorder.take
     // Started synchronously from the click: Safari only lets audio start there.
     void recorder.start(deviceId || undefined, COUNTDOWN_SECONDS).then(refreshMicrophones)
+    // A retake throws the previous take away, also when it is called off.
+    if (previous) ondiscard?.(previous)
   }
 
   function discard(): void {

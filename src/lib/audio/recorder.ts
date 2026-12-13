@@ -150,6 +150,9 @@ export class Recorder {
         await this.#env.delay(1000)
         if (context !== this.#context) return
       }
+      // The last countdown batch is still in the worklet; flushed now, it is left out.
+      if (countdown) await this.#flush()
+      if (context !== this.#context) return
       this.#set('recording')
     } catch (err) {
       if (context !== this.#context) return
@@ -168,18 +171,7 @@ export class Recorder {
     const context = this.#context
     this.#set('stopping')
 
-    // The worklet holds up to one batch; ask for it before taking the graph down.
-    const worklet = this.#worklet
-    if (worklet) {
-      await Promise.race([
-        new Promise<void>(resolve => {
-          this.#flushed = resolve
-          worklet.port.postMessage({ type: 'flush' })
-        }),
-        this.#env.delay(FLUSH_TIMEOUT_MS),
-      ])
-      this.#flushed = null
-    }
+    await this.#flush()
     if (context !== this.#context) return
     this.#release()
 
@@ -207,6 +199,20 @@ export class Recorder {
   dispose(): void {
     this.#release()
     this.#chunks = []
+  }
+
+  /** The worklet holds up to one batch; this has it sent before going on. */
+  async #flush(): Promise<void> {
+    const worklet = this.#worklet
+    if (!worklet) return
+    await Promise.race([
+      new Promise<void>(resolve => {
+        this.#flushed = resolve
+        worklet.port.postMessage({ type: 'flush' })
+      }),
+      this.#env.delay(FLUSH_TIMEOUT_MS),
+    ])
+    this.#flushed = null
   }
 
   #receive(message: WorkletMessage): void {
