@@ -395,6 +395,20 @@ export type AuditActionFilter =
     }
 
 /**
+ * Audio file (WAV, MP3, M4A, AAC, OGG, FLAC, or Opus). Maximum file size
+ * is 100 MB; larger uploads are rejected with 413 Payload Too Large.
+ *
+ */
+export type AudioUploadFile = Blob | File
+
+/**
+ * Confirmation message
+ */
+export type MessageResponse = {
+  message: string
+}
+
+/**
  * Identifier and confirmation message returned when a resource is created
  */
 export type IDMessageResponse = {
@@ -562,9 +576,47 @@ export type StationVoice = {
    */
   audio_url: string
   /**
+   * Filename of the spoken intro that plays before the stories (empty
+   * string if none). Upload it with POST /station-voices/{id}/intro.
+   *
+   */
+  intro_file: string
+  /**
+   * Length of the intro in seconds; null if there is none
+   */
+  intro_duration_seconds: number | null
+  /**
+   * API URL to download the intro; null if there is none
+   */
+  intro_url: string | null
+  /**
+   * Filename of the spoken outro that plays after the stories (empty
+   * string if none). Upload it with POST /station-voices/{id}/outro.
+   *
+   */
+  outro_file: string
+  /**
+   * Length of the outro in seconds; null if there is none
+   */
+  outro_duration_seconds: number | null
+  /**
+   * API URL to download the outro; null if there is none
+   */
+  outro_url: string | null
+  /**
    * Time in seconds when voice should start over the jingle
    */
   mix_point: number
+  /**
+   * Whether the jingle repeats when it is shorter than the bulletin
+   */
+  bed_loop: boolean
+  /**
+   * Seconds the jingle plays on after the last spoken audio while it
+   * fades out; 0 ends the bulletin with the spoken audio
+   *
+   */
+  bed_fade_out: number
   created_at: string
   updated_at: string
   /**
@@ -595,6 +647,16 @@ export type StationVoiceCreate = {
    * Mix point in seconds (0-300) - when voice should start over the jingle
    */
   mix_point?: number
+  /**
+   * Repeat the jingle when it is shorter than the bulletin
+   */
+  bed_loop?: boolean
+  /**
+   * Seconds (0-30) the jingle plays on after the last spoken audio while
+   * it fades out; 0 ends the bulletin with the spoken audio
+   *
+   */
+  bed_fade_out?: number
 }
 
 /**
@@ -608,13 +670,13 @@ export type StationVoiceCreate = {
 export type StationVoiceUpdate = {
   /**
    * New station ID (optional). Cannot change while the station-voice has a
-   * jingle (409); sending the current value is accepted.
+   * jingle, intro or outro (409); sending the current value is accepted.
    *
    */
   station_id?: number | null
   /**
    * New voice ID (optional). Cannot change while the station-voice has a
-   * jingle (409); sending the current value is accepted.
+   * jingle, intro or outro (409); sending the current value is accepted.
    *
    */
   voice_id?: number | null
@@ -622,6 +684,14 @@ export type StationVoiceUpdate = {
    * Mix point in seconds (0-300)
    */
   mix_point?: number | null
+  /**
+   * Repeat the jingle when it is shorter than the bulletin
+   */
+  bed_loop?: boolean | null
+  /**
+   * Seconds (0-30) the jingle plays on and fades out after the last spoken audio
+   */
+  bed_fade_out?: number | null
 }
 
 export type Story = {
@@ -1028,8 +1098,8 @@ export type BulletinJob = {
  * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
  * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - 409 story or voice not ready for TTS.
  * `story.no_voice` also applies to an audio upload.
- * - `stationvoice.jingle_locked` - 409 `station_id` or `voice_id` cannot change while the station-voice has a jingle
- * - `stationvoice.pair_changed` - 409 the station-voice moved to another station or voice while its jingle upload ran
+ * - `stationvoice.jingle_locked` - 409 `station_id` or `voice_id` cannot change while the station-voice has a jingle, intro or outro
+ * - `stationvoice.pair_changed` - 409 the station-voice moved to another station or voice while its jingle, intro or outro upload ran
  * - `tts.upstream_failed` - 502 ElevenLabs could not be reached, failed, rejected the request or returned silent or undecodable audio
  * (503 when ElevenLabs rejects the API credentials)
  * - `audio.processing_failed` - 500 FFmpeg processing error
@@ -1094,8 +1164,7 @@ export type FieldError = {
    * `fields`, `filter[status]` or `filter[status][not]`; see
    * "Error labels" under "List queries"
    * - `id` for the path parameter
-   * - the multipart field name of an uploaded file: `audio` (story
-   * audio) or `jingle` (station-voice audio)
+   * - the multipart field name of an uploaded file
    * - `request` for the body as a whole
    * - `query` for a query string that cannot be decoded
    *
@@ -1133,10 +1202,12 @@ export type FieldError = {
    * upload file extension, or in `PATCH /stories/{id}` a story field
    * other than `status` without a restore, or a soft delete with
    * another field
-   * - `silent_audio` - uploaded story audio is silent or below -50 LUFS; `field` is `audio`
+   * - `silent_audio` - uploaded story audio or a station-voice intro or
+   * outro is silent, below -50 LUFS, or shorter than 100 ms after
+   * silence trimming; `field` is `audio`, `intro` or `outro`
    * - `undecodable_audio` - the uploaded file is not audio that FFmpeg
    * can decode, such as a corrupt, empty or non-audio file; `field` is
-   * `audio` or `jingle`
+   * `audio`, `jingle`, `intro` or `outro`
    *
    */
   code:
@@ -1872,9 +1943,7 @@ export type PostSessionsResponses = {
   /**
    * Session created successfully
    */
-  201: {
-    message: string
-  }
+  201: MessageResponse
 }
 
 export type PostSessionsResponse = PostSessionsResponses[keyof PostSessionsResponses]
@@ -2171,8 +2240,8 @@ export type PostStationsErrors = {
    * - `bulletin.no_stories` - No eligible stories for bulletin generation
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
+   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
@@ -2247,8 +2316,8 @@ export type DeleteStationsIdErrors = {
    * - `bulletin.no_stories` - No eligible stories for bulletin generation
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
+   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
@@ -2380,8 +2449,8 @@ export type PutStationsIdErrors = {
    * - `bulletin.no_stories` - No eligible stories for bulletin generation
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
+   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
@@ -2564,8 +2633,8 @@ export type PostVoicesErrors = {
    * - `bulletin.no_stories` - No eligible stories for bulletin generation
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
+   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
@@ -2640,8 +2709,8 @@ export type DeleteVoicesIdErrors = {
    * - `bulletin.no_stories` - No eligible stories for bulletin generation
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
+   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
@@ -2782,8 +2851,8 @@ export type PutVoicesIdErrors = {
    * - `bulletin.no_stories` - No eligible stories for bulletin generation
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
+   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
@@ -3085,8 +3154,8 @@ export type PostStoriesErrors = {
    * - `bulletin.no_stories` - No eligible stories for bulletin generation
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
+   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
@@ -3190,7 +3259,7 @@ export type GetStoriesIdAudioError = GetStoriesIdAudioErrors[keyof GetStoriesIdA
 
 export type GetStoriesIdAudioResponses = {
   /**
-   * Audio file
+   * The WAV audio file
    */
   200: Blob | File
   /**
@@ -3208,13 +3277,7 @@ export type GetStoriesIdAudioResponse = GetStoriesIdAudioResponses[keyof GetStor
 
 export type PostStoriesIdAudioData = {
   body: {
-    /**
-     * Audio file (WAV, MP3, M4A, AAC, OGG, FLAC, or Opus).
-     * Maximum file size is 100 MB; larger uploads are rejected
-     * with 413 Payload Too Large.
-     *
-     */
-    audio: Blob | File
+    audio: AudioUploadFile
   }
   path: {
     /**
@@ -3300,9 +3363,7 @@ export type PostStoriesIdAudioResponses = {
   /**
    * Audio uploaded successfully
    */
-  201: {
-    message: string
-  }
+  201: MessageResponse
 }
 
 export type PostStoriesIdAudioResponse =
@@ -3409,9 +3470,7 @@ export type PostStoriesIdTtsResponses = {
   /**
    * TTS audio generated successfully
    */
-  201: {
-    message: string
-  }
+  201: MessageResponse
 }
 
 export type PostStoriesIdTtsResponse = PostStoriesIdTtsResponses[keyof PostStoriesIdTtsResponses]
@@ -3830,8 +3889,8 @@ export type PatchStoriesIdErrors = {
    * - `bulletin.no_stories` - No eligible stories for bulletin generation
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
+   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
@@ -3932,8 +3991,8 @@ export type PutStoriesIdErrors = {
    * - `bulletin.no_stories` - No eligible stories for bulletin generation
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
+   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
@@ -4253,8 +4312,8 @@ export type PostUsersErrors = {
    * - `bulletin.no_stories` - No eligible stories for bulletin generation
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
+   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
@@ -4329,8 +4388,8 @@ export type DeleteUsersIdErrors = {
    * - `bulletin.no_stories` - No eligible stories for bulletin generation
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
+   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
@@ -4467,8 +4526,8 @@ export type PatchUsersIdErrors = {
    * - `bulletin.no_stories` - No eligible stories for bulletin generation
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
+   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
@@ -4551,8 +4610,8 @@ export type PutUsersIdErrors = {
    * - `bulletin.no_stories` - No eligible stories for bulletin generation
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
+   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
@@ -5130,7 +5189,7 @@ export type GetBulletinsIdAudioError = GetBulletinsIdAudioErrors[keyof GetBullet
 
 export type GetBulletinsIdAudioResponses = {
   /**
-   * Audio file
+   * The WAV audio file
    */
   200: Blob | File
   /**
@@ -5356,8 +5415,8 @@ export type PostStationVoicesErrors = {
    * - `bulletin.no_stories` - No eligible stories for bulletin generation
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
+   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
@@ -5458,7 +5517,7 @@ export type GetStationVoicesIdAudioError =
 
 export type GetStationVoicesIdAudioResponses = {
   /**
-   * Jingle audio file
+   * The WAV audio file
    */
   200: Blob | File
   /**
@@ -5477,13 +5536,7 @@ export type GetStationVoicesIdAudioResponse =
 
 export type PostStationVoicesIdAudioData = {
   body: {
-    /**
-     * Jingle audio file (WAV, MP3, M4A, AAC, OGG, FLAC, or Opus).
-     * Maximum file size is 100 MB; larger uploads are rejected
-     * with 413 Payload Too Large.
-     *
-     */
-    jingle: Blob | File
+    jingle: AudioUploadFile
   }
   path: {
     /**
@@ -5537,8 +5590,8 @@ export type PostStationVoicesIdAudioErrors = {
    * - `bulletin.no_stories` - No eligible stories for bulletin generation
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
+   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
@@ -5571,13 +5624,483 @@ export type PostStationVoicesIdAudioResponses = {
   /**
    * Jingle uploaded successfully
    */
-  201: {
-    message: string
-  }
+  201: MessageResponse
 }
 
 export type PostStationVoicesIdAudioResponse =
   PostStationVoicesIdAudioResponses[keyof PostStationVoicesIdAudioResponses]
+
+export type DeleteStationVoicesIdIntroData = {
+  body?: never
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+  }
+  query?: never
+  url: '/api/v1/station-voices/{id}/intro'
+}
+
+export type DeleteStationVoicesIdIntroErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+}
+
+export type DeleteStationVoicesIdIntroError =
+  DeleteStationVoicesIdIntroErrors[keyof DeleteStationVoicesIdIntroErrors]
+
+export type DeleteStationVoicesIdIntroResponses = {
+  /**
+   * Intro removed
+   */
+  204: void
+}
+
+export type DeleteStationVoicesIdIntroResponse =
+  DeleteStationVoicesIdIntroResponses[keyof DeleteStationVoicesIdIntroResponses]
+
+export type GetStationVoicesIdIntroData = {
+  body?: never
+  headers?: {
+    /**
+     * Byte-range request (e.g. `bytes=0-1023`). Audio file responses support
+     * byte ranges; a satisfiable range returns 206 Partial Content and an
+     * unsatisfiable range returns 416 Range Not Satisfiable.
+     *
+     */
+    Range?: string
+    /**
+     * Conditional request based on the file modification time (HTTP-date).
+     * When the audio file has not changed since the given time, the server
+     * responds 304 Not Modified. `If-None-Match` is not supported because
+     * audio responses carry no ETag.
+     *
+     */
+    'If-Modified-Since'?: string
+  }
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+  }
+  query?: never
+  url: '/api/v1/station-voices/{id}/intro'
+}
+
+export type GetStationVoicesIdIntroErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * The requested byte range is invalid or cannot be satisfied.
+   */
+  416: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+}
+
+export type GetStationVoicesIdIntroError =
+  GetStationVoicesIdIntroErrors[keyof GetStationVoicesIdIntroErrors]
+
+export type GetStationVoicesIdIntroResponses = {
+  /**
+   * The WAV audio file
+   */
+  200: Blob | File
+  /**
+   * Partial audio content for a satisfiable byte-range request. A
+   * single-range request returns `audio/wav` with a `Content-Range`
+   * header; a request with multiple ranges returns a
+   * `multipart/byteranges` body in which each part carries its own
+   * Content-Range.
+   *
+   */
+  206: Blob | File
+}
+
+export type GetStationVoicesIdIntroResponse =
+  GetStationVoicesIdIntroResponses[keyof GetStationVoicesIdIntroResponses]
+
+export type PostStationVoicesIdIntroData = {
+  body: {
+    intro: AudioUploadFile
+  }
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+  }
+  query?: never
+  url: '/api/v1/station-voices/{id}/intro'
+}
+
+export type PostStationVoicesIdIntroErrors = {
+  /**
+   * The body is not a valid JSON document for this endpoint: malformed
+   * JSON, trailing content, a duplicate member, a wrong JSON type, an
+   * unknown member, a root that is not an object, or a missing body. For
+   * multipart uploads, the body is not valid multipart form data.
+   *
+   */
+  400: BadRequestError
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * Upload did not complete within the time limit
+   */
+  408: ProblemDetails
+  /**
+   * The request conflicts with the current server state.
+   *
+   * 409 responses use resource-specific problem types in the pattern
+   * `https://babbel.api/problems/{code}`, with `title` "Conflict", a
+   * top-level `code` and `hint`, and no `errors[]`:
+   * - `{resource}.duplicate` - Duplicate resource (e.g., `station.duplicate` when a station name already exists)
+   * - `{resource}.has_dependencies` - Resource has dependencies that prevent deletion
+   * - `{resource}.reference_missing` - A referenced resource was deleted while the request ran; reload and retry
+   * - `user.last_admin` - The last active admin user cannot be deleted, demoted or suspended
+   * - `bulletin.no_stories` - No eligible stories for bulletin generation
+   * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
+   * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
+   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
+   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
+   * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
+   *
+   */
+  409: ConflictError
+  /**
+   * Request body too large (above 1 MB for JSON, or an uploaded file above 100 MB)
+   */
+  413: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+  /**
+   * The operation exceeded the server-side timeout
+   */
+  504: ProblemDetails
+}
+
+export type PostStationVoicesIdIntroError =
+  PostStationVoicesIdIntroErrors[keyof PostStationVoicesIdIntroErrors]
+
+export type PostStationVoicesIdIntroResponses = {
+  /**
+   * Intro uploaded successfully
+   */
+  201: MessageResponse
+}
+
+export type PostStationVoicesIdIntroResponse =
+  PostStationVoicesIdIntroResponses[keyof PostStationVoicesIdIntroResponses]
+
+export type DeleteStationVoicesIdOutroData = {
+  body?: never
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+  }
+  query?: never
+  url: '/api/v1/station-voices/{id}/outro'
+}
+
+export type DeleteStationVoicesIdOutroErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+}
+
+export type DeleteStationVoicesIdOutroError =
+  DeleteStationVoicesIdOutroErrors[keyof DeleteStationVoicesIdOutroErrors]
+
+export type DeleteStationVoicesIdOutroResponses = {
+  /**
+   * Outro removed
+   */
+  204: void
+}
+
+export type DeleteStationVoicesIdOutroResponse =
+  DeleteStationVoicesIdOutroResponses[keyof DeleteStationVoicesIdOutroResponses]
+
+export type GetStationVoicesIdOutroData = {
+  body?: never
+  headers?: {
+    /**
+     * Byte-range request (e.g. `bytes=0-1023`). Audio file responses support
+     * byte ranges; a satisfiable range returns 206 Partial Content and an
+     * unsatisfiable range returns 416 Range Not Satisfiable.
+     *
+     */
+    Range?: string
+    /**
+     * Conditional request based on the file modification time (HTTP-date).
+     * When the audio file has not changed since the given time, the server
+     * responds 304 Not Modified. `If-None-Match` is not supported because
+     * audio responses carry no ETag.
+     *
+     */
+    'If-Modified-Since'?: string
+  }
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+  }
+  query?: never
+  url: '/api/v1/station-voices/{id}/outro'
+}
+
+export type GetStationVoicesIdOutroErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * The requested byte range is invalid or cannot be satisfied.
+   */
+  416: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+}
+
+export type GetStationVoicesIdOutroError =
+  GetStationVoicesIdOutroErrors[keyof GetStationVoicesIdOutroErrors]
+
+export type GetStationVoicesIdOutroResponses = {
+  /**
+   * The WAV audio file
+   */
+  200: Blob | File
+  /**
+   * Partial audio content for a satisfiable byte-range request. A
+   * single-range request returns `audio/wav` with a `Content-Range`
+   * header; a request with multiple ranges returns a
+   * `multipart/byteranges` body in which each part carries its own
+   * Content-Range.
+   *
+   */
+  206: Blob | File
+}
+
+export type GetStationVoicesIdOutroResponse =
+  GetStationVoicesIdOutroResponses[keyof GetStationVoicesIdOutroResponses]
+
+export type PostStationVoicesIdOutroData = {
+  body: {
+    outro: AudioUploadFile
+  }
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+  }
+  query?: never
+  url: '/api/v1/station-voices/{id}/outro'
+}
+
+export type PostStationVoicesIdOutroErrors = {
+  /**
+   * The body is not a valid JSON document for this endpoint: malformed
+   * JSON, trailing content, a duplicate member, a wrong JSON type, an
+   * unknown member, a root that is not an object, or a missing body. For
+   * multipart uploads, the body is not valid multipart form data.
+   *
+   */
+  400: BadRequestError
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * Upload did not complete within the time limit
+   */
+  408: ProblemDetails
+  /**
+   * The request conflicts with the current server state.
+   *
+   * 409 responses use resource-specific problem types in the pattern
+   * `https://babbel.api/problems/{code}`, with `title` "Conflict", a
+   * top-level `code` and `hint`, and no `errors[]`:
+   * - `{resource}.duplicate` - Duplicate resource (e.g., `station.duplicate` when a station name already exists)
+   * - `{resource}.has_dependencies` - Resource has dependencies that prevent deletion
+   * - `{resource}.reference_missing` - A referenced resource was deleted while the request ran; reload and retry
+   * - `user.last_admin` - The last active admin user cannot be deleted, demoted or suspended
+   * - `bulletin.no_stories` - No eligible stories for bulletin generation
+   * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
+   * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
+   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
+   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
+   * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
+   *
+   */
+  409: ConflictError
+  /**
+   * Request body too large (above 1 MB for JSON, or an uploaded file above 100 MB)
+   */
+  413: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+  /**
+   * The operation exceeded the server-side timeout
+   */
+  504: ProblemDetails
+}
+
+export type PostStationVoicesIdOutroError =
+  PostStationVoicesIdOutroErrors[keyof PostStationVoicesIdOutroErrors]
+
+export type PostStationVoicesIdOutroResponses = {
+  /**
+   * Outro uploaded successfully
+   */
+  201: MessageResponse
+}
+
+export type PostStationVoicesIdOutroResponse =
+  PostStationVoicesIdOutroResponses[keyof PostStationVoicesIdOutroResponses]
 
 export type DeleteStationVoicesIdData = {
   body?: never
@@ -5738,8 +6261,8 @@ export type PutStationVoicesIdErrors = {
    * - `bulletin.no_stories` - No eligible stories for bulletin generation
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
+   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
