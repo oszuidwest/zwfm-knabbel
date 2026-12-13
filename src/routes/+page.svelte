@@ -42,7 +42,7 @@
       'Hallo {name}, verse bulletins bij het ontbijt',
       'Hi {name}, de studio ruikt nog naar koffie',
       'Hé {name}, vroege vogel',
-      'Hey {name}, koffie-en-Babbel-tijd?',
+      'Hey {name}, tijd voor koffie en Babbel?',
       'Dag {name}, wat staat er op het programma?',
       'Hallo {name}, een schone lei voor vandaag',
     ],
@@ -83,7 +83,7 @@
   /** Extra daytime lines per weekday, indexed by Date.getDay() (0 is Sunday). */
   const WEEKDAY_GREETINGS: string[][] = [
     ['Fijne zondag, {name}', 'Hallo {name}, hallo West-Brabant'],
-    ['Fijne maandag, {name}', 'Hey {name}, nieuwe week, nieuw nieuws'],
+    ['Fijne maandag, {name}', 'Hey {name}, nieuwe week, nieuwe verhalen'],
     ['Fijne dinsdag, {name}'],
     ['Fijne woensdag, {name}'],
     ['Fijne donderdag, {name}'],
@@ -107,7 +107,7 @@
     ...GREETINGS[daypart],
     ...(daypart === 'morning' || daypart === 'afternoon' ? WEEKDAY_GREETINGS[now.getDay()] : []),
   ]
-  const greetingSeed = Math.random()
+  const regularLine = pool[Math.floor(Math.random() * pool.length)]
   const firstName = $derived(
     (auth.user?.full_name || auth.user?.username || '').trim().split(' ')[0] || 'collega'
   )
@@ -115,18 +115,17 @@
   function anniversaryYears(createdAt: string | undefined): number {
     if (!createdAt) return 0
     const created = new Date(createdAt)
-    const anniversary = new Date(created)
-    anniversary.setFullYear(now.getFullYear())
-    if (anniversary > now) anniversary.setFullYear(now.getFullYear() - 1)
-    const years = anniversary.getFullYear() - created.getFullYear()
-    return years > 0 && now.getTime() - anniversary.getTime() < 7 * 24 * 60 * 60 * 1000 ? years : 0
+    const start = new Date(now.getFullYear(), created.getMonth(), created.getDate())
+    if (start > now) start.setFullYear(start.getFullYear() - 1)
+    const end = new Date(start)
+    end.setDate(end.getDate() + 7)
+    const years = start.getFullYear() - created.getFullYear()
+    return years > 0 && now < end ? years : 0
   }
   const greeting = $derived.by(() => {
     const years = anniversaryYears(auth.user?.created_at)
     const line =
-      years > 0
-        ? `Hey {name}, ${years === 1 ? 'één' : years} jaar met Babbel!`
-        : pool[Math.floor(greetingSeed * pool.length)]
+      years > 0 ? `Hey {name}, ${years === 1 ? 'één' : years} jaar met Babbel!` : regularLine
     return line.replace('{name}', firstName)
   })
   const todayLabel = now.toLocaleDateString('nl-NL', {
