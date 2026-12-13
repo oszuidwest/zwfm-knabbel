@@ -9,7 +9,6 @@
     TextInput,
     TextareaInput,
     SelectInput,
-    FileInput,
     FormField,
     fieldA11y,
     WeekdayCheckboxGroup,
@@ -27,7 +26,7 @@
     disabled: boolean
     /** The saved audio of the story being edited. */
     audioUrl?: string
-    /** Whether the user may upload audio, and so record it. */
+    /** Whether the user may record or upload audio. */
     canRecord?: boolean
     /** True while the microphone is in use; the page must not save then. */
     recording?: boolean
@@ -49,20 +48,28 @@
     ongenerate,
   }: Props = $props()
 
-  // Bumped when a take replaces the picked file, so the file input forgets it.
-  let takeCount = $state(0)
+  let fileInput = $state<HTMLInputElement | null>(null)
+  let pickedFile = $state<File | null>(null)
+  // Bumped to remount the recorder, which throws its take away.
+  let recorderKey = $state(0)
+
+  // A picked file, or none on a cleared voice, replaces any take.
+  function replaceAudio(file: File | null): void {
+    audioFile = pickedFile = file
+    recorderKey++
+  }
 
   // A take is the story's audio as soon as it stops, and is uploaded on save like a picked file.
   function useTake(file: File): void {
     audioFile = file
-    takeCount++
+    pickedFile = null
   }
 
   const voiceOptions = $derived(toSelectOptions(voices))
 
   function setVoiceId(value: string | null | undefined): void {
     form.voice_id = value ?? ''
-    if (!form.voice_id || selectedVoice?.elevenlabs_voice_id) audioFile = null
+    if (!form.voice_id || selectedVoice?.elevenlabs_voice_id) replaceAudio(null)
   }
 </script>
 
@@ -156,31 +163,67 @@
     {ongenerate}
   />
 {:else}
-  <!-- Remounting on a cleared voice or a new take also empties the native file input. -->
-  {#key `${!form.voice_id}-${takeCount}`}
-    <FileInput
-      id="audio"
-      label={mode === 'create' ? 'Audiobestand (optioneel)' : 'Audiobestand'}
-      accept="audio/wav,audio/*"
-      existingAudioUrl={audioFile ? undefined : audioUrl}
-      error={mode === 'edit' ? errors.audio : undefined}
-      hint={form.voice_id ? audioFile?.name : noVoiceUploadHint}
-      onchange={file => (audioFile = file)}
-      disabled={disabled || !form.voice_id}
-    />
-  {/key}
-  {#if canRecord}
-    <!-- A cleared voice drops the take, as it drops the picked file. -->
-    {#key !form.voice_id}
-      <AudioRecorder
-        autoUse
-        ontake={useTake}
-        ondiscard={file => {
-          if (audioFile === file) audioFile = null
+  <fieldset class="fieldset">
+    <legend class="fieldset-legend text-base font-medium">Audio</legend>
+
+    {#if audioUrl && !audioFile}
+      <audio
+        controls
+        preload="metadata"
+        src={audioUrl}
+        class="mb-2 w-full"
+        aria-label="Huidige audio"
+      >
+        Je browser ondersteunt geen audio weergave.
+      </audio>
+    {/if}
+
+    {#if canRecord}
+      {#key recorderKey}
+        <AudioRecorder
+          autoUse
+          ontake={useTake}
+          ondiscard={file => {
+            if (audioFile === file) audioFile = null
+          }}
+          bind:pending={recording}
+          disabled={disabled || !form.voice_id}
+        />
+      {/key}
+
+      <input
+        bind:this={fileInput}
+        id="audio"
+        type="file"
+        accept="audio/wav,audio/*"
+        class="hidden"
+        onchange={e => {
+          replaceAudio(e.currentTarget.files?.[0] ?? null)
+          e.currentTarget.value = ''
         }}
-        bind:pending={recording}
-        disabled={disabled || !form.voice_id}
       />
-    {/key}
-  {/if}
+      <p class="fieldset-label text-sm">
+        <button
+          type="button"
+          class="link disabled:pointer-events-none disabled:opacity-50"
+          onclick={() => fileInput?.click()}
+          disabled={disabled || recording || !form.voice_id}
+        >
+          Of upload een audiobestand
+        </button>
+        {#if pickedFile}
+          <span class="text-base-content/70">· {pickedFile.name}</span>
+        {/if}
+      </p>
+    {/if}
+
+    {#if mode === 'edit' && errors.audio}
+      <p class="fieldset-label text-sm leading-relaxed text-error">{errors.audio}</p>
+    {/if}
+    {#if canRecord && !form.voice_id}
+      <p class="fieldset-label text-sm leading-relaxed text-base-content/70">
+        {noVoiceUploadHint}
+      </p>
+    {/if}
+  </fieldset>
 {/if}

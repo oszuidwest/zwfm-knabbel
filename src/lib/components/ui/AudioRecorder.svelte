@@ -31,8 +31,10 @@
 
   const DEVICE_KEY = 'knabbel.recorder.deviceId'
   const CLIP_HOLD_MS = 1500
-  const PEAK_HOLD_MS = 1500
-  const DECAY_DB_PER_SECOND = 24
+  // Peak meter ballistics as in zwfm-encoder: IEC 60268-10 Type I, 20 dB fallback in 1.7 s.
+  const DECAY_DB_PER_SECOND = 20 / 1.7
+  const PEAK_HOLD_MS = 500
+  const METER_SCALE = [-60, -48, -24, -12, -6, 0]
 
   let recorderState = $state<RecorderState>('idle')
   let error = $state('')
@@ -75,15 +77,17 @@
     pending = busy || (recorderState === 'recorded' && !autoUse)
   }
 
+  // Instant attack, steady fallback; the peak marker holds, then falls twice as fast.
   function updateMeter(level: number): void {
     const now = performance.now()
-    const db = toDbfs(level)
-    const decayed = meterDb - (DECAY_DB_PER_SECOND * (now - lastMeterAt)) / 1000
+    const fallback = (DECAY_DB_PER_SECOND * (now - lastMeterAt)) / 1000
     lastMeterAt = now
-    meterDb = Math.max(db, decayed, -60)
-    if (db >= holdDb || now - holdAt > PEAK_HOLD_MS) {
-      holdDb = db
+    meterDb = Math.max(toDbfs(level), meterDb - fallback, -60)
+    if (meterDb >= holdDb) {
+      holdDb = meterDb
       holdAt = now
+    } else if (now - holdAt > PEAK_HOLD_MS) {
+      holdDb = Math.max(meterDb, holdDb - 2 * fallback)
     }
   }
 
@@ -217,28 +221,42 @@
       </span>
       <span class="text-sm text-base-content/60">nog {formatDuration(remaining)}</span>
     </div>
-    <div
-      class="relative h-2 w-full overflow-hidden rounded-full bg-base-300"
-      role="meter"
-      aria-label="Opnameniveau in dBFS"
-      aria-valuemin={-60}
-      aria-valuemax={0}
-      aria-valuenow={Math.round(meterDb)}
-    >
-      <div
-        class={['h-full', clipping ? 'bg-error' : meterDb > -6 ? 'bg-warning' : 'bg-success']}
-        style="width: {meterPercent(meterDb)}%"
-      ></div>
-      <div
-        class="absolute top-0 h-full w-0.5 bg-current opacity-70"
-        style="left: {meterPercent(holdDb)}%"
-      ></div>
-    </div>
-    <div class="flex justify-between text-xs text-base-content/60 tabular-nums">
-      <span>-60 dB</span>
-      <span>-20</span>
-      <span>-6</span>
-      <span>0</span>
+    <div class="flex items-center gap-3">
+      <div class="flex-1">
+        <div
+          class="relative h-4 overflow-hidden rounded-sm bg-[linear-gradient(to_right,var(--color-success)_80%,var(--color-warning)_80%_90%,var(--color-error)_90%)]"
+          role="meter"
+          aria-label="Opnameniveau in dBFS"
+          aria-valuemin={-60}
+          aria-valuemax={0}
+          aria-valuenow={Math.round(meterDb)}
+        >
+          <div
+            class="absolute inset-y-0 right-0 bg-base-300 transition-[width] duration-75 ease-linear"
+            style="width: {100 - meterPercent(meterDb)}%"
+          ></div>
+          {#if holdDb > -59}
+            <div
+              class={[
+                'absolute inset-y-0 w-0.75 -translate-x-full transition-[left] duration-75 ease-linear',
+                clipping ? 'bg-error' : 'bg-base-content',
+              ]}
+              style="left: {meterPercent(holdDb)}%"
+            ></div>
+          {/if}
+        </div>
+        <div class="relative mt-1 h-4 text-xs text-base-content/60 tabular-nums">
+          {#each METER_SCALE as db (db)}
+            <span
+              class="absolute -translate-x-1/2 first:translate-x-0 last:-translate-x-full"
+              style="left: {meterPercent(db)}%"
+            >
+              {db}
+            </span>
+          {/each}
+        </div>
+      </div>
+      <span class="w-16 self-start text-right text-sm tabular-nums">{holdDb.toFixed(1)} dB</span>
     </div>
     {#if clipping}
       <p
