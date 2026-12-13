@@ -955,6 +955,19 @@ export const getStoriesId = <ThrowOnError extends boolean = true>(
  * not deleted only applies the fields. Any other `deleted_at` value
  * soft-deletes the story and takes no other field.
  *
+ * A restore with `delete_event_id` restores a deleted story only when
+ * that delete audit event is its current deletion, checked under the
+ * same lock as the restore. Read the event with
+ * `GET /audit-events?filter[entity_type]=story&filter[entity_id]={id}&filter[action]=delete&sort=-id&limit=1`
+ * and pass its `id`. If that event is not the story's latest delete event,
+ * for example because the story was deleted again since, the restore
+ * fails with 409 (`story.delete_event_mismatch`) and nothing changes. A
+ * deleted story without a delete event cannot be restored this way. For a
+ * story that is not deleted, `delete_event_id` is not checked. Without a
+ * restore, `delete_event_id` fails with 422 (`delete_event_id`,
+ * `unsupported`); `null` or a value below 1 fails with 422
+ * (`delete_event_id`, `out_of_range`).
+ *
  * A body that sets no field fails with 422 (`request`, `empty_update`). A
  * story field other than `status` without a restore, or a soft delete
  * with another field, fails with 422 (`request`, `unsupported`). An

@@ -2173,6 +2173,7 @@ export type PostStationsErrors = {
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
   409: ConflictError
@@ -2248,6 +2249,7 @@ export type DeleteStationsIdErrors = {
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
   409: ConflictError
@@ -2380,6 +2382,7 @@ export type PutStationsIdErrors = {
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
   409: ConflictError
@@ -2563,6 +2566,7 @@ export type PostVoicesErrors = {
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
   409: ConflictError
@@ -2638,6 +2642,7 @@ export type DeleteVoicesIdErrors = {
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
   409: ConflictError
@@ -2779,6 +2784,7 @@ export type PutVoicesIdErrors = {
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
   409: ConflictError
@@ -3081,6 +3087,7 @@ export type PostStoriesErrors = {
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
   409: ConflictError
@@ -3734,6 +3741,10 @@ export type PatchStoriesIdData = {
      */
     deleted_at?: string
     /**
+     * With `deleted_at` "", restore only when this delete audit event is the current deletion of the story
+     */
+    delete_event_id?: number
+    /**
      * Story title
      */
     title?: string | null
@@ -3821,6 +3832,7 @@ export type PatchStoriesIdErrors = {
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
   409: ConflictError
@@ -3922,6 +3934,7 @@ export type PutStoriesIdErrors = {
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
   409: ConflictError
@@ -4242,6 +4255,7 @@ export type PostUsersErrors = {
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
   409: ConflictError
@@ -4317,6 +4331,7 @@ export type DeleteUsersIdErrors = {
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
   409: ConflictError
@@ -4454,6 +4469,7 @@ export type PatchUsersIdErrors = {
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
   409: ConflictError
@@ -4537,6 +4553,7 @@ export type PutUsersIdErrors = {
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
   409: ConflictError
@@ -5341,6 +5358,7 @@ export type PostStationVoicesErrors = {
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
   409: ConflictError
@@ -5521,6 +5539,7 @@ export type PostStationVoicesIdAudioErrors = {
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
   409: ConflictError
@@ -5721,6 +5740,7 @@ export type PutStationVoicesIdErrors = {
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle upload ran; upload it again
+   * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    *
    */
   409: ConflictError
