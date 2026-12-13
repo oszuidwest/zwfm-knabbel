@@ -186,7 +186,6 @@
 <div
   bind:this={container}
   class="flex flex-col gap-3"
-  data-recorder
 >
   <p
     class="sr-only"
@@ -260,7 +259,7 @@
       Je browser ondersteunt geen audio weergave.
     </audio>
     <p class="text-sm text-base-content/60">
-      Opname van {formatDuration(elapsed)}{autoUse ? ', wordt bij opslaan geüpload.' : ''}
+      Opname van {formatDuration(elapsed)}
     </p>
     <div class="flex flex-wrap gap-2">
       {#if !autoUse}

@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict'
 import { before, test } from 'node:test'
-import { pathToFileURL } from 'node:url'
-import { resolve } from 'node:path'
 
 // The worklet runs in AudioWorkletGlobalScope; these stand in for its globals.
 let Processor
@@ -17,7 +15,7 @@ before(async () => {
     }
   }
   globalThis.registerProcessor = (_name, processor) => (Processor = processor)
-  await import(pathToFileURL(resolve('src/lib/audio/recorder-worklet.js')).href)
+  await import('../src/lib/audio/recorder-worklet.js')
 })
 
 function blocks(processor, channels, count) {

@@ -11,8 +11,7 @@ export interface RecorderEnvironment {
   createWorkletNode: (context: AudioContext) => AudioWorkletNode
   workletUrl: string
   now: () => Date
-  /** Defaults to setTimeout; tests make waiting instant. */
-  delay?: (ms: number) => Promise<void>
+  delay: (ms: number) => Promise<void>
 }
 
 const MAX_SECONDS = 300
@@ -55,7 +54,6 @@ export class Recorder {
   #chunks: Int16Array<ArrayBuffer>[] = []
   #sampleCount = 0
   #sampleRate = 48000
-  #attempt = 0
   #flushed: (() => void) | null = null
 
   constructor(env: RecorderEnvironment, onchange: () => void = () => {}) {
@@ -84,7 +82,6 @@ export class Recorder {
       return this.#fail('Opnemen kan alleen via een beveiligde verbinding (https).')
     }
 
-    const attempt = ++this.#attempt
     let context: AudioContext
     try {
       context = this.#env.createContext()
@@ -101,7 +98,7 @@ export class Recorder {
 
     try {
       const stream = await this.#openMicrophone(deviceId)
-      if (attempt !== this.#attempt) {
+      if (context !== this.#context) {
         stream.getTracks().forEach(track => track.stop())
         return
       }
@@ -115,7 +112,7 @@ export class Recorder {
           'De opnamemodule kon niet worden geladen. Herlaad de pagina en probeer het opnieuw.'
         )
       }
-      if (attempt !== this.#attempt) return
+      if (context !== this.#context) return
 
       this.#sampleRate = context.sampleRate
       this.effectiveMaxSeconds = Math.min(
@@ -137,15 +134,15 @@ export class Recorder {
 
       const running = await Promise.race([
         resumed,
-        this.#delay(RESUME_TIMEOUT_MS).then(() => false),
+        this.#env.delay(RESUME_TIMEOUT_MS).then(() => false),
       ])
-      if (attempt !== this.#attempt) return
+      if (context !== this.#context) return
       if (!running) {
         throw new StartError('Het geluid kon niet worden gestart. Probeer het opnieuw.')
       }
       this.#set('recording')
     } catch (err) {
-      if (attempt !== this.#attempt) return
+      if (context !== this.#context) return
       this.#release()
       this.#fail(err instanceof StartError ? err.message : describeStartError(err))
     }
@@ -154,7 +151,7 @@ export class Recorder {
   /** Ends the take, collecting what is still on its way, and turns it into a WAV file. */
   async stop(): Promise<void> {
     if (this.state !== 'recording') return
-    const attempt = this.#attempt
+    const context = this.#context
     this.#set('stopping')
 
     // The worklet holds up to one batch; ask for it before taking the graph down.
@@ -165,11 +162,11 @@ export class Recorder {
           this.#flushed = resolve
           worklet.port.postMessage({ type: 'flush' })
         }),
-        this.#delay(FLUSH_TIMEOUT_MS),
+        this.#env.delay(FLUSH_TIMEOUT_MS),
       ])
       this.#flushed = null
     }
-    if (attempt !== this.#attempt) return
+    if (context !== this.#context) return
     this.#release()
 
     if (this.#sampleCount === 0) {
@@ -188,14 +185,12 @@ export class Recorder {
 
   /** Throws the take or the attempt away and frees the microphone. */
   discard(): void {
-    this.#attempt++
     this.#reset()
     this.#set('idle')
   }
 
   /** Frees the microphone for good, as when the component unmounts. */
   dispose(): void {
-    this.#attempt++
     this.#release()
     this.#chunks = []
   }
@@ -232,10 +227,6 @@ export class Recorder {
       }
       throw err
     }
-  }
-
-  #delay(ms: number): Promise<void> {
-    return this.#env.delay ? this.#env.delay(ms) : new Promise(resolve => setTimeout(resolve, ms))
   }
 
   #reset(): void {
@@ -286,6 +277,7 @@ export function browserEnvironment(workletUrl: string): RecorderEnvironment {
     createWorkletNode: context => new AudioWorkletNode(context, 'knabbel-recorder'),
     workletUrl,
     now: () => new Date(),
+    delay: ms => new Promise(resolve => setTimeout(resolve, ms)),
   }
 }
 

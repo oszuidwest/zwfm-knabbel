@@ -149,16 +149,21 @@ test('writes the context sample rate and clipped 16-bit mono samples to the WAV 
   assert.deepEqual(pcm, [0, 32767, -32768, 32767, -32768, 16384, 0])
 })
 
-test('a refused microphone gives a Dutch explanation and frees the audio context', async () => {
+test('opens the context on click and releases it when microphone permission is refused', async () => {
+  const contextsAtRequest = []
   const denied = Object.assign(new Error('denied'), { name: 'NotAllowedError' })
   const { env, calls } = fakeBrowser({
     getUserMedia: async () => {
+      contextsAtRequest.push(calls.contexts)
       throw denied
     },
   })
   const recorder = new Recorder(env)
 
-  await recorder.start()
+  const starting = recorder.start()
+  assert.equal(calls.contexts, 1, 'the context is created synchronously in the click')
+  await starting
+  assert.deepEqual(contextsAtRequest, [1], 'the context exists before the microphone request')
   assert.equal(recorder.state, 'error')
   assert.match(recorder.error, /Geen toegang tot de microfoon/)
   assert.equal(calls.closedContexts, calls.contexts)
@@ -174,26 +179,6 @@ test('audio that does not start in time releases the microphone', async () => {
   assert.match(recorder.error, /niet worden gestart/)
   assert.equal(fake.calls.stoppedTracks, 1)
   assert.equal(fake.calls.closedContexts, 1)
-})
-
-test('the audio context is created before the microphone is asked for', async () => {
-  const order = []
-  const fake = fakeBrowser()
-  const createContext = fake.env.createContext
-  fake.env.createContext = () => {
-    order.push('context')
-    return createContext()
-  }
-  fake.env.mediaDevices.getUserMedia = async () => {
-    order.push('microphone')
-    return fake.makeStream()
-  }
-  const recorder = new Recorder(fake.env)
-
-  const starting = recorder.start()
-  assert.equal(order[0], 'context', 'the context exists before anything is awaited')
-  await starting
-  assert.deepEqual(order, ['context', 'microphone'])
 })
 
 test('without https it does not ask for the microphone at all', async () => {
