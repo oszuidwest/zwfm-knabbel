@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick } from 'svelte'
+  import { onDestroy, onMount, tick, type Snippet } from 'svelte'
   import { beforeNavigate } from '$app/navigation'
-  import { Check, Mic, RefreshCw, Square, Trash2 } from '#lib/components/icons.js'
+  import { Check, Mic, RefreshCw, Settings2, Square, Trash2 } from '#lib/components/icons.js'
   import { browserEnvironment, Recorder, toDbfs, type RecorderState } from '#lib/audio/recorder.js'
   import { formatDuration } from '#lib/utils/format.js'
 
@@ -19,6 +19,8 @@
     /** Use a take as soon as it stops, for forms that save it later. */
     autoUse?: boolean
     disabled?: boolean
+    /** Shown after the record controls, such as an upload link. */
+    extra?: Snippet
   }
 
   let {
@@ -27,6 +29,7 @@
     pending = $bindable(false),
     autoUse = false,
     disabled = false,
+    extra,
   }: Props = $props()
 
   const DEVICE_KEY = 'knabbel.recorder.deviceId'
@@ -50,6 +53,7 @@
   let microphones = $state.raw<MediaDeviceInfo[]>([])
   let deviceId = $state(readDeviceId())
   let container = $state<HTMLDivElement | null>(null)
+  let microphoneMenu = $state<HTMLDetailsElement | null>(null)
 
   let lastMeterAt = 0
   let holdAt = 0
@@ -143,6 +147,7 @@
 
   function chooseDevice(id: string): void {
     deviceId = id
+    if (microphoneMenu) microphoneMenu.open = false
     try {
       localStorage.setItem(DEVICE_KEY, id)
     } catch {
@@ -185,6 +190,54 @@
   const remaining = $derived(Math.max(0, limit - elapsed))
   const meterPercent = (db: number) => ((db + 60) / 60) * 100
 </script>
+
+<!-- The microphone choice is rarely changed, so it sits behind a gear. -->
+{#snippet tools()}
+  {#if microphones.length > 1}
+    <details
+      bind:this={microphoneMenu}
+      class="dropdown dropdown-top"
+    >
+      <summary
+        class="btn btn-square btn-ghost"
+        aria-label="Microfoon kiezen"
+        title="Microfoon"
+      >
+        <Settings2
+          aria-hidden="true"
+          class="h-4 w-4"
+        />
+      </summary>
+      <label
+        class="dropdown-content z-10 mb-1 flex w-64 flex-col gap-2 rounded-box bg-base-100 p-3 text-sm font-medium shadow"
+      >
+        Microfoon
+        <select
+          class="select w-full"
+          value={deviceId}
+          onchange={e => chooseDevice(e.currentTarget.value)}
+          disabled={busy}
+        >
+          <option value="">Standaardmicrofoon</option>
+          {#each microphones as microphone, index (microphone.deviceId)}
+            <option value={microphone.deviceId}>
+              {microphone.label || `Microfoon ${index + 1}`}
+            </option>
+          {/each}
+        </select>
+      </label>
+    </details>
+    {#if extra}
+      <span
+        class="text-base-content/30"
+        aria-hidden="true"
+      >
+        |
+      </span>
+    {/if}
+  {/if}
+  {@render extra?.()}
+{/snippet}
 
 <div
   bind:this={container}
@@ -278,7 +331,7 @@
     <p class="text-sm text-base-content/60">
       Opname van {formatDuration(elapsed)}
     </p>
-    <div class="flex flex-wrap gap-2">
+    <div class="flex flex-wrap items-center gap-2">
       {#if !autoUse}
         <button
           type="button"
@@ -321,25 +374,29 @@
         />
         Weggooien
       </button>
+      {@render tools()}
     </div>
   {:else}
-    <button
-      type="button"
-      class="btn w-max btn-error"
-      onclick={record}
-      disabled={disabled || recorderState === 'starting'}
-    >
-      {#if recorderState === 'starting'}
-        <span class="loading loading-sm loading-spinner"></span>
-        Microfoon starten…
-      {:else}
-        <Mic
-          aria-hidden="true"
-          class="h-4 w-4"
-        />
-        Opnemen
-      {/if}
-    </button>
+    <div class="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        class="btn btn-error"
+        onclick={record}
+        disabled={disabled || recorderState === 'starting'}
+      >
+        {#if recorderState === 'starting'}
+          <span class="loading loading-sm loading-spinner"></span>
+          Microfoon starten…
+        {:else}
+          <Mic
+            aria-hidden="true"
+            class="h-4 w-4"
+          />
+          Opnemen
+        {/if}
+      </button>
+      {@render tools()}
+    </div>
     {#if recorderState === 'error'}
       <p
         class="text-sm text-error"
@@ -348,24 +405,5 @@
         {error}
       </p>
     {/if}
-  {/if}
-
-  {#if microphones.length > 1}
-    <label class="flex items-center gap-2 text-sm text-base-content/60">
-      Microfoon
-      <select
-        class="select w-auto max-w-xs select-sm"
-        value={deviceId}
-        onchange={e => chooseDevice(e.currentTarget.value)}
-        disabled={disabled || busy}
-      >
-        <option value="">Standaardmicrofoon</option>
-        {#each microphones as microphone, index (microphone.deviceId)}
-          <option value={microphone.deviceId}>
-            {microphone.label || `Microfoon ${index + 1}`}
-          </option>
-        {/each}
-      </select>
-    </label>
   {/if}
 </div>

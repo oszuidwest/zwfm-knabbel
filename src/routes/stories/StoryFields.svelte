@@ -188,7 +188,21 @@
           }}
           bind:pending={recording}
           disabled={disabled || !form.voice_id}
-        />
+        >
+          {#snippet extra()}
+            <button
+              type="button"
+              class="link text-sm disabled:pointer-events-none disabled:opacity-50"
+              onclick={() => fileInput?.click()}
+              disabled={disabled || !form.voice_id}
+            >
+              Bestand uploaden
+            </button>
+            {#if pickedFile}
+              <span class="text-sm text-base-content/70">{pickedFile.name}</span>
+            {/if}
+          {/snippet}
+        </AudioRecorder>
       {/key}
 
       <input
@@ -202,19 +216,6 @@
           e.currentTarget.value = ''
         }}
       />
-      <p class="fieldset-label text-sm">
-        <button
-          type="button"
-          class="link disabled:pointer-events-none disabled:opacity-50"
-          onclick={() => fileInput?.click()}
-          disabled={disabled || recording || !form.voice_id}
-        >
-          Of upload een audiobestand
-        </button>
-        {#if pickedFile}
-          <span class="text-base-content/70">· {pickedFile.name}</span>
-        {/if}
-      </p>
     {/if}
 
     {#if mode === 'edit' && errors.audio}

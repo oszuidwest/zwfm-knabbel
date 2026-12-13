@@ -30,6 +30,7 @@ export {
   Radio,
   RefreshCw,
   Search,
+  Settings2,
   SlidersHorizontal,
   Square,
   Trash2,

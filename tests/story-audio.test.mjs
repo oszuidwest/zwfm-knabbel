@@ -32,7 +32,7 @@ function renderPage(page, data) {
   const html = render(EditorPage, { props: { page, data } }).body
   return {
     html,
-    uploadLink: html.match(/<button[^>]*>(?=(?:(?!<\/button>)[\s\S])*Of upload)/)[0],
+    uploadLink: html.match(/<button[^>]*>(?=(?:(?!<\/button>)[\s\S])*Bestand uploaden)/)[0],
     recordButton: html.match(/<button[^>]*>(?=(?:(?!<\/button>)[\s\S])*Opnemen)/)[0],
   }
 }
