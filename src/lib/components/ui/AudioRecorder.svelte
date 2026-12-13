@@ -20,8 +20,6 @@
     /** Use a take as soon as it stops, for forms that save it later. */
     autoUse?: boolean
     disabled?: boolean
-    /** Lighter text and borders for the dark read mode. */
-    dark?: boolean
   }
 
   let {
@@ -30,7 +28,6 @@
     pending = $bindable(false),
     autoUse = false,
     disabled = false,
-    dark = false,
   }: Props = $props()
 
   const DEVICE_KEY = 'knabbel.recorder.deviceId'
@@ -182,14 +179,13 @@
     pending = false
   })
 
-  const muted = $derived(dark ? 'text-white/60' : 'text-base-content/60')
   const remaining = $derived(Math.max(0, limit - elapsed))
   const meterPercent = (db: number) => ((db + 60) / 60) * 100
 </script>
 
 <div
   bind:this={container}
-  class={['flex flex-col gap-3', dark && 'text-white']}
+  class="flex flex-col gap-3"
   data-recorder
 >
   <p
@@ -221,13 +217,10 @@
         <span class="mr-1 inline-block size-2 animate-pulse rounded-full bg-error"></span>
         {formatDuration(elapsed)}
       </span>
-      <span class={['text-sm', muted]}>nog {formatDuration(remaining)}</span>
+      <span class="text-sm text-base-content/60">nog {formatDuration(remaining)}</span>
     </div>
     <div
-      class={[
-        'relative h-2 w-full overflow-hidden rounded-full',
-        dark ? 'bg-white/10' : 'bg-base-300',
-      ]}
+      class="relative h-2 w-full overflow-hidden rounded-full bg-base-300"
       role="meter"
       aria-label="Opnameniveau in dBFS"
       aria-valuemin={-60}
@@ -243,7 +236,7 @@
         style="left: {meterPercent(holdDb)}%"
       ></div>
     </div>
-    <div class={['flex justify-between text-xs tabular-nums', muted]}>
+    <div class="flex justify-between text-xs text-base-content/60 tabular-nums">
       <span>-60 dB</span>
       <span>-20</span>
       <span>-6</span>
@@ -266,7 +259,7 @@
     >
       Je browser ondersteunt geen audio weergave.
     </audio>
-    <p class={['text-sm', muted]}>
+    <p class="text-sm text-base-content/60">
       Opname van {formatDuration(elapsed)}{autoUse ? ', wordt bij opslaan geüpload.' : ''}
     </p>
     <div class="flex flex-wrap gap-2">
@@ -290,7 +283,7 @@
       {/if}
       <button
         type="button"
-        class={['btn', dark ? 'btn-ghost text-white' : 'btn-outline']}
+        class="btn btn-outline"
         onclick={record}
         disabled={disabled || handingOver}
       >
@@ -302,7 +295,7 @@
       </button>
       <button
         type="button"
-        class={['btn btn-ghost', dark && 'text-white']}
+        class="btn btn-ghost"
         onclick={discard}
         disabled={handingOver}
       >
@@ -317,7 +310,7 @@
     <div class="flex flex-wrap items-center gap-2">
       <button
         type="button"
-        class={['btn', dark ? 'btn-error' : 'btn-outline']}
+        class="btn btn-error"
         onclick={record}
         disabled={disabled || recorderState === 'starting'}
       >
@@ -344,10 +337,10 @@
   {/if}
 
   {#if microphones.length > 1}
-    <label class={['flex items-center gap-2 text-sm', muted]}>
+    <label class="flex items-center gap-2 text-sm text-base-content/60">
       Microfoon
       <select
-        class={['select w-auto max-w-xs select-sm', dark && 'bg-black text-white']}
+        class="select w-auto max-w-xs select-sm"
         value={deviceId}
         onchange={e => chooseDevice(e.currentTarget.value)}
         disabled={disabled || busy}

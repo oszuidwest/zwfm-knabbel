@@ -151,6 +151,7 @@
 <svelte:window onkeydown={handleKeydown} />
 
 <dialog
+  data-theme="business"
   class="fixed inset-0 m-0 flex h-full max-h-none w-full max-w-none flex-col overflow-hidden border-0 bg-black transition-opacity duration-200 focus:outline-hidden starting:opacity-0"
   aria-label="Leesmodus"
   tabindex="-1"
@@ -160,7 +161,7 @@
   }}
   {@attach openFocused}
 >
-  <div class="absolute top-0 right-0 left-0 z-10 h-1 bg-white/5">
+  <div class="absolute top-0 right-0 left-0 z-10 h-1 bg-base-content/5">
     <div
       class="h-full origin-left bg-primary transition-transform duration-150 ease-out"
       style="transform: scaleX({scrollProgress / 100})"
@@ -169,17 +170,17 @@
 
   {#if hasText}
     <div class="relative flex min-h-14 shrink-0 items-center justify-center px-4 py-5 md:py-4">
-      <div class="flex items-center gap-2 font-mono text-xs text-white/60 tabular-nums md:text-sm">
-        <span class="font-medium text-white/90">~{readingTimeFormatted}</span>
+      <div class="flex items-center gap-2 font-mono text-xs tabular-nums md:text-sm">
+        <span class="font-medium">~{readingTimeFormatted}</span>
         <span class="size-1 rounded-full bg-primary opacity-80"></span>
-        <span>{wordCount} woorden</span>
+        <span class="text-base-content/60">{wordCount} woorden</span>
       </div>
     </div>
 
     <div
       bind:this={scrollContainer}
       onscroll={handleScroll}
-      class="relative flex-1 overflow-x-hidden overflow-y-auto scroll-smooth before:pointer-events-none before:sticky before:top-0 before:right-0 before:left-0 before:z-5 before:-mb-8 before:block before:h-8 before:bg-linear-to-b before:from-black before:to-transparent"
+      class="read-scroll relative flex-1 overflow-x-hidden overflow-y-auto scroll-smooth"
     >
       <div
         class={[
@@ -188,7 +189,7 @@
         ]}
       >
         <p
-          class="font-mono text-[clamp(1.125rem,2.5vw+0.5rem,2rem)] leading-[1.9] tracking-wide wrap-break-word whitespace-pre-wrap text-white/95 first-letter:float-left first-letter:mt-[0.05em] first-letter:mr-[0.08em] first-letter:text-[3.5em] first-letter:leading-[0.8] first-letter:font-semibold first-letter:text-primary"
+          class="read-script font-mono tracking-wide wrap-break-word whitespace-pre-wrap text-white"
         >
           {text}
         </p>
@@ -198,18 +199,17 @@
     {#if record}
       {#if showRecorder}
         <div
-          class="fixed right-0 bottom-0 left-0 z-40 border-t border-white/10 bg-black/95 px-5 py-4 pr-20 md:px-12 md:pr-24"
+          class="fixed right-0 bottom-0 left-0 z-40 border-t border-base-content/10 bg-black/95 px-5 py-4 pr-20 md:px-12 md:pr-24"
           role="region"
           aria-label="Opnemen"
         >
           {#await hint}
-            <p class="font-mono text-sm text-white/70">Stem ophalen…</p>
+            <p class="font-mono text-sm text-base-content/70">Stem ophalen…</p>
           {:then message}
             {#if message}
-              <p class="font-mono text-sm text-white/70">{message}</p>
+              <p class="font-mono text-sm text-base-content/70">{message}</p>
             {:else}
               <AudioRecorder
-                dark
                 ontake={uploadTake}
                 bind:pending={pendingTake}
               />
@@ -221,7 +221,7 @@
       <button
         class={[
           'btn fixed bottom-5 left-5 z-50 btn-circle size-12 md:bottom-6 md:left-6 md:size-14',
-          showRecorder ? 'btn-error' : 'border-white/20 bg-white/10 btn-ghost text-white',
+          showRecorder && 'btn-error',
         ]}
         onclick={() => {
           if (showRecorder && dropsTake()) return
@@ -249,14 +249,14 @@
       />
     </button>
   {:else}
-    <div class="flex flex-1 flex-col items-center justify-center gap-4 text-white/60">
+    <div class="flex flex-1 flex-col items-center justify-center gap-4 text-base-content/60">
       <TriangleAlert
         aria-hidden="true"
         class="size-12 text-primary opacity-60"
       />
       <p class="font-mono text-lg">Geen tekst beschikbaar</p>
       <button
-        class="mt-4 cursor-pointer border-none bg-transparent font-mono text-sm text-white/60 transition-colors hover:text-white/80"
+        class="mt-4 cursor-pointer border-none bg-transparent font-mono text-sm transition-colors hover:text-base-content/80"
         onclick={onclose}
       >
         Sluiten
