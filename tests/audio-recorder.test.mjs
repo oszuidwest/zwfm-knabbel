@@ -19,10 +19,9 @@ after(async () => {
 
 const never = () => new Promise(() => {})
 
-function fakeBrowser({ getUserMedia, secure = true, sampleRate = 48000, context = {} } = {}) {
+function fakeBrowser({ secure = true, sampleRate = 48000, context = {}, flushSamples } = {}) {
   const calls = { constraints: [], stoppedTracks: 0, closedContexts: 0, contexts: 0, flushes: 0 }
   let port = null
-  let pendingFlush = []
 
   const makeStream = () => {
     const track = {
@@ -38,12 +37,10 @@ function fakeBrowser({ getUserMedia, secure = true, sampleRate = 48000, context 
   const env = {
     isSecureContext: secure,
     mediaDevices: {
-      getUserMedia:
-        getUserMedia ??
-        (async constraints => {
-          calls.constraints.push(constraints)
-          return makeStream()
-        }),
+      getUserMedia: async constraints => {
+        calls.constraints.push(constraints)
+        return makeStream()
+      },
     },
     createContext: () => {
       calls.contexts++
@@ -68,32 +65,26 @@ function fakeBrowser({ getUserMedia, secure = true, sampleRate = 48000, context 
           if (message.type !== 'flush') return
           calls.flushes++
           queueMicrotask(() => {
-            for (const samples of pendingFlush) {
-              port.onmessage?.({
-                data: { type: 'samples', samples: new Float32Array(samples), peak: 0.1 },
-              })
-            }
-            pendingFlush = []
+            if (flushSamples) send(flushSamples, 0.1)
+            flushSamples = undefined
             port.onmessage?.({ data: { type: 'flushed' } })
           })
         },
       }
       return { ...node(), port }
     },
-    workletUrl: '/recorder-worklet.js',
     now: () => new Date(2026, 11, 14, 9, 5, 7),
     delay: never,
   }
 
   const send = (samples, peak = 0.5) =>
-    port.onmessage({ data: { type: 'samples', samples: new Float32Array(samples), peak } })
-  const holdForFlush = samples => pendingFlush.push(samples)
+    port.onmessage?.({ data: { type: 'samples', samples: new Float32Array(samples), peak } })
 
-  return { env, calls, send, holdForFlush, makeStream }
+  return { env, calls, send, makeStream }
 }
 
 test('records with the browser voice processing off and makes a WAV take', async () => {
-  const { env, calls, send, holdForFlush } = fakeBrowser()
+  const { env, calls, send } = fakeBrowser({ flushSamples: new Float32Array(50) })
   const recorder = new Recorder(env)
 
   await recorder.start('usb-mic')
@@ -108,7 +99,6 @@ test('records with the browser voice processing off and makes a WAV take', async
   send(new Array(24000).fill(-0.1), 0.2)
   assert.equal(recorder.elapsedSeconds, 1)
   assert.equal(recorder.level, 0.2)
-  holdForFlush(new Float32Array(50))
 
   await recorder.stop()
   assert.equal(recorder.state, 'recorded')
@@ -152,12 +142,11 @@ test('writes the context sample rate and clipped 16-bit mono samples to the WAV 
 test('opens the context on click and releases it when microphone permission is refused', async () => {
   const contextsAtRequest = []
   const denied = Object.assign(new Error('denied'), { name: 'NotAllowedError' })
-  const { env, calls } = fakeBrowser({
-    getUserMedia: async () => {
-      contextsAtRequest.push(calls.contexts)
-      throw denied
-    },
-  })
+  const { env, calls } = fakeBrowser()
+  env.mediaDevices.getUserMedia = async () => {
+    contextsAtRequest.push(calls.contexts)
+    throw denied
+  }
   const recorder = new Recorder(env)
 
   const starting = recorder.start()

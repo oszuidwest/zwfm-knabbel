@@ -112,8 +112,7 @@
     // Space scrolls the script, but must still activate a focused button.
     if (event.key === ' ' && event.target instanceof HTMLButtonElement) return
     // The microphone list and the take's player keep their keys.
-    if (event.target instanceof HTMLSelectElement || event.target instanceof HTMLAudioElement)
-      return
+    if (event.target instanceof Element && event.target.closest('select, audio')) return
 
     if (!scrollContainer) return
 
@@ -186,7 +185,7 @@
       <div
         class={[
           'mx-auto max-w-5xl px-5 pt-4 md:px-12 md:pt-8 lg:px-16',
-          showRecorder ? 'pb-72' : 'pb-24',
+          showRecorder ? 'pb-4' : 'pb-24',
         ]}
       >
         <p
@@ -200,7 +199,7 @@
     {#if record}
       {#if showRecorder}
         <div
-          class="fixed right-0 bottom-0 left-0 z-40 border-t border-base-content/10 bg-black/95 px-20 py-4 md:px-24"
+          class="shrink-0 border-t border-base-content/10 bg-black/95 px-20 py-4 md:px-24"
           role="region"
           aria-label="Opnemen"
         >

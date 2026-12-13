@@ -2,7 +2,6 @@
   import { onDestroy, onMount, tick } from 'svelte'
   import { beforeNavigate } from '$app/navigation'
   import { Check, Mic, RefreshCw, Square, Trash2 } from '#lib/components/icons.js'
-  import workletUrl from '#lib/audio/recorder-worklet.js?url&no-inline'
   import { browserEnvironment, Recorder, toDbfs, type RecorderState } from '#lib/audio/recorder.js'
   import { formatDuration } from '#lib/utils/format.js'
 
@@ -53,7 +52,7 @@
   let lastMeterAt = 0
   let holdAt = 0
 
-  const env = browserEnvironment(workletUrl)
+  const env = browserEnvironment()
   const recorder = new Recorder(env, sync)
 
   function sync(): void {
@@ -306,25 +305,23 @@
       </button>
     </div>
   {:else}
-    <div class="flex flex-wrap items-center gap-2">
-      <button
-        type="button"
-        class="btn btn-error"
-        onclick={record}
-        disabled={disabled || recorderState === 'starting'}
-      >
-        {#if recorderState === 'starting'}
-          <span class="loading loading-sm loading-spinner"></span>
-          Microfoon starten…
-        {:else}
-          <Mic
-            aria-hidden="true"
-            class="h-4 w-4"
-          />
-          Opnemen
-        {/if}
-      </button>
-    </div>
+    <button
+      type="button"
+      class="btn w-max btn-error"
+      onclick={record}
+      disabled={disabled || recorderState === 'starting'}
+    >
+      {#if recorderState === 'starting'}
+        <span class="loading loading-sm loading-spinner"></span>
+        Microfoon starten…
+      {:else}
+        <Mic
+          aria-hidden="true"
+          class="h-4 w-4"
+        />
+        Opnemen
+      {/if}
+    </button>
     {#if recorderState === 'error'}
       <p
         class="text-sm text-error"

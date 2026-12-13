@@ -1,3 +1,4 @@
+import workletUrl from './recorder-worklet.js?url&no-inline'
 import { toInt16, wavHeader } from './wav'
 import { toLocalDateString } from '#lib/utils/format.js'
 
@@ -9,7 +10,6 @@ export interface RecorderEnvironment {
   mediaDevices: MediaDevices | undefined
   createContext: () => AudioContext
   createWorkletNode: (context: AudioContext) => AudioWorkletNode
-  workletUrl: string
   now: () => Date
   delay: (ms: number) => Promise<void>
 }
@@ -106,7 +106,7 @@ export class Recorder {
 
       if (!context.audioWorklet) throw new StartError(unsupportedMessage)
       try {
-        await context.audioWorklet.addModule(this.#env.workletUrl)
+        await context.audioWorklet.addModule(workletUrl)
       } catch {
         throw new StartError(
           'De opnamemodule kon niet worden geladen. Herlaad de pagina en probeer het opnieuw.'
@@ -269,13 +269,12 @@ const unsupportedMessage =
   'Deze browser kan niet opnemen. Gebruik een recente versie van Chrome, Edge, Firefox of Safari.'
 
 /** The environment of a real browser. */
-export function browserEnvironment(workletUrl: string): RecorderEnvironment {
+export function browserEnvironment(): RecorderEnvironment {
   return {
     isSecureContext: globalThis.isSecureContext ?? false,
     mediaDevices: globalThis.navigator?.mediaDevices,
     createContext: () => new AudioContext(),
     createWorkletNode: context => new AudioWorkletNode(context, 'knabbel-recorder'),
-    workletUrl,
     now: () => new Date(),
     delay: ms => new Promise(resolve => setTimeout(resolve, ms)),
   }
