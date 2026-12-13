@@ -66,6 +66,9 @@
   }
 
   const voiceOptions = $derived(toSelectOptions(voices))
+  const audioError = $derived(mode === 'edit' ? errors.audio : undefined)
+  // The label opens the hidden file input too, so it is locked along with the buttons.
+  const audioLocked = $derived(disabled || !form.voice_id)
 
   function setVoiceId(value: string | null | undefined): void {
     form.voice_id = value ?? ''
@@ -163,9 +166,12 @@
     {ongenerate}
   />
 {:else}
-  <fieldset class="fieldset">
-    <legend class="fieldset-legend text-base font-medium">Audio</legend>
-
+  <FormField
+    id="audio"
+    label="Audio"
+    error={audioError}
+    hint={canRecord && !form.voice_id ? noVoiceUploadHint : undefined}
+  >
     {#if audioUrl && !audioFile}
       <audio
         controls
@@ -187,14 +193,15 @@
             if (audioFile === file) audioFile = null
           }}
           bind:pending={recording}
-          disabled={disabled || !form.voice_id}
+          disabled={audioLocked}
         >
           {#snippet extra()}
             <button
               type="button"
               class="link text-sm disabled:pointer-events-none disabled:opacity-50"
+              {...fieldA11y('audio', audioError)}
               onclick={() => fileInput?.click()}
-              disabled={disabled || !form.voice_id}
+              disabled={audioLocked}
             >
               Bestand uploaden
             </button>
@@ -211,20 +218,12 @@
         type="file"
         accept="audio/wav,audio/*"
         class="hidden"
+        disabled={audioLocked}
         onchange={e => {
           replaceAudio(e.currentTarget.files?.[0] ?? null)
           e.currentTarget.value = ''
         }}
       />
     {/if}
-
-    {#if mode === 'edit' && errors.audio}
-      <p class="fieldset-label text-sm leading-relaxed text-error">{errors.audio}</p>
-    {/if}
-    {#if canRecord && !form.voice_id}
-      <p class="fieldset-label text-sm leading-relaxed text-base-content/70">
-        {noVoiceUploadHint}
-      </p>
-    {/if}
-  </fieldset>
+  </FormField>
 {/if}

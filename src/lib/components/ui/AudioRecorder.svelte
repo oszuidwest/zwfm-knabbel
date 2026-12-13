@@ -53,7 +53,6 @@
   let microphones = $state.raw<MediaDeviceInfo[]>([])
   let deviceId = $state(readDeviceId())
   let container = $state<HTMLDivElement | null>(null)
-  let microphoneMenu = $state<HTMLDetailsElement | null>(null)
 
   let lastMeterAt = 0
   let holdAt = 0
@@ -145,11 +144,11 @@
     }
   }
 
-  function chooseDevice(id: string): void {
-    deviceId = id
-    if (microphoneMenu) microphoneMenu.open = false
+  function chooseDevice(select: HTMLSelectElement): void {
+    deviceId = select.value
+    select.closest('details')?.removeAttribute('open')
     try {
-      localStorage.setItem(DEVICE_KEY, id)
+      localStorage.setItem(DEVICE_KEY, deviceId)
     } catch {
       // Private windows and blocked storage simply forget the choice.
     }
@@ -194,10 +193,7 @@
 <!-- The microphone choice is rarely changed, so it sits behind a gear. -->
 {#snippet tools()}
   {#if microphones.length > 1}
-    <details
-      bind:this={microphoneMenu}
-      class="dropdown dropdown-top"
-    >
+    <details class="dropdown dropdown-top">
       <summary
         class="btn btn-square btn-ghost"
         aria-label="Microfoon kiezen"
@@ -215,7 +211,7 @@
         <select
           class="select w-full"
           value={deviceId}
-          onchange={e => chooseDevice(e.currentTarget.value)}
+          onchange={e => chooseDevice(e.currentTarget)}
           disabled={busy}
         >
           <option value="">Standaardmicrofoon</option>
@@ -288,15 +284,13 @@
             class="absolute inset-y-0 right-0 bg-base-300 transition-[width] duration-75 ease-linear"
             style="width: {100 - meterPercent(meterDb)}%"
           ></div>
-          {#if holdDb > -59}
-            <div
-              class={[
-                'absolute inset-y-0 w-0.75 -translate-x-full transition-[left] duration-75 ease-linear',
-                clipping ? 'bg-error' : 'bg-base-content',
-              ]}
-              style="left: {meterPercent(holdDb)}%"
-            ></div>
-          {/if}
+          <div
+            class={[
+              'absolute inset-y-0 w-0.75 -translate-x-full transition-[left] duration-75 ease-linear',
+              clipping ? 'bg-error' : 'bg-base-content',
+            ]}
+            style="left: {meterPercent(holdDb)}%"
+          ></div>
         </div>
         <div class="relative mt-1 h-4 text-xs text-base-content/60 tabular-nums">
           {#each METER_SCALE as db (db)}
