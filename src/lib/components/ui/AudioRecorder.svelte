@@ -191,8 +191,17 @@
 
 <!-- The microphone choice is rarely changed, so it sits behind a gear. -->
 {#snippet tools()}
-  {#if microphones.length > 1}
-    <details class="dropdown dropdown-top">
+  {#if env.mediaDevices}
+    <details
+      class="dropdown dropdown-top"
+      ontoggle={async e => {
+        if (!e.currentTarget.open || microphones.length) return
+        // Browsers only list the microphones once the site may use one.
+        const stream = await env.mediaDevices?.getUserMedia({ audio: true }).catch(() => null)
+        stream?.getTracks().forEach(track => track.stop())
+        await refreshMicrophones()
+      }}
+    >
       <summary
         class="btn btn-square btn-ghost"
         aria-label="Microfoon kiezen"
