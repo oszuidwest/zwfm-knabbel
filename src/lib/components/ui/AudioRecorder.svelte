@@ -143,15 +143,12 @@
     }
   }
 
-  // Browsers only list the microphones once the site may use one, so asking once lets one be
-  // chosen before the first recording.
-  async function revealMicrophones(): Promise<void> {
-    try {
-      const stream = await env.mediaDevices!.getUserMedia({ audio: true })
-      for (const track of stream.getTracks()) track.stop()
-    } catch {
-      // Refused: only the default microphone stays available.
-    }
+  // Browsers only list the microphones once the site may use one, so opening the gear asks first.
+  // A refusal leaves only the default microphone.
+  async function revealMicrophones(details: HTMLDetailsElement): Promise<void> {
+    if (!details.open || microphones.length) return
+    const stream = await env.mediaDevices!.getUserMedia({ audio: true }).catch(() => null)
+    stream?.getTracks().forEach(track => track.stop())
     await refreshMicrophones()
   }
 
@@ -206,9 +203,7 @@
   {#if env.mediaDevices}
     <details
       class="dropdown dropdown-top"
-      ontoggle={e => {
-        if (e.currentTarget.open && !microphones.length) void revealMicrophones()
-      }}
+      ontoggle={e => void revealMicrophones(e.currentTarget)}
     >
       <summary
         class="btn btn-square btn-ghost"
