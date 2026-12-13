@@ -93,7 +93,7 @@
     options={voiceOptions}
     error={errors.voice_id}
     emptyOption="Geen stem geselecteerd"
-    {disabled}
+    disabled={disabled || recording}
   />
 
   <FormField

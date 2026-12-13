@@ -3,13 +3,7 @@
   import { beforeNavigate } from '$app/navigation'
   import { Check, Mic, RefreshCw, Square, Trash2 } from '#lib/components/icons.js'
   import workletUrl from '#lib/audio/recorder-worklet.js?url&no-inline'
-  import {
-    browserEnvironment,
-    listMicrophones,
-    Recorder,
-    toDbfs,
-    type RecorderState,
-  } from '#lib/audio/recorder.js'
+  import { browserEnvironment, Recorder, toDbfs, type RecorderState } from '#lib/audio/recorder.js'
   import { formatDuration } from '#lib/utils/format.js'
 
   interface Props {
@@ -55,11 +49,9 @@
   let busy = $state(false)
   let handingOver = $state(false)
   let announcement = $state('')
-  let microphones = $state<{ id: string; label: string }[]>([])
+  let microphones = $state.raw<MediaDeviceInfo[]>([])
   let deviceId = $state(readDeviceId())
   let container = $state<HTMLDivElement | null>(null)
-  let primary = $state<HTMLButtonElement | null>(null)
-  let rerecordButton = $state<HTMLButtonElement | null>(null)
 
   let lastMeterAt = 0
   let holdAt = 0
@@ -110,8 +102,7 @@
     void tick().then(() => {
       const active = document.activeElement
       if (active && active !== document.body && !container?.contains(active)) return
-      const target = recorderState === 'recorded' && autoUse ? rerecordButton : primary
-      target?.focus()
+      container?.querySelector('button')?.focus()
     })
   }
 
@@ -141,7 +132,13 @@
   }
 
   async function refreshMicrophones(): Promise<void> {
-    microphones = await listMicrophones(env.mediaDevices)
+    if (!env.mediaDevices) return
+    try {
+      const devices = await env.mediaDevices.enumerateDevices()
+      microphones = devices.filter(device => device.kind === 'audioinput' && device.deviceId)
+    } catch {
+      microphones = []
+    }
   }
 
   function chooseDevice(id: string): void {
@@ -205,7 +202,6 @@
   {#if recorderState === 'recording' || recorderState === 'stopping'}
     <div class="flex flex-wrap items-center gap-3">
       <button
-        bind:this={primary}
         type="button"
         class="btn btn-error"
         onclick={() => recorder.stop()}
@@ -276,7 +272,6 @@
     <div class="flex flex-wrap gap-2">
       {#if !autoUse}
         <button
-          bind:this={primary}
           type="button"
           class="btn btn-primary"
           onclick={handOver}
@@ -294,7 +289,6 @@
         </button>
       {/if}
       <button
-        bind:this={rerecordButton}
         type="button"
         class={['btn', dark ? 'btn-ghost text-white' : 'btn-outline']}
         onclick={record}
@@ -322,7 +316,6 @@
   {:else}
     <div class="flex flex-wrap items-center gap-2">
       <button
-        bind:this={primary}
         type="button"
         class={['btn', dark ? 'btn-error' : 'btn-outline']}
         onclick={record}
@@ -360,8 +353,10 @@
         disabled={disabled || busy}
       >
         <option value="">Standaardmicrofoon</option>
-        {#each microphones as microphone (microphone.id)}
-          <option value={microphone.id}>{microphone.label}</option>
+        {#each microphones as microphone, index (microphone.deviceId)}
+          <option value={microphone.deviceId}>
+            {microphone.label || `Microfoon ${index + 1}`}
+          </option>
         {/each}
       </select>
     </label>

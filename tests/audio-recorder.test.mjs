@@ -44,7 +44,6 @@ function fakeBrowser({ getUserMedia, secure = true, sampleRate = 48000, context 
           calls.constraints.push(constraints)
           return makeStream()
         }),
-      enumerateDevices: async () => [],
     },
     createContext: () => {
       calls.contexts++
@@ -54,7 +53,6 @@ function fakeBrowser({ getUserMedia, secure = true, sampleRate = 48000, context 
         destination: {},
         audioWorklet: { addModule: async () => {} },
         createMediaStreamSource: node,
-        createGain: () => ({ ...node(), gain: { value: 1 } }),
         resume: async () => {},
         close: async () => {
           calls.closedContexts++
@@ -123,6 +121,32 @@ test('records with the browser voice processing off and makes a WAV take', async
   assert.equal(recorder.elapsedSeconds, 48_050 / 48_000)
   assert.equal(calls.stoppedTracks, 1, 'the microphone is released')
   assert.equal(calls.closedContexts, 1)
+})
+
+test('writes the context sample rate and clipped 16-bit mono samples to the WAV file', async () => {
+  const { env, send } = fakeBrowser({ sampleRate: 44100 })
+  const recorder = new Recorder(env)
+  await recorder.start()
+  send([0, 1, -1, 1.5, -3, 0.5, NaN])
+  await recorder.stop()
+
+  const wav = Buffer.from(await recorder.take.arrayBuffer())
+  assert.equal(wav.toString('ascii', 0, 4), 'RIFF')
+  assert.equal(wav.readUInt32LE(4), wav.length - 8)
+  assert.equal(wav.toString('ascii', 8, 12), 'WAVE')
+  assert.equal(wav.toString('ascii', 12, 16), 'fmt ')
+  assert.equal(wav.readUInt32LE(16), 16, 'fmt chunk size')
+  assert.equal(wav.readUInt16LE(20), 1, 'PCM')
+  assert.equal(wav.readUInt16LE(22), 1, 'mono')
+  assert.equal(wav.readUInt32LE(24), 44100)
+  assert.equal(wav.readUInt32LE(28), 88200, 'byte rate')
+  assert.equal(wav.readUInt16LE(32), 2, 'block align')
+  assert.equal(wav.readUInt16LE(34), 16, 'bits per sample')
+  assert.equal(wav.toString('ascii', 36, 40), 'data')
+  assert.equal(wav.readUInt32LE(40), 14)
+  assert.equal(wav.length, 44 + 14)
+  const pcm = Array.from({ length: 7 }, (_, i) => wav.readInt16LE(44 + i * 2))
+  assert.deepEqual(pcm, [0, 32767, -32768, 32767, -32768, 16384, 0])
 })
 
 test('a refused microphone gives a Dutch explanation and frees the audio context', async () => {

@@ -124,11 +124,8 @@ export class Recorder {
       )
 
       const worklet = this.#env.createWorkletNode(context)
-      // A worklet only runs while it leads to the speakers: through a muted gain.
-      const mute = context.createGain()
-      mute.gain.value = 0
-      context.createMediaStreamSource(stream).connect(worklet).connect(mute)
-      mute.connect(context.destination)
+      // The processor leaves its output silent while it sends samples over its port.
+      context.createMediaStreamSource(stream).connect(worklet).connect(context.destination)
       this.#worklet = worklet
 
       worklet.port.onmessage = (event: MessageEvent<WorkletMessage>) => this.#receive(event.data)
@@ -279,24 +276,6 @@ type WorkletMessage = { type: 'samples'; samples: Float32Array; peak: number } |
 
 const unsupportedMessage =
   'Deze browser kan niet opnemen. Gebruik een recente versie van Chrome, Edge, Firefox of Safari.'
-
-/** Lists the microphones; their names are only known once access was granted. */
-export async function listMicrophones(
-  mediaDevices: Pick<MediaDevices, 'enumerateDevices'> | undefined
-): Promise<{ id: string; label: string }[]> {
-  if (!mediaDevices) return []
-  try {
-    const devices = await mediaDevices.enumerateDevices()
-    return devices
-      .filter(device => device.kind === 'audioinput' && device.deviceId)
-      .map((device, index) => ({
-        id: device.deviceId,
-        label: device.label || `Microfoon ${index + 1}`,
-      }))
-  } catch {
-    return []
-  }
-}
 
 /** The environment of a real browser. */
 export function browserEnvironment(workletUrl: string): RecorderEnvironment {
