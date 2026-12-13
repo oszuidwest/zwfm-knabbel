@@ -15,6 +15,7 @@
     ArchiveRestore,
     FileText,
     Info,
+    Mic,
     Play,
     Plus,
     Search,
@@ -135,6 +136,7 @@
     actionHref={trashView ? undefined : '/stories/new'}
     actionLabel="Nieuw bericht"
     canAction={canWrite}
+    actions={canWrite && !trashView ? headerActions : undefined}
   />
 
   <div class="flex flex-wrap items-center gap-2">
@@ -466,6 +468,31 @@
       {formatRelativeTime(story.deleted_at)}
     </time>
   {/if}
+{/snippet}
+
+{#snippet headerActions()}
+  <div class="flex flex-wrap gap-2">
+    <a
+      href={resolveInternalHref('/stories/session')}
+      class="btn btn-outline"
+    >
+      <Mic
+        aria-hidden="true"
+        class="h-4 w-4"
+      />
+      Inspreken
+    </a>
+    <a
+      href={resolveInternalHref('/stories/new')}
+      class="btn btn-primary"
+    >
+      <Plus
+        aria-hidden="true"
+        class="h-4 w-4"
+      />
+      Nieuw bericht
+    </a>
+  </div>
 {/snippet}
 
 {#snippet readModeButton(story: Story, iconClass: string)}
