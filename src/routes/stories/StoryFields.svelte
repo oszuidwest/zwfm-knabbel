@@ -50,7 +50,7 @@
 
   let fileInput = $state<HTMLInputElement | null>(null)
   let pickedFile = $state<File | null>(null)
-  // Bumped to remount the recorder, which throws its take away.
+  // Bumped to remount the recorder and file input, which drops the take and empties the input.
   let recorderKey = $state(0)
 
   // A picked file, or none on a cleared voice, replaces any take.
@@ -67,7 +67,6 @@
 
   const voiceOptions = $derived(toSelectOptions(voices))
   const audioError = $derived(mode === 'edit' ? errors.audio : undefined)
-  // The label opens the hidden file input too, so it is locked along with the buttons.
   const audioLocked = $derived(disabled || !form.voice_id)
 
   function setVoiceId(value: string | null | undefined): void {
@@ -166,12 +165,9 @@
     {ongenerate}
   />
 {:else}
-  <FormField
-    id="audio"
-    label="Audio"
-    error={audioError}
-    hint={canRecord && !form.voice_id ? noVoiceUploadHint : undefined}
-  >
+  <fieldset class="fieldset">
+    <legend class="fieldset-legend text-base font-medium">Audio</legend>
+
     {#if audioUrl && !audioFile}
       <audio
         controls
@@ -189,41 +185,46 @@
         <AudioRecorder
           autoUse
           ontake={useTake}
-          ondiscard={file => {
-            if (audioFile === file) audioFile = null
-          }}
+          ondiscard={() => (audioFile = null)}
           bind:pending={recording}
           disabled={audioLocked}
         >
-          {#snippet extra()}
-            <button
-              type="button"
-              class="link text-sm disabled:pointer-events-none disabled:opacity-50"
-              {...fieldA11y('audio', audioError)}
-              onclick={() => fileInput?.click()}
-              disabled={audioLocked}
-            >
-              Bestand uploaden
-            </button>
-            {#if pickedFile}
-              <span class="text-sm text-base-content/70">{pickedFile.name}</span>
-            {/if}
-          {/snippet}
+          <button
+            type="button"
+            class="link text-sm disabled:pointer-events-none disabled:opacity-50"
+            {...fieldA11y('audio', audioError)}
+            onclick={() => fileInput?.click()}
+            disabled={audioLocked}
+          >
+            Bestand uploaden
+          </button>
+          {#if pickedFile}
+            <span class="text-sm text-base-content/70">{pickedFile.name}</span>
+          {/if}
         </AudioRecorder>
-      {/key}
 
-      <input
-        bind:this={fileInput}
-        id="audio"
-        type="file"
-        accept="audio/wav,audio/*"
-        class="hidden"
-        disabled={audioLocked}
-        onchange={e => {
-          replaceAudio(e.currentTarget.files?.[0] ?? null)
-          e.currentTarget.value = ''
-        }}
-      />
+        <input
+          bind:this={fileInput}
+          type="file"
+          accept="audio/wav,audio/*"
+          class="hidden"
+          onchange={e => replaceAudio(e.currentTarget.files?.[0] ?? null)}
+        />
+      {/key}
     {/if}
-  </FormField>
+
+    {#if audioError}
+      <p
+        id="audio-error"
+        class="fieldset-label text-sm leading-relaxed text-error"
+      >
+        {audioError}
+      </p>
+    {/if}
+    {#if canRecord && !form.voice_id}
+      <p class="fieldset-label text-sm leading-relaxed text-base-content/70">
+        {noVoiceUploadHint}
+      </p>
+    {/if}
+  </fieldset>
 {/if}

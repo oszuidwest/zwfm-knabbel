@@ -20,7 +20,7 @@
     autoUse?: boolean
     disabled?: boolean
     /** Shown after the record controls, such as an upload link. */
-    extra?: Snippet
+    children?: Snippet
   }
 
   let {
@@ -29,7 +29,7 @@
     pending = $bindable(false),
     autoUse = false,
     disabled = false,
-    extra,
+    children,
   }: Props = $props()
 
   const DEVICE_KEY = 'knabbel.recorder.deviceId'
@@ -47,7 +47,6 @@
   let elapsed = $state(0)
   let limit = $state(0)
   let takeUrl = $state<string | undefined>()
-  let busy = $state(false)
   let handingOver = $state(false)
   let announcement = $state('')
   let microphones = $state.raw<MediaDeviceInfo[]>([])
@@ -66,7 +65,7 @@
     error = recorder.error
     elapsed = recorder.elapsedSeconds
     limit = recorder.effectiveMaxSeconds
-    busy = recorder.busy
+    const busy = recorder.busy
     clipping = recorder.lastClipAt > 0 && Date.now() - recorder.lastClipAt < CLIP_HOLD_MS
     updateMeter(busy ? recorder.level : 0)
 
@@ -85,7 +84,7 @@
     const now = performance.now()
     const fallback = (DECAY_DB_PER_SECOND * (now - lastMeterAt)) / 1000
     lastMeterAt = now
-    meterDb = Math.max(toDbfs(level), meterDb - fallback, -60)
+    meterDb = Math.max(toDbfs(level), meterDb - fallback)
     if (meterDb >= holdDb) {
       holdDb = meterDb
       holdAt = now
@@ -212,7 +211,7 @@
           class="select w-full"
           value={deviceId}
           onchange={e => chooseDevice(e.currentTarget)}
-          disabled={busy}
+          disabled={recorderState === 'starting'}
         >
           <option value="">Standaardmicrofoon</option>
           {#each microphones as microphone, index (microphone.deviceId)}
@@ -223,7 +222,7 @@
         </select>
       </label>
     </details>
-    {#if extra}
+    {#if children}
       <span
         class="text-base-content/30"
         aria-hidden="true"
@@ -232,7 +231,7 @@
       </span>
     {/if}
   {/if}
-  {@render extra?.()}
+  {@render children?.()}
 {/snippet}
 
 <div
@@ -284,13 +283,15 @@
             class="absolute inset-y-0 right-0 bg-base-300 transition-[width] duration-75 ease-linear"
             style="width: {100 - meterPercent(meterDb)}%"
           ></div>
-          <div
-            class={[
-              'absolute inset-y-0 w-0.75 -translate-x-full transition-[left] duration-75 ease-linear',
-              clipping ? 'bg-error' : 'bg-base-content',
-            ]}
-            style="left: {meterPercent(holdDb)}%"
-          ></div>
+          {#if holdDb > -59}
+            <div
+              class={[
+                'absolute inset-y-0 w-0.75 -translate-x-full transition-[left] duration-75 ease-linear',
+                clipping ? 'bg-error' : 'bg-base-content',
+              ]}
+              style="left: {meterPercent(holdDb)}%"
+            ></div>
+          {/if}
         </div>
         <div class="relative mt-1 h-4 text-xs text-base-content/60 tabular-nums">
           {#each METER_SCALE as db (db)}
