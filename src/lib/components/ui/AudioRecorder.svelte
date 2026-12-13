@@ -1,14 +1,13 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte'
+  import { beforeNavigate } from '$app/navigation'
   import { Check, Mic, RefreshCw, Square, Trash2 } from '#lib/components/icons.js'
   import workletUrl from '#lib/audio/recorder-worklet.js?url&no-inline'
   import {
     browserEnvironment,
-    DEFAULT_MAX_SECONDS,
     listMicrophones,
     Recorder,
     toDbfs,
-    type RecorderEnvironment,
     type RecorderState,
   } from '#lib/audio/recorder.js'
   import { formatDuration } from '#lib/utils/format.js'
@@ -31,9 +30,6 @@
     takeLabel?: string
     /** Lighter text and borders for the dark read mode. */
     dark?: boolean
-    maxSeconds?: number
-    /** Replaces the browser for tests. */
-    environment?: RecorderEnvironment
   }
 
   let {
@@ -44,8 +40,6 @@
     disabled = false,
     takeLabel = 'Opname gebruiken',
     dark = false,
-    maxSeconds = DEFAULT_MAX_SECONDS,
-    environment,
   }: Props = $props()
 
   const DEVICE_KEY = 'knabbel.recorder.deviceId'
@@ -62,6 +56,7 @@
   let limit = $state(0)
   let takeUrl = $state<string | undefined>()
   let takeSeconds = $state(0)
+  let busy = $state(false)
   let handingOver = $state(false)
   let pending = $state(false)
   let announcement = $state('')
@@ -75,21 +70,9 @@
   let lastMeterAt = 0
   let holdAt = 0
 
+  const env = browserEnvironment(workletUrl)
   // The browser is only touched once someone presses record.
   let recorder: Recorder | null = null
-
-  function env(): RecorderEnvironment {
-    return environment ?? browserEnvironment(workletUrl)
-  }
-
-  function getRecorder(): Recorder {
-    recorder ??= new Recorder(env(), {
-      maxSeconds,
-      onchange: sync,
-      ontake: autoUse ? take => void ontake(take.file) : undefined,
-    })
-    return recorder
-  }
 
   function sync(): void {
     if (!recorder) return
@@ -99,9 +82,9 @@
     error = recorder.error
     elapsed = recorder.elapsedSeconds
     limit = recorder.effectiveMaxSeconds
-    handingOver = recorder.handingOver
+    busy = recorder.busy
     clipping = recorder.lastClipAt > 0 && Date.now() - recorder.lastClipAt < CLIP_HOLD_MS
-    updateMeter(recorder.busy ? recorder.level : 0)
+    updateMeter(busy ? recorder.level : 0)
 
     const file = recorder.take?.file
     if (file && file !== takeFile) {
@@ -109,6 +92,7 @@
       takeFile = file
       takeUrl = URL.createObjectURL(file)
       takeSeconds = recorder.take!.durationSeconds
+      if (autoUse) void ontake(file)
     } else if (!file && previousTake) {
       URL.revokeObjectURL(previousTake)
       takeFile = null
@@ -117,8 +101,8 @@
 
     if (recorderState !== previousState) announce(previousState)
 
-    pending = recorder.busy || (recorderState === 'recorded' && !autoUse)
-    onstatechange?.({ busy: recorder.busy, pending })
+    pending = busy || (recorderState === 'recorded' && !autoUse)
+    onstatechange?.({ busy, pending })
   }
 
   function updateMeter(level: number): void {
@@ -150,9 +134,9 @@
   }
 
   function record(): void {
-    const active = getRecorder()
+    recorder ??= new Recorder(env, { onchange: sync })
     // Started synchronously from the click: Safari only lets audio start there.
-    void active.start(deviceId || undefined).then(refreshMicrophones)
+    void recorder.start(deviceId || undefined).then(refreshMicrophones)
   }
 
   function stop(): void {
@@ -165,12 +149,22 @@
     if (file) ondiscard?.(file)
   }
 
-  function handOver(): void {
-    void recorder?.handOver(ontake)
+  // The take is forgotten once it was handed over, and kept when that failed.
+  async function handOver(): Promise<void> {
+    if (!recorder?.take) return
+    handingOver = true
+    try {
+      await ontake(recorder.take.file)
+      recorder.discard()
+    } catch {
+      // Kept for another try.
+    } finally {
+      handingOver = false
+    }
   }
 
   async function refreshMicrophones(): Promise<void> {
-    microphones = await listMicrophones(env().mediaDevices)
+    microphones = await listMicrophones(env.mediaDevices)
   }
 
   function chooseDevice(id: string): void {
@@ -192,30 +186,28 @@
 
   onMount(() => {
     void refreshMicrophones()
-    const mediaDevices = env().mediaDevices as MediaDevices | undefined
     const onDeviceChange = () => void refreshMicrophones()
-    mediaDevices?.addEventListener?.('devicechange', onDeviceChange)
-    return () => mediaDevices?.removeEventListener?.('devicechange', onDeviceChange)
+    env.mediaDevices?.addEventListener('devicechange', onDeviceChange)
+    return () => env.mediaDevices?.removeEventListener('devicechange', onDeviceChange)
   })
 
-  // Leaving the page while recording, or with a take not handed over, asks first.
-  $effect(() => {
+  // Leaving the page while recording, or with a take not handed over, asks first;
+  // cancelling an unload makes the browser ask.
+  beforeNavigate(navigation => {
     if (!pending) return
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
+    if (navigation.willUnload || !confirm('De opname is nog niet opgeslagen. Pagina verlaten?')) {
+      navigation.cancel()
+    }
   })
 
   onDestroy(() => {
     recorder?.dispose()
     if (takeUrl) URL.revokeObjectURL(takeUrl)
+    onstatechange?.({ busy: false, pending: false })
   })
 
   const muted = $derived(dark ? 'text-white/60' : 'text-base-content/60')
-  const remaining = $derived(Math.max(0, (limit || maxSeconds) - elapsed))
-  const busy = $derived(
-    recorderState === 'starting' || recorderState === 'recording' || recorderState === 'stopping'
-  )
+  const remaining = $derived(Math.max(0, limit - elapsed))
   const meterPercent = (db: number) => ((db + 60) / 60) * 100
 </script>
 

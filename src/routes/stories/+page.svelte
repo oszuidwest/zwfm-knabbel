@@ -4,7 +4,7 @@
   import { deleteStoriesId, getVoicesId, postStoriesIdAudio } from '#lib/api/generated/sdk.gen.js'
   import { ApiError, getUploadFailure } from '#lib/api/client.js'
   import { toast } from '#lib/stores/toast.js'
-  import { recordingHint, uploadTake as uploadStoryTake } from '#lib/audio/take.js'
+  import { noVoiceUploadHint } from '#lib/utils/labels.js'
   import { getAuthContext } from '#lib/stores/auth.svelte.js'
   import { deleteWithConfirm } from '#lib/utils/crud.js'
   import { isFromWordPress } from '#lib/utils/story-origin.js'
@@ -33,14 +33,12 @@
   } from '#lib/components/ui/index.js'
   import ReadMode from '#lib/components/ReadMode.svelte'
   import RestoreStoryDialog from './RestoreStoryDialog.svelte'
-  import type { Story, Voice } from '#lib/types/index.js'
+  import type { Story } from '#lib/types/index.js'
 
   let { data } = $props()
   const auth = getAuthContext()
   let showFilterModal = $state(false)
   let readModeStory = $state.raw<Story | null>(null)
-  let readModeVoice = $state.raw<Voice | undefined>()
-  let readModeVoiceStatus = $state<'idle' | 'loading' | 'failed'>('idle')
   let restoreStory = $state.raw<Story | null>(null)
 
   const statusFilter = $derived(page.url.searchParams.get('status') ?? '')
@@ -75,57 +73,39 @@
       successMessage: 'Bericht verplaatst naar de prullenbak',
     })
 
-  // Recording in read mode follows the story form: an AI voice gets its audio
-  // generated, so the voice is looked up before the recorder is offered.
-  $effect(() => {
-    const voiceId = readModeStory?.voice_id
-    readModeVoice = undefined
-    readModeVoiceStatus = 'idle'
-    if (!voiceId || !canWrite) return
-    let cancelled = false
-    readModeVoiceStatus = 'loading'
-    getVoicesId({ path: { id: voiceId } }).then(
-      voice => {
-        if (cancelled) return
-        readModeVoice = voice
-        readModeVoiceStatus = 'idle'
-      },
-      () => {
-        if (!cancelled) readModeVoiceStatus = 'failed'
-      }
-    )
-    return () => {
-      cancelled = true
-    }
-  })
-
-  function readModeRecordHint(story: Story): string {
-    if (readModeVoiceStatus === 'loading') return 'Stem ophalen…'
-    if (readModeVoiceStatus === 'failed')
+  // Like the story form: recording needs a voice, and an AI voice gets its audio generated.
+  async function recordingHint(story: Story): Promise<string> {
+    if (!story.voice_id) return noVoiceUploadHint
+    try {
+      const voice = await getVoicesId({ path: { id: story.voice_id } })
+      return voice.elevenlabs_voice_id
+        ? 'Dit bericht heeft een AI-stem; de audio wordt gegenereerd, niet opgenomen.'
+        : ''
+    } catch {
       return 'De stem van dit bericht kon niet worden opgehaald.'
-    return recordingHint(story, readModeVoice)
+    }
   }
 
-  // The open story is not reloaded after an upload; remember it got audio, so a
-  // second take there still asks before replacing it.
-  const recordedStories = new Set<number>()
-
-  function uploadTake(story: Story, file: File): Promise<void> {
-    const hasAudio = !!story.audio_file || recordedStories.has(story.id)
-    return uploadStoryTake({ ...story, audio_file: hasAudio ? 'audio' : '' }, file, {
-      upload: take => postStoriesIdAudio({ path: { id: story.id }, body: { audio: take } }),
-      confirm: message => confirm(message),
-      onfailed: err => {
-        if (!(err instanceof ApiError && err.notified)) {
-          toast.error(`Opname opslaan mislukt: ${getUploadFailure(err)}`)
-        }
-      },
-      onsaved: async () => {
-        recordedStories.add(story.id)
-        toast.success(`Opname opgeslagen bij "${story.title}"`)
-        await refreshAll()
-      },
-    })
+  // A declined or failed upload throws, so the recorder keeps the take.
+  async function uploadTake(story: Story, file: File): Promise<void> {
+    if (
+      story.audio_file &&
+      !confirm(`"${story.title}" heeft al audio. Vervangen door deze opname?`)
+    ) {
+      throw new Error('Bestaande audio behouden')
+    }
+    try {
+      await postStoriesIdAudio({ path: { id: story.id }, body: { audio: file } })
+    } catch (err) {
+      if (!(err instanceof ApiError && err.notified)) {
+        toast.error(`Opname opslaan mislukt: ${getUploadFailure(err)}`)
+      }
+      throw err
+    }
+    // The open story is not reloaded; a second take there must still ask.
+    readModeStory = { ...story, audio_file: file.name }
+    toast.success(`Opname opgeslagen bij "${story.title}"`)
+    await refreshAll()
   }
 
   async function handleRestored(story: Story, edit: boolean): Promise<void> {
@@ -558,7 +538,7 @@
     text={story.text}
     onclose={() => (readModeStory = null)}
     record={canWrite && !trashView
-      ? { hint: readModeRecordHint(story), onupload: file => uploadTake(story, file) }
+      ? { hint: () => recordingHint(story), onupload: file => uploadTake(story, file) }
       : undefined}
   />
 {/if}

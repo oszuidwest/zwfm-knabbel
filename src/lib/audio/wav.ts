@@ -1,15 +1,10 @@
 /**
- * Encodes mono Float32 samples as a 16-bit PCM WAV file.
- *
- * Takes are kept uncompressed so the bulletin only goes through one lossy
- * encode, at broadcast time. Babbel converts the sample rate itself, so the
- * take is written at the rate the browser recorded it.
+ * The 44-byte header of a 16-bit mono PCM WAV file. Takes stay uncompressed, so
+ * the bulletin goes through one lossy encode, and keep the browser's sample rate.
  */
-export function encodeWav(chunks: readonly Float32Array[], sampleRate: number): ArrayBuffer {
-  const sampleCount = chunks.reduce((total, chunk) => total + chunk.length, 0)
+export function wavHeader(sampleCount: number, sampleRate: number): ArrayBuffer {
   const dataSize = sampleCount * 2
-  const buffer = new ArrayBuffer(44 + dataSize)
-  const view = new DataView(buffer)
+  const view = new DataView(new ArrayBuffer(44))
 
   writeAscii(view, 0, 'RIFF')
   view.setUint32(4, 36 + dataSize, true)
@@ -24,16 +19,7 @@ export function encodeWav(chunks: readonly Float32Array[], sampleRate: number): 
   view.setUint16(34, 16, true) // bits per sample
   writeAscii(view, 36, 'data')
   view.setUint32(40, dataSize, true)
-
-  let offset = 44
-  for (const chunk of chunks) {
-    for (const sample of chunk) {
-      view.setInt16(offset, toInt16(sample), true)
-      offset += 2
-    }
-  }
-
-  return buffer
+  return view.buffer
 }
 
 /** Converts one float sample to 16-bit, clipping what lies outside -1..1. */

@@ -6,7 +6,7 @@
 
   interface RecordOptions {
     /** Why this story cannot be recorded for, such as a missing or AI voice; empty when it can. */
-    hint: string
+    hint: () => Promise<string>
     /** Uploads the take as the story's audio; rejects when that failed or was declined. */
     onupload: (file: File) => Promise<void>
   }
@@ -20,17 +20,21 @@
 
   let { text, onclose, record }: Props = $props()
 
-  let showRecorder = $state(false)
+  // Asked when the recorder opens, so the voice is only looked up for a take.
+  let hint = $state<Promise<string> | null>(null)
   let pendingTake = $state(false)
 
+  function dropsTake(): boolean {
+    return pendingTake && !confirm('De opname is nog niet opgeslagen. Toch sluiten?')
+  }
+
   function requestClose(): void {
-    if (pendingTake && !confirm('De opname is nog niet opgeslagen. Leesmodus toch sluiten?')) return
-    onclose()
+    if (!dropsTake()) onclose()
   }
 
   async function uploadTake(file: File): Promise<void> {
     await record!.onupload(file)
-    showRecorder = false
+    hint = null
   }
 
   let scrollContainer = $state<HTMLDivElement | null>(null)
@@ -177,10 +181,7 @@
       class="relative flex-1 overflow-x-hidden overflow-y-auto scroll-smooth before:pointer-events-none before:sticky before:top-0 before:right-0 before:left-0 before:z-5 before:-mb-8 before:block before:h-8 before:bg-linear-to-b before:from-black before:to-transparent"
     >
       <div
-        class={[
-          'mx-auto max-w-5xl px-5 pt-4 md:px-12 md:pt-8 lg:px-16',
-          showRecorder ? 'pb-72' : 'pb-24',
-        ]}
+        class={['mx-auto max-w-5xl px-5 pt-4 md:px-12 md:pt-8 lg:px-16', hint ? 'pb-72' : 'pb-24']}
       >
         <p
           class="font-mono text-[clamp(1.125rem,2.5vw+0.5rem,2rem)] leading-[1.9] tracking-wide wrap-break-word whitespace-pre-wrap text-white/95 first-letter:float-left first-letter:mt-[0.05em] first-letter:mr-[0.08em] first-letter:text-[3.5em] first-letter:leading-[0.8] first-letter:font-semibold first-letter:text-primary"
@@ -191,42 +192,40 @@
     </div>
 
     {#if record}
-      {#if showRecorder}
+      {#if hint}
         <div
           class="fixed right-0 bottom-0 left-0 z-40 border-t border-white/10 bg-black/95 px-5 py-4 pr-20 md:px-12 md:pr-24"
           role="region"
           aria-label="Opnemen"
         >
-          {#if record.hint}
-            <p class="font-mono text-sm text-white/70">{record.hint}</p>
-          {:else}
-            <AudioRecorder
-              dark
-              ontake={uploadTake}
-              onstatechange={({ pending }) => (pendingTake = pending)}
-              takeLabel="Opslaan bij dit bericht"
-            />
-          {/if}
+          {#await hint}
+            <p class="font-mono text-sm text-white/70">Stem ophalen…</p>
+          {:then message}
+            {#if message}
+              <p class="font-mono text-sm text-white/70">{message}</p>
+            {:else}
+              <AudioRecorder
+                dark
+                ontake={uploadTake}
+                onstatechange={({ pending }) => (pendingTake = pending)}
+                takeLabel="Opslaan bij dit bericht"
+              />
+            {/if}
+          {/await}
         </div>
       {/if}
 
       <button
         class={[
           'btn fixed bottom-5 left-5 z-50 btn-circle size-12 md:bottom-6 md:left-6 md:size-14',
-          showRecorder ? 'btn-error' : 'border-white/20 bg-white/10 btn-ghost text-white',
+          hint ? 'btn-error' : 'border-white/20 bg-white/10 btn-ghost text-white',
         ]}
         onclick={() => {
-          if (
-            showRecorder &&
-            pendingTake &&
-            !confirm('De opname is nog niet opgeslagen. Toch verbergen?')
-          )
-            return
-          showRecorder = !showRecorder
-          if (!showRecorder) pendingTake = false
+          if (!hint) hint = record.hint()
+          else if (!dropsTake()) hint = null
         }}
-        aria-label={showRecorder ? 'Opnemen verbergen' : 'Opnemen'}
-        aria-expanded={showRecorder}
+        aria-label={hint ? 'Opnemen verbergen' : 'Opnemen'}
+        aria-expanded={!!hint}
       >
         <Mic
           aria-hidden="true"

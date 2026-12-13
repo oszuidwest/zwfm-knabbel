@@ -11,7 +11,6 @@
   import { toStoryApiFormat } from '#lib/api/stories.js'
   import { getAuthContext } from '#lib/stores/auth.svelte.js'
   import { toast } from '#lib/stores/toast.js'
-  import { maySave, savingWhileRecordingMessage } from '#lib/audio/take.js'
   import { validateForm } from '#lib/utils/validation.js'
   import { toLocalDateString } from '#lib/utils/format.js'
   import { resolveInternalHref } from '#lib/utils/routes.js'
@@ -54,8 +53,8 @@
 
   async function createStory(generateAudio: boolean): Promise<void> {
     if (!canWrite || submitting || generating) return
-    if (!maySave(recording)) {
-      toast.warning(savingWhileRecordingMessage)
+    if (recording) {
+      toast.warning('Stop eerst de opname, dan kun je opslaan.')
       return
     }
     if (generateAudio && !selectedVoice?.elevenlabs_voice_id) return

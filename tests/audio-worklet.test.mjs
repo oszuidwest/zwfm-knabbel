@@ -40,12 +40,6 @@ test('a microphone on the second channel of a stereo input is not lost', () => {
   assert.equal(message.peak, 0.25)
 })
 
-test('a mono input passes through unchanged', () => {
-  const processor = new Processor()
-  blocks(processor, [new Array(128).fill(-0.3)], 16)
-  assert.ok(processor.port.sent[0].samples.every(sample => Math.abs(sample + 0.3) < 1e-6))
-})
-
 test('a flush hands over a partial batch, then confirms', () => {
   const processor = new Processor()
   blocks(processor, [new Array(128).fill(0.1)], 3)

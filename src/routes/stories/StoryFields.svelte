@@ -2,10 +2,9 @@
   import type { StoryFormData } from '#lib/schemas/story.js'
   import { toSelectOptions } from '#lib/utils/form.js'
   import { noVoiceUploadHint, statusOptions } from '#lib/utils/labels.js'
-  import { afterDiscard } from '#lib/audio/take.js'
+  import AudioRecorder from '#lib/components/ui/AudioRecorder.svelte'
   import {
     AIAudioField,
-    AudioRecorder,
     BreakingToggle,
     TextInput,
     TextareaInput,
@@ -53,15 +52,10 @@
   // Bumped when a take replaces the picked file, so the file input forgets it.
   let takeCount = $state(0)
 
-  // A take is the story's audio as soon as it stops, and is uploaded on save
-  // like a picked file; "Opnieuw opnemen" replaces it, "Weggooien" drops it.
+  // A take is the story's audio as soon as it stops, and is uploaded on save like a picked file.
   function useTake(file: File): void {
     audioFile = file
     takeCount++
-  }
-
-  function dropTake(file: File): void {
-    audioFile = afterDiscard(audioFile, file)
   }
 
   const voiceOptions = $derived(toSelectOptions(voices))
@@ -179,7 +173,9 @@
     <AudioRecorder
       autoUse
       ontake={useTake}
-      ondiscard={dropTake}
+      ondiscard={file => {
+        if (audioFile === file) audioFile = null
+      }}
       onstatechange={({ busy }) => (recording = busy)}
       disabled={disabled || !form.voice_id}
     />

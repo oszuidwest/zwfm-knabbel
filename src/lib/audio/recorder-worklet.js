@@ -1,16 +1,11 @@
 /* global AudioWorkletProcessor, registerProcessor */
 
-// Frames per message. A message per 128-frame render block would be some 375
-// a second; this keeps it near 23 while the meter still moves smoothly.
+// About 23 messages a second instead of one per 128-frame render block.
 const BATCH_FRAMES = 2048
 
-// Runs on the audio thread. It mixes every input channel down to mono and hands
-// the samples to the page in batches, with the batch's peak, so the page can
-// keep the take and drive its level meter without a second analyser.
-//
-// Browsers do not always honour a mono request: a two-input interface can
-// arrive as stereo with the microphone on the second channel only, which a
-// recorder that took the first channel would capture as silence.
+// Mixes every input channel to mono, since browsers do not always honour a mono
+// request and the microphone may be on the second channel only, and hands the
+// samples to the page in batches with their peak for the level meter.
 class RecorderProcessor extends AudioWorkletProcessor {
   constructor() {
     super()

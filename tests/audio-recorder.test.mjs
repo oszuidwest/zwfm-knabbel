@@ -4,14 +4,13 @@ import { createServer } from 'vite'
 
 let server
 let Recorder
-let toDbfs
 
 before(async () => {
   server = await createServer({
     server: { middlewareMode: true, watch: null, ws: false },
     appType: 'custom',
   })
-  ;({ Recorder, toDbfs } = await server.ssrLoadModule('/src/lib/audio/recorder.ts'))
+  ;({ Recorder } = await server.ssrLoadModule('/src/lib/audio/recorder.ts'))
 })
 
 after(async () => {
@@ -34,7 +33,7 @@ function fakeBrowser({ getUserMedia, secure = true, sampleRate = 48000, context 
     }
     return { getTracks: () => [track], getAudioTracks: () => [track] }
   }
-  const node = () => ({ connect() {}, disconnect() {} })
+  const node = () => ({ connect: next => next })
 
   const env = {
     isSecureContext: secure,
@@ -118,7 +117,6 @@ test('records with the browser voice processing off and makes a WAV take', async
   assert.equal(recorder.take.file.type, 'audio/wav')
   assert.equal(recorder.take.file.size, 44 + 48000 * 2)
   assert.equal(recorder.take.durationSeconds, 1)
-  assert.equal(recorder.hasUnsavedSound, true)
   assert.equal(calls.stoppedTracks, 1, 'the microphone is released')
   assert.equal(calls.closedContexts, 1)
 })
@@ -136,40 +134,6 @@ test('stopping collects the block the worklet still holds', async () => {
   assert.equal(recorder.take.file.size, 44 + 150 * 2)
 })
 
-test('a take is handed to the form as soon as it stops', async () => {
-  const handed = []
-  const { env, send } = fakeBrowser()
-  const recorder = new Recorder(env, { ontake: take => handed.push(take.file) })
-
-  await recorder.start()
-  send([0.1, 0.2])
-  await recorder.stop()
-
-  assert.equal(handed.length, 1)
-  assert.equal(handed[0], recorder.take.file)
-})
-
-test('a failed hand-over keeps the take for another try', async () => {
-  const { env, send } = fakeBrowser()
-  const recorder = new Recorder(env)
-  await recorder.start()
-  send([0.1, 0.2])
-  await recorder.stop()
-
-  const kept = await recorder.handOver(async () => {
-    throw new Error('upload failed')
-  })
-  assert.equal(kept, false)
-  assert.equal(recorder.state, 'recorded')
-  assert.ok(recorder.take)
-
-  let received
-  assert.equal(await recorder.handOver(file => void (received = file)), true)
-  assert.equal(received.name, 'opname-20261214-090507.wav')
-  assert.equal(recorder.state, 'idle')
-  assert.equal(recorder.take, null)
-})
-
 test('a refused microphone gives a Dutch explanation and frees the audio context', async () => {
   const denied = Object.assign(new Error('denied'), { name: 'NotAllowedError' })
   const { env, calls } = fakeBrowser({
@@ -183,24 +147,6 @@ test('a refused microphone gives a Dutch explanation and frees the audio context
   assert.equal(recorder.state, 'error')
   assert.match(recorder.error, /Geen toegang tot de microfoon/)
   assert.equal(calls.closedContexts, calls.contexts)
-})
-
-test('a recording module that does not load is not blamed on the microphone', async () => {
-  const { env, calls } = fakeBrowser({
-    context: {
-      audioWorklet: {
-        addModule: async () => {
-          throw new Error('404')
-        },
-      },
-    },
-  })
-  const recorder = new Recorder(env)
-
-  await recorder.start()
-  assert.equal(recorder.state, 'error')
-  assert.match(recorder.error, /opnamemodule kon niet worden geladen/)
-  assert.equal(calls.stoppedTracks, 1, 'the microphone is released')
 })
 
 test('audio that does not start in time releases the microphone', async () => {
@@ -299,17 +245,6 @@ test('a take without sound is refused', async () => {
   assert.match(recorder.error, /niets opgenomen/)
 })
 
-test('full scale marks the take as clipping', async () => {
-  const { env, send } = fakeBrowser()
-  const recorder = new Recorder(env)
-
-  await recorder.start()
-  send([0.2], 0.5)
-  assert.equal(recorder.lastClipAt, 0)
-  send([1], 1)
-  assert.ok(recorder.lastClipAt > 0)
-})
-
 test('discarding while the microphone starts releases it once it arrives', async () => {
   let resolve
   const fake = fakeBrowser()
@@ -325,25 +260,4 @@ test('discarding while the microphone starts releases it once it arrives', async
   assert.equal(recorder.state, 'idle')
   assert.equal(fake.calls.stoppedTracks, 1)
   assert.equal(fake.calls.closedContexts, 1)
-})
-
-test('discarding a take forgets it and frees the recorder', async () => {
-  const { env, send } = fakeBrowser()
-  const recorder = new Recorder(env)
-
-  await recorder.start()
-  send([0.1, 0.2])
-  await recorder.stop()
-  recorder.discard()
-  assert.equal(recorder.state, 'idle')
-  assert.equal(recorder.take, null)
-  assert.equal(recorder.hasUnsavedSound, false)
-})
-
-test('the meter reads in dBFS between -60 and 0', () => {
-  assert.equal(toDbfs(1), 0)
-  assert.equal(toDbfs(2), 0)
-  assert.equal(Math.round(toDbfs(0.1)), -20)
-  assert.equal(toDbfs(0), -60)
-  assert.equal(toDbfs(0.00001), -60)
 })

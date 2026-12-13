@@ -1,4 +1,5 @@
-import { encodeWav } from './wav'
+import { toInt16, wavHeader } from './wav'
+import { toLocalDateString } from '#lib/utils/format.js'
 
 export type RecorderState = 'idle' | 'starting' | 'recording' | 'stopping' | 'recorded' | 'error'
 
@@ -6,15 +7,14 @@ export type RecorderState = 'idle' | 'starting' | 'recording' | 'stopping' | 're
 export interface Take {
   file: File
   durationSeconds: number
-  sampleRate: number
 }
 
 /** What the recorder needs from the browser; replaced by fakes in tests. */
 export interface RecorderEnvironment {
   isSecureContext: boolean
-  mediaDevices: Pick<MediaDevices, 'getUserMedia' | 'enumerateDevices'> | undefined
+  mediaDevices: MediaDevices | undefined
   createContext: () => AudioContext
-  createWorkletNode: (context: AudioContext, name: string) => AudioWorkletNode
+  createWorkletNode: (context: AudioContext) => AudioWorkletNode
   workletUrl: string
   now: () => Date
   /** Defaults to setTimeout; tests make waiting instant. */
@@ -26,20 +26,14 @@ export interface RecorderOptions {
   maxSeconds?: number
   /** Called after every change, so a component can copy the state it shows. */
   onchange?: () => void
-  /** Called with every finished take, for forms that use a take as soon as it stops. */
-  ontake?: (take: Take) => void
 }
 
-export const WORKLET_NAME = 'knabbel-recorder'
-export const DEFAULT_MAX_SECONDS = 300
 /** Babbel refuses uploads over 100 MB; a take stays well under that. */
-export const MAX_TAKE_BYTES = 90 * 1024 * 1024
+const MAX_TAKE_BYTES = 90 * 1024 * 1024
 const RESUME_TIMEOUT_MS = 5000
 const FLUSH_TIMEOUT_MS = 1000
 
-// Broadcast takes need the voice as the microphone hears it. The defaults are
-// tuned for video calls: echo cancellation and noise suppression dull a voice,
-// and automatic gain makes the level pump between sentences.
+// Voice processing is tuned for calls: it dulls a voice and makes the level pump.
 const voiceConstraints: MediaTrackConstraints = {
   echoCancellation: false,
   noiseSuppression: false,
@@ -51,10 +45,8 @@ const voiceConstraints: MediaTrackConstraints = {
 class StartError extends Error {}
 
 /**
- * Records one microphone take at a time as uncompressed mono audio.
- *
- * MediaRecorder is avoided on purpose: it produces WebM or MP4 depending on the
- * browser, and the take would be lossy before Babbel ever touches it.
+ * Records one microphone take at a time as uncompressed mono audio. Not
+ * MediaRecorder: that gives lossy WebM or MP4, depending on the browser.
  */
 export class Recorder {
   state: RecorderState = 'idle'
@@ -67,18 +59,15 @@ export class Recorder {
   take: Take | null = null
   /** The limit for this take, lowered when the sample rate would make it too large. */
   effectiveMaxSeconds: number
-  handingOver = false
 
   readonly maxSeconds: number
 
   #env: RecorderEnvironment
   #onchange: () => void
-  #ontake: ((take: Take) => void) | undefined
   #stream: MediaStream | null = null
   #context: AudioContext | null = null
   #worklet: AudioWorkletNode | null = null
-  #nodes: AudioNode[] = []
-  #chunks: Float32Array[] = []
+  #chunks: Int16Array<ArrayBuffer>[] = []
   #sampleCount = 0
   #sampleRate = 48000
   #attempt = 0
@@ -86,15 +75,9 @@ export class Recorder {
 
   constructor(env: RecorderEnvironment, options: RecorderOptions = {}) {
     this.#env = env
-    this.maxSeconds = options.maxSeconds ?? DEFAULT_MAX_SECONDS
+    this.maxSeconds = options.maxSeconds ?? 300
     this.effectiveMaxSeconds = this.maxSeconds
     this.#onchange = options.onchange ?? (() => {})
-    this.#ontake = options.ontake
-  }
-
-  /** Whether leaving now would lose sound the user has not handed over. */
-  get hasUnsavedSound(): boolean {
-    return this.state === 'recording' || this.state === 'stopping' || this.state === 'recorded'
   }
 
   /** Whether the microphone is (about to be) in use. */
@@ -108,14 +91,7 @@ export class Recorder {
    */
   async start(deviceId?: string): Promise<void> {
     if (this.busy) return
-    this.#release()
-    this.take = null
-    this.#chunks = []
-    this.#sampleCount = 0
-    this.elapsedSeconds = 0
-    this.level = 0
-    this.lastClipAt = 0
-    this.error = ''
+    this.#reset()
 
     if (!this.#env.isSecureContext || !this.#env.mediaDevices) {
       return this.#fail('Opnemen kan alleen via een beveiligde verbinding (https).')
@@ -160,16 +136,12 @@ export class Recorder {
         Math.floor((MAX_TAKE_BYTES - 44) / (this.#sampleRate * 2))
       )
 
-      const source = context.createMediaStreamSource(stream)
-      const worklet = this.#env.createWorkletNode(context, WORKLET_NAME)
-      // The worklet is only pulled while it leads to the speakers, so it is
-      // connected through a muted gain: no monitoring, no feedback.
+      const worklet = this.#env.createWorkletNode(context)
+      // A worklet only runs while it leads to the speakers: through a muted gain.
       const mute = context.createGain()
       mute.gain.value = 0
-      source.connect(worklet)
-      worklet.connect(mute)
+      context.createMediaStreamSource(stream).connect(worklet).connect(mute)
       mute.connect(context.destination)
-      this.#nodes = [source, worklet, mute]
       this.#worklet = worklet
 
       worklet.port.onmessage = (event: MessageEvent<WorkletMessage>) => this.#receive(event.data)
@@ -224,50 +196,19 @@ export class Recorder {
     }
 
     const file = new File(
-      [encodeWav(this.#chunks, this.#sampleRate)],
+      [wavHeader(this.#sampleCount, this.#sampleRate), ...this.#chunks],
       `opname-${fileStamp(this.#env.now())}.wav`,
       { type: 'audio/wav' }
     )
-    this.take = {
-      file,
-      durationSeconds: this.#sampleCount / this.#sampleRate,
-      sampleRate: this.#sampleRate,
-    }
+    this.take = { file, durationSeconds: this.#sampleCount / this.#sampleRate }
     this.#chunks = []
     this.#set('recorded')
-    this.#ontake?.(this.take)
-  }
-
-  /**
-   * Hands the take over, for example as an upload. The take is forgotten once
-   * that worked, and kept for another try when it threw.
-   */
-  async handOver(receive: (file: File) => void | Promise<void>): Promise<boolean> {
-    const take = this.take
-    if (!take || this.handingOver) return false
-    this.handingOver = true
-    this.#onchange()
-    try {
-      await receive(take.file)
-    } catch {
-      return false
-    } finally {
-      this.handingOver = false
-      this.#onchange()
-    }
-    if (this.take === take) this.discard()
-    return true
   }
 
   /** Throws the take or the attempt away and frees the microphone. */
   discard(): void {
     this.#attempt++
-    this.#release()
-    this.#chunks = []
-    this.take = null
-    this.error = ''
-    this.level = 0
-    this.elapsedSeconds = 0
+    this.#reset()
     this.#set('idle')
   }
 
@@ -286,7 +227,7 @@ export class Recorder {
     if (this.state !== 'recording' && this.state !== 'stopping') return
 
     const { samples, peak } = message
-    this.#chunks.push(samples)
+    this.#chunks.push(Int16Array.from(samples, toInt16))
     this.#sampleCount += samples.length
     this.elapsedSeconds = this.#sampleCount / this.#sampleRate
     this.level = peak
@@ -317,15 +258,18 @@ export class Recorder {
     return this.#env.delay ? this.#env.delay(ms) : new Promise(resolve => setTimeout(resolve, ms))
   }
 
+  #reset(): void {
+    this.#release()
+    this.take = null
+    this.#chunks = []
+    this.#sampleCount = 0
+    this.elapsedSeconds = 0
+    this.level = 0
+    this.lastClipAt = 0
+    this.error = ''
+  }
+
   #release(): void {
-    for (const node of this.#nodes) {
-      try {
-        node.disconnect()
-      } catch {
-        // Already disconnected.
-      }
-    }
-    this.#nodes = []
     if (this.#worklet) this.#worklet.port.onmessage = null
     this.#worklet = null
     this.#stream?.getTracks().forEach(track => {
@@ -377,15 +321,14 @@ export function browserEnvironment(workletUrl: string): RecorderEnvironment {
   return {
     isSecureContext: globalThis.isSecureContext ?? false,
     mediaDevices: globalThis.navigator?.mediaDevices,
-    createContext: () => new AudioContext({ latencyHint: 'interactive' }),
-    createWorkletNode: (context, name) =>
-      new AudioWorkletNode(context, name, { numberOfInputs: 1, numberOfOutputs: 1 }),
+    createContext: () => new AudioContext(),
+    createWorkletNode: context => new AudioWorkletNode(context, 'knabbel-recorder'),
     workletUrl,
     now: () => new Date(),
   }
 }
 
-export function describeStartError(err: unknown): string {
+function describeStartError(err: unknown): string {
   if (isNamed(err, 'NotAllowedError', 'SecurityError')) {
     return 'Geen toegang tot de microfoon. Sta de microfoon toe in je browser en probeer het opnieuw.'
   }
@@ -412,9 +355,6 @@ function isNamed(err: unknown, ...names: string[]): boolean {
 }
 
 function fileStamp(date: Date): string {
-  const pad = (value: number) => value.toString().padStart(2, '0')
-  return (
-    `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-` +
-    `${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`
-  )
+  const time = [date.getHours(), date.getMinutes(), date.getSeconds()]
+  return `${toLocalDateString(date).replaceAll('-', '')}-${time.map(n => String(n).padStart(2, '0')).join('')}`
 }
