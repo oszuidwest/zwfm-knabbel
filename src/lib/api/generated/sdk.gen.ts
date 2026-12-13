@@ -18,6 +18,12 @@ import type {
   DeleteStationsIdResponses,
   DeleteStationVoicesIdData,
   DeleteStationVoicesIdErrors,
+  DeleteStationVoicesIdIntroData,
+  DeleteStationVoicesIdIntroErrors,
+  DeleteStationVoicesIdIntroResponses,
+  DeleteStationVoicesIdOutroData,
+  DeleteStationVoicesIdOutroErrors,
+  DeleteStationVoicesIdOutroResponses,
   DeleteStationVoicesIdResponses,
   DeleteStoriesIdData,
   DeleteStoriesIdErrors,
@@ -87,6 +93,12 @@ import type {
   GetStationVoicesIdAudioResponses,
   GetStationVoicesIdData,
   GetStationVoicesIdErrors,
+  GetStationVoicesIdIntroData,
+  GetStationVoicesIdIntroErrors,
+  GetStationVoicesIdIntroResponses,
+  GetStationVoicesIdOutroData,
+  GetStationVoicesIdOutroErrors,
+  GetStationVoicesIdOutroResponses,
   GetStationVoicesIdResponses,
   GetStationVoicesResponses,
   GetStoriesData,
@@ -136,6 +148,12 @@ import type {
   PostStationVoicesIdAudioData,
   PostStationVoicesIdAudioErrors,
   PostStationVoicesIdAudioResponses,
+  PostStationVoicesIdIntroData,
+  PostStationVoicesIdIntroErrors,
+  PostStationVoicesIdIntroResponses,
+  PostStationVoicesIdOutroData,
+  PostStationVoicesIdOutroErrors,
+  PostStationVoicesIdOutroResponses,
   PostStationVoicesResponses,
   PostStoriesData,
   PostStoriesErrors,
@@ -727,8 +745,9 @@ export const getStoriesIdAudio = <ThrowOnError extends boolean = true>(
  * - 413: the file is larger than 100 MB.
  * - 422: the `audio` file is missing (`required`), has an unsupported
  * extension (`unsupported`), cannot be decoded as audio
- * (`undecodable_audio`), or is silent or below -50 LUFS
- * (`silent_audio`). Existing audio is kept.
+ * (`undecodable_audio`), or is silent, below -50 LUFS, or shorter
+ * than 100 ms after silence trimming (`silent_audio`). Existing audio
+ * is kept.
  * - 500: the server could not store or process the file.
  * - 504: the database did not save the upload in time. The new audio
  * may already be live; upload it again to record it.
@@ -1627,6 +1646,210 @@ export const postStationVoicesIdAudio = <ThrowOnError extends boolean = true>(
   })
 
 /**
+ * Remove station-voice intro
+ *
+ * Removes the intro of a station-voice, so its bulletins play without
+ * it. Succeeds when the station-voice has no intro.
+ *
+ */
+export const deleteStationVoicesIdIntro = <ThrowOnError extends boolean = true>(
+  options: Options<DeleteStationVoicesIdIntroData, ThrowOnError>
+): RequestResult<
+  DeleteStationVoicesIdIntroResponses,
+  DeleteStationVoicesIdIntroErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).delete<
+    DeleteStationVoicesIdIntroResponses,
+    DeleteStationVoicesIdIntroErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    url: '/api/v1/station-voices/{id}/intro',
+    ...options,
+  })
+
+/**
+ * Download station-voice intro
+ *
+ * Streams the processed intro WAV file. The file is served with
+ * byte-range support: `Range` requests return 206 Partial Content,
+ * unsatisfiable ranges return 416, and conditional requests (e.g.
+ * `If-Modified-Since`) can return 304 Not Modified. Returns 404 when the
+ * station-voice has no intro.
+ *
+ */
+export const getStationVoicesIdIntro = <ThrowOnError extends boolean = true>(
+  options: Options<GetStationVoicesIdIntroData, ThrowOnError>
+): RequestResult<
+  GetStationVoicesIdIntroResponses,
+  GetStationVoicesIdIntroErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).get<
+    GetStationVoicesIdIntroResponses,
+    GetStationVoicesIdIntroErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    url: '/api/v1/station-voices/{id}/intro',
+    ...options,
+  })
+
+/**
+ * Upload station-voice intro
+ *
+ * Upload the spoken intro of a station-voice. Bulletins of this voice on
+ * this station play it before the first story, with the station's
+ * `pause_seconds` in between. Like story audio, it is converted to mono
+ * and normalized to -16 LUFS. An upload replaces the existing intro.
+ *
+ * Errors:
+ * - 400: the body is not valid multipart form data (`request`, `invalid_format`).
+ * - 408: the upload did not complete within the time limit.
+ * - 409 `stationvoice.pair_changed`: the station-voice moved to another
+ * station or voice while the upload ran. Nothing is stored; upload the
+ * intro again.
+ * - 413: the file is larger than 100 MB.
+ * - 422: the `intro` file is missing (`required`), has an unsupported
+ * extension (`unsupported`), cannot be decoded as audio
+ * (`undecodable_audio`), or is silent, below -50 LUFS, or shorter
+ * than 100 ms after silence trimming (`silent_audio`). The existing
+ * intro is kept.
+ * - 500: the server could not store or process the file.
+ *
+ */
+export const postStationVoicesIdIntro = <ThrowOnError extends boolean = true>(
+  options: Options<PostStationVoicesIdIntroData, ThrowOnError>
+): RequestResult<
+  PostStationVoicesIdIntroResponses,
+  PostStationVoicesIdIntroErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).post<
+    PostStationVoicesIdIntroResponses,
+    PostStationVoicesIdIntroErrors,
+    ThrowOnError,
+    'data'
+  >({
+    ...formDataBodySerializer,
+    responseStyle: 'data',
+    url: '/api/v1/station-voices/{id}/intro',
+    ...options,
+    headers: {
+      'Content-Type': null,
+      ...options.headers,
+    },
+  })
+
+/**
+ * Remove station-voice outro
+ *
+ * Removes the outro of a station-voice, so its bulletins play without
+ * it. Succeeds when the station-voice has no outro.
+ *
+ */
+export const deleteStationVoicesIdOutro = <ThrowOnError extends boolean = true>(
+  options: Options<DeleteStationVoicesIdOutroData, ThrowOnError>
+): RequestResult<
+  DeleteStationVoicesIdOutroResponses,
+  DeleteStationVoicesIdOutroErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).delete<
+    DeleteStationVoicesIdOutroResponses,
+    DeleteStationVoicesIdOutroErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    url: '/api/v1/station-voices/{id}/outro',
+    ...options,
+  })
+
+/**
+ * Download station-voice outro
+ *
+ * Streams the processed outro WAV file. The file is served with
+ * byte-range support: `Range` requests return 206 Partial Content,
+ * unsatisfiable ranges return 416, and conditional requests (e.g.
+ * `If-Modified-Since`) can return 304 Not Modified. Returns 404 when the
+ * station-voice has no outro.
+ *
+ */
+export const getStationVoicesIdOutro = <ThrowOnError extends boolean = true>(
+  options: Options<GetStationVoicesIdOutroData, ThrowOnError>
+): RequestResult<
+  GetStationVoicesIdOutroResponses,
+  GetStationVoicesIdOutroErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).get<
+    GetStationVoicesIdOutroResponses,
+    GetStationVoicesIdOutroErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    url: '/api/v1/station-voices/{id}/outro',
+    ...options,
+  })
+
+/**
+ * Upload station-voice outro
+ *
+ * Upload the spoken outro of a station-voice. Bulletins of this voice on
+ * this station play it after the last story, with the station's
+ * `pause_seconds` in between. Like story audio, it is converted to mono
+ * and normalized to -16 LUFS. An upload replaces the existing outro.
+ *
+ * Errors:
+ * - 400: the body is not valid multipart form data (`request`, `invalid_format`).
+ * - 408: the upload did not complete within the time limit.
+ * - 409 `stationvoice.pair_changed`: the station-voice moved to another
+ * station or voice while the upload ran. Nothing is stored; upload the
+ * outro again.
+ * - 413: the file is larger than 100 MB.
+ * - 422: the `outro` file is missing (`required`), has an unsupported
+ * extension (`unsupported`), cannot be decoded as audio
+ * (`undecodable_audio`), or is silent, below -50 LUFS, or shorter
+ * than 100 ms after silence trimming (`silent_audio`). The existing
+ * outro is kept.
+ * - 500: the server could not store or process the file.
+ *
+ */
+export const postStationVoicesIdOutro = <ThrowOnError extends boolean = true>(
+  options: Options<PostStationVoicesIdOutroData, ThrowOnError>
+): RequestResult<
+  PostStationVoicesIdOutroResponses,
+  PostStationVoicesIdOutroErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).post<
+    PostStationVoicesIdOutroResponses,
+    PostStationVoicesIdOutroErrors,
+    ThrowOnError,
+    'data'
+  >({
+    ...formDataBodySerializer,
+    responseStyle: 'data',
+    url: '/api/v1/station-voices/{id}/outro',
+    ...options,
+    headers: {
+      'Content-Type': null,
+      ...options.headers,
+    },
+  })
+
+/**
  * Delete station-voice relationship
  */
 export const deleteStationVoicesId = <ThrowOnError extends boolean = true>(
@@ -1676,8 +1899,9 @@ export const getStationVoicesId = <ThrowOnError extends boolean = true>(
  * Jingle audio file must be uploaded separately via POST /station-voices/{id}/audio.
  *
  * `station_id` and `voice_id` cannot change while the station-voice has a
- * jingle (409 `stationvoice.jingle_locked`); create a station-voice for the
- * new station and voice, upload its jingle, then delete this one. Sending
+ * jingle, intro or outro (409 `stationvoice.jingle_locked`); create a
+ * station-voice for the new station and voice, upload its audio, then
+ * delete this one. Sending
  * the current values is accepted. This check comes first, so such a change
  * gets the 409 even when the new station or voice does not exist.
  *
