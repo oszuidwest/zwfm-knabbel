@@ -2,7 +2,6 @@
   import { goto } from '$app/navigation'
   import { untrack } from 'svelte'
   import {
-    ApiError,
     getFieldErrors,
     getMediaUrl,
     getUploadFailure,
@@ -117,8 +116,9 @@
           await postStoriesIdAudio({ path: { id: data.story.id }, body: { audio: audioFile } })
         } catch (err) {
           // The story is saved; keep the form open to retry the upload.
-          if (!(err instanceof ApiError && err.notified)) {
-            errors = { audio: getUploadFailure(err) }
+          const reason = getUploadFailure(err)
+          if (reason) {
+            errors = { audio: reason }
             toast.warning('Bericht bijgewerkt, maar audio upload mislukt')
           }
           return

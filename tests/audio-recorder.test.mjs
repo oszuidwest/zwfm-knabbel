@@ -95,7 +95,7 @@ function fakeBrowser({ getUserMedia, secure = true, sampleRate = 48000, context 
 }
 
 test('records with the browser voice processing off and makes a WAV take', async () => {
-  const { env, calls, send } = fakeBrowser()
+  const { env, calls, send, holdForFlush } = fakeBrowser()
   const recorder = new Recorder(env)
 
   await recorder.start('usb-mic')
@@ -110,28 +110,19 @@ test('records with the browser voice processing off and makes a WAV take', async
   send(new Array(24000).fill(-0.1), 0.2)
   assert.equal(recorder.elapsedSeconds, 1)
   assert.equal(recorder.level, 0.2)
+  holdForFlush(new Float32Array(50))
 
   await recorder.stop()
   assert.equal(recorder.state, 'recorded')
-  assert.equal(recorder.take.file.name, 'opname-20261214-090507.wav')
-  assert.equal(recorder.take.file.type, 'audio/wav')
-  assert.equal(recorder.take.file.size, 44 + 48000 * 2)
-  assert.equal(recorder.take.durationSeconds, 1)
+  assert.equal(recorder.take.name, 'opname-20261214-090507.wav')
+  assert.equal(recorder.take.type, 'audio/wav')
+  assert.equal(calls.flushes, 1)
+  assert.equal(recorder.take.size, 44 + 48_050 * 2)
+  const pcm = new DataView(await recorder.take.arrayBuffer())
+  assert.deepEqual([pcm.getInt16(44, true), pcm.getInt16(44 + 48_000, true)], [3277, -3277])
+  assert.equal(recorder.elapsedSeconds, 48_050 / 48_000)
   assert.equal(calls.stoppedTracks, 1, 'the microphone is released')
   assert.equal(calls.closedContexts, 1)
-})
-
-test('stopping collects the block the worklet still holds', async () => {
-  const { env, calls, send, holdForFlush } = fakeBrowser()
-  const recorder = new Recorder(env)
-
-  await recorder.start()
-  send(new Array(100).fill(0.1))
-  holdForFlush(new Array(50).fill(0.1))
-  await recorder.stop()
-
-  assert.equal(calls.flushes, 1)
-  assert.equal(recorder.take.file.size, 44 + 150 * 2)
 })
 
 test('a refused microphone gives a Dutch explanation and frees the audio context', async () => {
@@ -182,19 +173,13 @@ test('the audio context is created before the microphone is asked for', async ()
 })
 
 test('without https it does not ask for the microphone at all', async () => {
-  let asked = false
-  const { env } = fakeBrowser({
-    secure: false,
-    getUserMedia: async () => {
-      asked = true
-    },
-  })
+  const { env, calls } = fakeBrowser({ secure: false })
   const recorder = new Recorder(env)
 
   await recorder.start()
   assert.equal(recorder.state, 'error')
   assert.match(recorder.error, /https/)
-  assert.equal(asked, false)
+  assert.equal(calls.constraints.length, 0)
 })
 
 test('a remembered microphone that is gone falls back to the default one', async () => {
@@ -214,21 +199,21 @@ test('a remembered microphone that is gone falls back to the default one', async
 })
 
 test('stops by itself at the maximum length', async () => {
-  const { env, send } = fakeBrowser({ sampleRate: 1000 })
-  const recorder = new Recorder(env, { maxSeconds: 2 })
+  const { env, send } = fakeBrowser({ sampleRate: 1 })
+  const recorder = new Recorder(env)
 
   await recorder.start()
-  send(new Array(1000).fill(0))
+  send(new Float32Array(299))
   assert.equal(recorder.state, 'recording')
-  send(new Array(1000).fill(0))
+  send(new Float32Array(1))
   await new Promise(resolve => setTimeout(resolve, 0))
   assert.equal(recorder.state, 'recorded')
-  assert.equal(recorder.take.durationSeconds, 2)
+  assert.equal(recorder.elapsedSeconds, 300)
 })
 
 test('a high sample rate shortens the limit to stay under the upload cap', async () => {
   const { env } = fakeBrowser({ sampleRate: 192000 })
-  const recorder = new Recorder(env, { maxSeconds: 300 })
+  const recorder = new Recorder(env)
 
   await recorder.start()
   assert.ok(recorder.effectiveMaxSeconds < 300)

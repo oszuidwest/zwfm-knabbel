@@ -21,13 +21,11 @@
     ontake: (file: File) => void | Promise<void>
     /** Called when the user throws a take away. */
     ondiscard?: (file: File) => void
-    /** Reports whether the microphone is in use and whether sound would be lost. */
-    onstatechange?: (status: { busy: boolean; pending: boolean }) => void
+    /** Leaving now would lose a recording or a take still awaiting handover. */
+    pending?: boolean
     /** Use a take as soon as it stops, for forms that save it later. */
     autoUse?: boolean
     disabled?: boolean
-    /** Label of the button that hands the take over, without `autoUse`. */
-    takeLabel?: string
     /** Lighter text and borders for the dark read mode. */
     dark?: boolean
   }
@@ -35,10 +33,9 @@
   let {
     ontake,
     ondiscard,
-    onstatechange,
+    pending = $bindable(false),
     autoUse = false,
     disabled = false,
-    takeLabel = 'Opname gebruiken',
     dark = false,
   }: Props = $props()
 
@@ -55,10 +52,8 @@
   let elapsed = $state(0)
   let limit = $state(0)
   let takeUrl = $state<string | undefined>()
-  let takeSeconds = $state(0)
   let busy = $state(false)
   let handingOver = $state(false)
-  let pending = $state(false)
   let announcement = $state('')
   let microphones = $state<{ id: string; label: string }[]>([])
   let deviceId = $state(readDeviceId())
@@ -66,18 +61,14 @@
   let primary = $state<HTMLButtonElement | null>(null)
   let rerecordButton = $state<HTMLButtonElement | null>(null)
 
-  let takeFile: File | null = null
   let lastMeterAt = 0
   let holdAt = 0
 
   const env = browserEnvironment(workletUrl)
-  // The browser is only touched once someone presses record.
-  let recorder: Recorder | null = null
+  const recorder = new Recorder(env, sync)
 
   function sync(): void {
-    if (!recorder) return
     const previousState = recorderState
-    const previousTake = takeUrl
     recorderState = recorder.state
     error = recorder.error
     elapsed = recorder.elapsedSeconds
@@ -86,23 +77,14 @@
     clipping = recorder.lastClipAt > 0 && Date.now() - recorder.lastClipAt < CLIP_HOLD_MS
     updateMeter(busy ? recorder.level : 0)
 
-    const file = recorder.take?.file
-    if (file && file !== takeFile) {
-      if (previousTake) URL.revokeObjectURL(previousTake)
-      takeFile = file
-      takeUrl = URL.createObjectURL(file)
-      takeSeconds = recorder.take!.durationSeconds
-      if (autoUse) void ontake(file)
-    } else if (!file && previousTake) {
-      URL.revokeObjectURL(previousTake)
-      takeFile = null
-      takeUrl = undefined
-    }
-
-    if (recorderState !== previousState) announce(previousState)
+    if (recorderState === previousState) return
+    if (takeUrl) URL.revokeObjectURL(takeUrl)
+    const file = recorder.take
+    takeUrl = file ? URL.createObjectURL(file) : undefined
+    if (autoUse && file) void ontake(file)
+    announce(previousState)
 
     pending = busy || (recorderState === 'recorded' && !autoUse)
-    onstatechange?.({ busy, pending })
   }
 
   function updateMeter(level: number): void {
@@ -120,7 +102,7 @@
   function announce(previous: RecorderState): void {
     if (recorderState === 'recording') announcement = 'Opname gestart'
     else if (recorderState === 'recorded')
-      announcement = `Opname gestopt, ${formatDuration(takeSeconds)} opgenomen`
+      announcement = `Opname gestopt, ${formatDuration(elapsed)} opgenomen`
     else if (recorderState === 'idle' && previous === 'recorded') announcement = 'Opname weggegooid'
 
     // A control that disappears takes the focus with it; move it to the control
@@ -134,27 +116,22 @@
   }
 
   function record(): void {
-    recorder ??= new Recorder(env, { onchange: sync })
     // Started synchronously from the click: Safari only lets audio start there.
     void recorder.start(deviceId || undefined).then(refreshMicrophones)
   }
 
-  function stop(): void {
-    void recorder?.stop()
-  }
-
   function discard(): void {
-    const file = recorder?.take?.file
-    recorder?.discard()
+    const file = recorder.take
+    recorder.discard()
     if (file) ondiscard?.(file)
   }
 
   // The take is forgotten once it was handed over, and kept when that failed.
   async function handOver(): Promise<void> {
-    if (!recorder?.take) return
+    if (!recorder.take) return
     handingOver = true
     try {
-      await ontake(recorder.take.file)
+      await ontake(recorder.take)
       recorder.discard()
     } catch {
       // Kept for another try.
@@ -186,24 +163,26 @@
 
   onMount(() => {
     void refreshMicrophones()
-    const onDeviceChange = () => void refreshMicrophones()
-    env.mediaDevices?.addEventListener('devicechange', onDeviceChange)
-    return () => env.mediaDevices?.removeEventListener('devicechange', onDeviceChange)
+    env.mediaDevices?.addEventListener('devicechange', refreshMicrophones)
+    return () => env.mediaDevices?.removeEventListener('devicechange', refreshMicrophones)
   })
 
   // Leaving the page while recording, or with a take not handed over, asks first;
-  // cancelling an unload makes the browser ask.
+  // cancelling an unload ('leave') makes the browser ask.
   beforeNavigate(navigation => {
     if (!pending) return
-    if (navigation.willUnload || !confirm('De opname is nog niet opgeslagen. Pagina verlaten?')) {
+    if (
+      navigation.type === 'leave' ||
+      !confirm('De opname is nog niet opgeslagen. Pagina verlaten?')
+    ) {
       navigation.cancel()
     }
   })
 
   onDestroy(() => {
-    recorder?.dispose()
+    recorder.dispose()
     if (takeUrl) URL.revokeObjectURL(takeUrl)
-    onstatechange?.({ busy: false, pending: false })
+    pending = false
   })
 
   const muted = $derived(dark ? 'text-white/60' : 'text-base-content/60')
@@ -229,7 +208,7 @@
         bind:this={primary}
         type="button"
         class="btn btn-error"
-        onclick={stop}
+        onclick={() => recorder.stop()}
         disabled={recorderState === 'stopping'}
       >
         {#if recorderState === 'stopping'}
@@ -292,7 +271,7 @@
       Je browser ondersteunt geen audio weergave.
     </audio>
     <p class={['text-sm', muted]}>
-      Opname van {formatDuration(takeSeconds)}{autoUse ? ', wordt bij opslaan geüpload.' : ''}
+      Opname van {formatDuration(elapsed)}{autoUse ? ', wordt bij opslaan geüpload.' : ''}
     </p>
     <div class="flex flex-wrap gap-2">
       {#if !autoUse}
@@ -311,7 +290,7 @@
               class="h-4 w-4"
             />
           {/if}
-          {takeLabel}
+          Opslaan bij dit bericht
         </button>
       {/if}
       <button

@@ -20,8 +20,9 @@
 
   let { text, onclose, record }: Props = $props()
 
-  // Asked when the recorder opens, so the voice is only looked up for a take.
-  let hint = $state<Promise<string> | null>(null)
+  let showRecorder = $state(false)
+  // Asked when the recorder first opens, so the voice is only looked up for a take.
+  let hint = $state<Promise<string>>()
   let pendingTake = $state(false)
 
   function dropsTake(): boolean {
@@ -34,7 +35,7 @@
 
   async function uploadTake(file: File): Promise<void> {
     await record!.onupload(file)
-    hint = null
+    showRecorder = false
   }
 
   let scrollContainer = $state<HTMLDivElement | null>(null)
@@ -181,7 +182,10 @@
       class="relative flex-1 overflow-x-hidden overflow-y-auto scroll-smooth before:pointer-events-none before:sticky before:top-0 before:right-0 before:left-0 before:z-5 before:-mb-8 before:block before:h-8 before:bg-linear-to-b before:from-black before:to-transparent"
     >
       <div
-        class={['mx-auto max-w-5xl px-5 pt-4 md:px-12 md:pt-8 lg:px-16', hint ? 'pb-72' : 'pb-24']}
+        class={[
+          'mx-auto max-w-5xl px-5 pt-4 md:px-12 md:pt-8 lg:px-16',
+          showRecorder ? 'pb-72' : 'pb-24',
+        ]}
       >
         <p
           class="font-mono text-[clamp(1.125rem,2.5vw+0.5rem,2rem)] leading-[1.9] tracking-wide wrap-break-word whitespace-pre-wrap text-white/95 first-letter:float-left first-letter:mt-[0.05em] first-letter:mr-[0.08em] first-letter:text-[3.5em] first-letter:leading-[0.8] first-letter:font-semibold first-letter:text-primary"
@@ -192,7 +196,7 @@
     </div>
 
     {#if record}
-      {#if hint}
+      {#if showRecorder}
         <div
           class="fixed right-0 bottom-0 left-0 z-40 border-t border-white/10 bg-black/95 px-5 py-4 pr-20 md:px-12 md:pr-24"
           role="region"
@@ -207,8 +211,7 @@
               <AudioRecorder
                 dark
                 ontake={uploadTake}
-                onstatechange={({ pending }) => (pendingTake = pending)}
-                takeLabel="Opslaan bij dit bericht"
+                bind:pending={pendingTake}
               />
             {/if}
           {/await}
@@ -218,14 +221,15 @@
       <button
         class={[
           'btn fixed bottom-5 left-5 z-50 btn-circle size-12 md:bottom-6 md:left-6 md:size-14',
-          hint ? 'btn-error' : 'border-white/20 bg-white/10 btn-ghost text-white',
+          showRecorder ? 'btn-error' : 'border-white/20 bg-white/10 btn-ghost text-white',
         ]}
         onclick={() => {
-          if (!hint) hint = record.hint()
-          else if (!dropsTake()) hint = null
+          if (showRecorder && dropsTake()) return
+          hint ??= record.hint()
+          showRecorder = !showRecorder
         }}
-        aria-label={hint ? 'Opnemen verbergen' : 'Opnemen'}
-        aria-expanded={!!hint}
+        aria-label={showRecorder ? 'Opnemen verbergen' : 'Opnemen'}
+        aria-expanded={showRecorder}
       >
         <Mic
           aria-hidden="true"

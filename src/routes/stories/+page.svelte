@@ -2,7 +2,7 @@
   import { goto, refreshAll } from '$app/navigation'
   import { page } from '$app/state'
   import { deleteStoriesId, getVoicesId, postStoriesIdAudio } from '#lib/api/generated/sdk.gen.js'
-  import { ApiError, getUploadFailure } from '#lib/api/client.js'
+  import { getUploadFailure } from '#lib/api/client.js'
   import { toast } from '#lib/stores/toast.js'
   import { noVoiceUploadHint } from '#lib/utils/labels.js'
   import { getAuthContext } from '#lib/stores/auth.svelte.js'
@@ -97,13 +97,12 @@
     try {
       await postStoriesIdAudio({ path: { id: story.id }, body: { audio: file } })
     } catch (err) {
-      if (!(err instanceof ApiError && err.notified)) {
-        toast.error(`Opname opslaan mislukt: ${getUploadFailure(err)}`)
-      }
+      const reason = getUploadFailure(err)
+      if (reason) toast.error(`Opname opslaan mislukt: ${reason}`)
       throw err
     }
     // The open story is not reloaded; a second take there must still ask.
-    readModeStory = { ...story, audio_file: file.name }
+    if (readModeStory?.id === story.id) readModeStory = { ...readModeStory, audio_file: file.name }
     toast.success(`Opname opgeslagen bij "${story.title}"`)
     await refreshAll()
   }

@@ -1,11 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation'
-  import {
-    ApiError,
-    getFieldErrors,
-    getUploadFailure,
-    notifyMutationError,
-  } from '#lib/api/client.js'
+  import { getFieldErrors, getUploadFailure, notifyMutationError } from '#lib/api/client.js'
   import { storySchema, type StoryFormData } from '#lib/schemas/story.js'
   import { postStories, postStoriesIdAudio, postStoriesIdTts } from '#lib/api/generated/sdk.gen.js'
   import { toStoryApiFormat } from '#lib/api/stories.js'
@@ -91,8 +86,8 @@
         try {
           await postStoriesIdAudio({ path: { id: story.id }, body: { audio: audioFile } })
         } catch (err) {
-          if (!(err instanceof ApiError && err.notified)) {
-            const reason = getUploadFailure(err)
+          const reason = getUploadFailure(err)
+          if (reason) {
             toast.warning(`Bericht aangemaakt, maar audio upload mislukt: ${reason}`)
           }
           // Open the saved story so the user can retry the upload.

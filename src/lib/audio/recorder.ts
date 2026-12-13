@@ -3,12 +3,6 @@ import { toLocalDateString } from '#lib/utils/format.js'
 
 export type RecorderState = 'idle' | 'starting' | 'recording' | 'stopping' | 'recorded' | 'error'
 
-/** A finished take, ready to be uploaded like a picked file. */
-export interface Take {
-  file: File
-  durationSeconds: number
-}
-
 /** What the recorder needs from the browser; replaced by fakes in tests. */
 export interface RecorderEnvironment {
   isSecureContext: boolean
@@ -21,13 +15,7 @@ export interface RecorderEnvironment {
   delay?: (ms: number) => Promise<void>
 }
 
-export interface RecorderOptions {
-  /** A take stops by itself after this many seconds, or sooner at high sample rates. */
-  maxSeconds?: number
-  /** Called after every change, so a component can copy the state it shows. */
-  onchange?: () => void
-}
-
+const MAX_SECONDS = 300
 /** Babbel refuses uploads over 100 MB; a take stays well under that. */
 const MAX_TAKE_BYTES = 90 * 1024 * 1024
 const RESUME_TIMEOUT_MS = 5000
@@ -55,12 +43,9 @@ export class Recorder {
   level = 0
   /** When the take last reached full scale, for the clip indicator. */
   lastClipAt = 0
-  elapsedSeconds = 0
-  take: Take | null = null
+  take: File | null = null
   /** The limit for this take, lowered when the sample rate would make it too large. */
-  effectiveMaxSeconds: number
-
-  readonly maxSeconds: number
+  effectiveMaxSeconds = MAX_SECONDS
 
   #env: RecorderEnvironment
   #onchange: () => void
@@ -73,11 +58,13 @@ export class Recorder {
   #attempt = 0
   #flushed: (() => void) | null = null
 
-  constructor(env: RecorderEnvironment, options: RecorderOptions = {}) {
+  constructor(env: RecorderEnvironment, onchange: () => void = () => {}) {
     this.#env = env
-    this.maxSeconds = options.maxSeconds ?? 300
-    this.effectiveMaxSeconds = this.maxSeconds
-    this.#onchange = options.onchange ?? (() => {})
+    this.#onchange = onchange
+  }
+
+  get elapsedSeconds(): number {
+    return this.#sampleCount / this.#sampleRate
   }
 
   /** Whether the microphone is (about to be) in use. */
@@ -132,7 +119,7 @@ export class Recorder {
 
       this.#sampleRate = context.sampleRate
       this.effectiveMaxSeconds = Math.min(
-        this.maxSeconds,
+        MAX_SECONDS,
         Math.floor((MAX_TAKE_BYTES - 44) / (this.#sampleRate * 2))
       )
 
@@ -148,9 +135,7 @@ export class Recorder {
 
       // An unplugged microphone ends the track; keep what was recorded.
       stream.getAudioTracks().forEach(track => {
-        track.onended = () => {
-          if (this.state === 'recording') void this.stop()
-        }
+        track.onended = () => void this.stop()
       })
 
       const running = await Promise.race([
@@ -195,12 +180,11 @@ export class Recorder {
       return
     }
 
-    const file = new File(
+    this.take = new File(
       [wavHeader(this.#sampleCount, this.#sampleRate), ...this.#chunks],
       `opname-${fileStamp(this.#env.now())}.wav`,
       { type: 'audio/wav' }
     )
-    this.take = { file, durationSeconds: this.#sampleCount / this.#sampleRate }
     this.#chunks = []
     this.#set('recorded')
   }
@@ -229,7 +213,6 @@ export class Recorder {
     const { samples, peak } = message
     this.#chunks.push(Int16Array.from(samples, toInt16))
     this.#sampleCount += samples.length
-    this.elapsedSeconds = this.#sampleCount / this.#sampleRate
     this.level = peak
     if (peak >= 0.99) this.lastClipAt = this.#env.now().getTime()
 
@@ -263,7 +246,6 @@ export class Recorder {
     this.take = null
     this.#chunks = []
     this.#sampleCount = 0
-    this.elapsedSeconds = 0
     this.level = 0
     this.lastClipAt = 0
     this.error = ''

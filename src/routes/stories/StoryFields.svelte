@@ -176,7 +176,7 @@
       ondiscard={file => {
         if (audioFile === file) audioFile = null
       }}
-      onstatechange={({ busy }) => (recording = busy)}
+      bind:pending={recording}
       disabled={disabled || !form.voice_id}
     />
   {/if}
