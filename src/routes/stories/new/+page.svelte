@@ -11,6 +11,7 @@
   import { toStoryApiFormat } from '#lib/api/stories.js'
   import { getAuthContext } from '#lib/stores/auth.svelte.js'
   import { toast } from '#lib/stores/toast.js'
+  import { maySave, savingWhileRecordingMessage } from '#lib/audio/take.js'
   import { validateForm } from '#lib/utils/validation.js'
   import { toLocalDateString } from '#lib/utils/format.js'
   import { resolveInternalHref } from '#lib/utils/routes.js'
@@ -21,6 +22,8 @@
   let { data } = $props()
   const auth = getAuthContext()
   let audioFile = $state<File | null>(null)
+  // A take still being recorded would be lost by saving now.
+  let recording = $state(false)
 
   const today = toLocalDateString()
   const nextMonth = toLocalDateString(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000))
@@ -51,6 +54,10 @@
 
   async function createStory(generateAudio: boolean): Promise<void> {
     if (!canWrite || submitting || generating) return
+    if (!maySave(recording)) {
+      toast.warning(savingWhileRecordingMessage)
+      return
+    }
     if (generateAudio && !selectedVoice?.elevenlabs_voice_id) return
 
     const result = validateForm(storySchema, form)
@@ -123,6 +130,7 @@
           bind:form
           bind:audioFile
           canRecord={canWrite}
+          bind:recording
           {errors}
           voices={data.voices}
           {selectedVoice}

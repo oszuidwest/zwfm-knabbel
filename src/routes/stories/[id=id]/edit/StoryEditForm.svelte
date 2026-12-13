@@ -18,6 +18,7 @@
   import { toStoryApiFormat } from '#lib/api/stories.js'
   import { getAuthContext } from '#lib/stores/auth.svelte.js'
   import { toast } from '#lib/stores/toast.js'
+  import { maySave, savingWhileRecordingMessage } from '#lib/audio/take.js'
   import { validateForm } from '#lib/utils/validation.js'
   import { toStringOrEmpty } from '#lib/utils/form.js'
   import { formatDateTime, formatDuration } from '#lib/utils/format.js'
@@ -38,6 +39,8 @@
   const auth = getAuthContext()
 
   let audioFile = $state<File | null>(null)
+  // A take still being recorded would be lost by saving now.
+  let recording = $state(false)
   let showReadMode = $state(false)
 
   function cacheBust(url: string | undefined): string | undefined {
@@ -94,6 +97,10 @@
   async function handleSubmit(e: Event): Promise<void> {
     e.preventDefault()
     if (!canWrite) return
+    if (!maySave(recording)) {
+      toast.warning(savingWhileRecordingMessage)
+      return
+    }
 
     const result = validateForm(storySchema, form)
     if (!result.success) {
@@ -192,6 +199,7 @@
           bind:form
           bind:audioFile
           canRecord={canWrite}
+          bind:recording
           {errors}
           voices={data.voices}
           {selectedVoice}

@@ -3,12 +3,11 @@
   import AudioRecorder from './ui/AudioRecorder.svelte'
   import { showModal } from '#lib/utils/dialog.js'
   import { formatDuration } from '#lib/utils/format.js'
-  import { noVoiceUploadHint } from '#lib/utils/labels.js'
 
   interface RecordOptions {
-    /** A story without a voice cannot take audio yet. */
-    hasVoice: boolean
-    /** Uploads the take as the story's audio; rejects when that failed. */
+    /** Why this story cannot be recorded for, such as a missing or AI voice; empty when it can. */
+    hint: string
+    /** Uploads the take as the story's audio; rejects when that failed or was declined. */
     onupload: (file: File) => Promise<void>
   }
 
@@ -198,15 +197,15 @@
           role="region"
           aria-label="Opnemen"
         >
-          {#if record.hasVoice}
+          {#if record.hint}
+            <p class="font-mono text-sm text-white/70">{record.hint}</p>
+          {:else}
             <AudioRecorder
               dark
               ontake={uploadTake}
-              onpendingchange={pending => (pendingTake = pending)}
+              onstatechange={({ pending }) => (pendingTake = pending)}
               takeLabel="Opslaan bij dit bericht"
             />
-          {:else}
-            <p class="font-mono text-sm text-white/70">{noVoiceUploadHint}</p>
           {/if}
         </div>
       {/if}

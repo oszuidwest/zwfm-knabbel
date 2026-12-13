@@ -84,7 +84,7 @@ test('read mode offers recording only when asked to', () => {
     props: {
       text: 'Tekst',
       onclose: () => {},
-      record: { hasVoice: true, onupload: async () => {} },
+      record: { hint: '', onupload: async () => {} },
     },
   }).body
   assert.match(recording, /aria-label="Opnemen"/)

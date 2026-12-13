@@ -2,6 +2,7 @@
   import type { StoryFormData } from '#lib/schemas/story.js'
   import { toSelectOptions } from '#lib/utils/form.js'
   import { noVoiceUploadHint, statusOptions } from '#lib/utils/labels.js'
+  import { afterDiscard } from '#lib/audio/take.js'
   import {
     AIAudioField,
     AudioRecorder,
@@ -29,6 +30,8 @@
     audioUrl?: string
     /** Whether the user may upload audio, and so record it. */
     canRecord?: boolean
+    /** True while the microphone is in use; the page must not save then. */
+    recording?: boolean
     ongenerate: () => void
   }
 
@@ -43,15 +46,22 @@
     disabled,
     audioUrl,
     canRecord = false,
+    recording = $bindable(false),
     ongenerate,
   }: Props = $props()
 
   // Bumped when a take replaces the picked file, so the file input forgets it.
   let takeCount = $state(0)
 
+  // A take is the story's audio as soon as it stops, and is uploaded on save
+  // like a picked file; "Opnieuw opnemen" replaces it, "Weggooien" drops it.
   function useTake(file: File): void {
     audioFile = file
     takeCount++
+  }
+
+  function dropTake(file: File): void {
+    audioFile = afterDiscard(audioFile, file)
   }
 
   const voiceOptions = $derived(toSelectOptions(voices))
@@ -167,9 +177,11 @@
   {/key}
   {#if canRecord}
     <AudioRecorder
+      autoUse
       ontake={useTake}
+      ondiscard={dropTake}
+      onstatechange={({ busy }) => (recording = busy)}
       disabled={disabled || !form.voice_id}
-      takeLabel="Opname gebruiken"
     />
   {/if}
 {/if}
