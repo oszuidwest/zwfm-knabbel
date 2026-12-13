@@ -170,14 +170,17 @@
     />
   {/key}
   {#if canRecord}
-    <AudioRecorder
-      autoUse
-      ontake={useTake}
-      ondiscard={file => {
-        if (audioFile === file) audioFile = null
-      }}
-      bind:pending={recording}
-      disabled={disabled || !form.voice_id}
-    />
+    <!-- A cleared voice drops the take, as it drops the picked file. -->
+    {#key !form.voice_id}
+      <AudioRecorder
+        autoUse
+        ontake={useTake}
+        ondiscard={file => {
+          if (audioFile === file) audioFile = null
+        }}
+        bind:pending={recording}
+        disabled={disabled || !form.voice_id}
+      />
+    {/key}
   {/if}
 {/if}
