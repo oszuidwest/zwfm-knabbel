@@ -68,6 +68,7 @@
   const voiceOptions = $derived(toSelectOptions(voices))
   const audioError = $derived(mode === 'edit' ? errors.audio : undefined)
   const audioLocked = $derived(disabled || !form.voice_id)
+  const audioHint = $derived(form.voice_id ? undefined : noVoiceUploadHint)
 
   function setVoiceId(value: string | null | undefined): void {
     form.voice_id = value ?? ''
@@ -192,7 +193,7 @@
           <button
             type="button"
             class="link text-sm disabled:pointer-events-none disabled:opacity-50"
-            {...fieldA11y('audio', audioError)}
+            {...fieldA11y('audio', audioError, audioHint)}
             onclick={() => fileInput?.click()}
             disabled={audioLocked}
           >
@@ -221,9 +222,12 @@
         {audioError}
       </p>
     {/if}
-    {#if canRecord && !form.voice_id}
-      <p class="fieldset-label text-sm leading-relaxed text-base-content/70">
-        {noVoiceUploadHint}
+    {#if canRecord && audioHint}
+      <p
+        id="audio-hint"
+        class="fieldset-label text-sm leading-relaxed text-base-content/70"
+      >
+        {audioHint}
       </p>
     {/if}
   </fieldset>
