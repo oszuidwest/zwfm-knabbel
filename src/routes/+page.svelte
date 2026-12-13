@@ -26,6 +26,9 @@
       'Hallo {name}, heel West-Brabant slaapt, maar jij niet',
       'Dag {name}, de zender draait door en jij ook',
       'Ha {name}, ZuidWest slaapt nooit',
+      'Hallo {name}, nachtuil van dienst?',
+      'Hey {name}, nieuws bij maanlicht?',
+      'Laat op, {name}? Babbel ook',
     ],
     morning: [
       'Morgen {name}, alweer een dag vol nieuws',
@@ -38,6 +41,10 @@
       'Hey {name}, de ochtendspits wacht op ons nieuws',
       'Hallo {name}, verse bulletins bij het ontbijt',
       'Hi {name}, de studio ruikt nog naar koffie',
+      'Hé {name}, vroege vogel',
+      'Hey {name}, koffie-en-Babbel-tijd?',
+      'Dag {name}, wat staat er op het programma?',
+      'Hallo {name}, een schone lei voor vandaag',
     ],
     afternoon: [
       'Hallo {name}, lunch gehad? De bulletins niet',
@@ -51,28 +58,41 @@
       'Hallo {name}, Babbel heeft er zin in vanmiddag',
       'Dag {name}, West-Brabant is klaar voor een update',
       'Ha {name}, de middag klinkt beter met nieuws',
+      'Weer aan de slag, {name}?',
     ],
     early_evening: [
       'Hallo {name}, nog even de avond door',
       'Dag {name}, avonddienst? Respect',
-      'Hallo {name}, West-Brabant rekent op nieuws',
       'Ha {name}, de studio is van jou vanavond',
       'Hallo {name}, de avondploeg is compleet',
       'Hey {name}, de avond is nog jong',
       'Hi {name}, prime-time voor het radionieuws',
+      'Hi {name}, Babbel staat klaar wanneer jij wilt',
     ],
     late_evening: [
       'Hey {name}, het nieuws slaapt nooit',
       'Ha {name}, nog even Babbel voor het slapen?',
       'Hey {name}, de late uurtjes tellen dubbel',
-      'Hi {name}, de avondploeg is compleet',
+      'Ha {name}, late sessie in de studio?',
       'Ha {name}, Babbel blijft op tot jij klaar bent',
       'Dag {name}, de laatste loodjes van vandaag',
       'Hallo {name}, bijna bedtijd?',
     ],
   }
 
-  const hour = new Date().getHours()
+  /** Extra daytime lines per weekday, indexed by Date.getDay() (0 is Sunday). */
+  const WEEKDAY_GREETINGS: string[][] = [
+    ['Fijne zondag, {name}', 'Hallo {name}, hallo West-Brabant'],
+    ['Fijne maandag, {name}', 'Hey {name}, nieuwe week, nieuw nieuws'],
+    ['Fijne dinsdag, {name}'],
+    ['Fijne woensdag, {name}'],
+    ['Fijne donderdag, {name}'],
+    ['Fijne vrijdag, {name}, het weekend lonkt'],
+    ['Fijne zaterdag, {name}', 'Hallo {name}, hallo West-Brabant'],
+  ]
+
+  const now = new Date()
+  const hour = now.getHours()
   const daypart =
     hour < 5
       ? 'night'
@@ -83,15 +103,33 @@
           : hour < 21
             ? 'early_evening'
             : 'late_evening'
+  const pool = [
+    ...GREETINGS[daypart],
+    ...(daypart === 'morning' || daypart === 'afternoon' ? WEEKDAY_GREETINGS[now.getDay()] : []),
+  ]
   const greetingSeed = Math.random()
   const firstName = $derived(
     (auth.user?.full_name || auth.user?.username || '').trim().split(' ')[0] || 'collega'
   )
+  /** Years since the account was created, but only in the week after its anniversary. */
+  function anniversaryYears(createdAt: string | undefined): number {
+    if (!createdAt) return 0
+    const created = new Date(createdAt)
+    const anniversary = new Date(created)
+    anniversary.setFullYear(now.getFullYear())
+    if (anniversary > now) anniversary.setFullYear(now.getFullYear() - 1)
+    const years = anniversary.getFullYear() - created.getFullYear()
+    return years > 0 && now.getTime() - anniversary.getTime() < 7 * 24 * 60 * 60 * 1000 ? years : 0
+  }
   const greeting = $derived.by(() => {
-    const pool = GREETINGS[daypart]
-    return pool[Math.floor(greetingSeed * pool.length)].replace('{name}', firstName)
+    const years = anniversaryYears(auth.user?.created_at)
+    const line =
+      years > 0
+        ? `Hey {name}, ${years === 1 ? 'één' : years} jaar met Babbel!`
+        : pool[Math.floor(greetingSeed * pool.length)]
+    return line.replace('{name}', firstName)
   })
-  const todayLabel = new Date().toLocaleDateString('nl-NL', {
+  const todayLabel = now.toLocaleDateString('nl-NL', {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
