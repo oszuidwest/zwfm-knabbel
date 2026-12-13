@@ -37,6 +37,7 @@
   // Peak meter ballistics as in zwfm-encoder: IEC 60268-10 Type I, 20 dB fallback in 1.7 s.
   const DECAY_DB_PER_SECOND = 20 / 1.7
   const PEAK_HOLD_MS = 500
+  const COUNTDOWN_SECONDS = 5
   const METER_SCALE = [-60, -48, -24, -12, -6, 0]
 
   let recorderState = $state<RecorderState>('idle')
@@ -45,6 +46,7 @@
   let holdDb = $state(-60)
   let clipping = $state(false)
   let elapsed = $state(0)
+  let countdown = $state(0)
   let limit = $state(0)
   let takeUrl = $state<string | undefined>()
   let handingOver = $state(false)
@@ -64,6 +66,7 @@
     recorderState = recorder.state
     error = recorder.error
     elapsed = recorder.elapsedSeconds
+    countdown = recorder.countdown
     limit = recorder.effectiveMaxSeconds
     const busy = recorder.busy
     clipping = recorder.lastClipAt > 0 && Date.now() - recorder.lastClipAt < CLIP_HOLD_MS
@@ -94,10 +97,14 @@
   }
 
   function announce(previous: RecorderState): void {
-    if (recorderState === 'recording') announcement = 'Opname gestart'
+    if (recorderState === 'countdown')
+      announcement = `Opname start over ${COUNTDOWN_SECONDS} seconden`
+    else if (recorderState === 'recording') announcement = 'Opname gestart'
     else if (recorderState === 'recorded')
       announcement = `Opname gestopt, ${formatDuration(elapsed)} opgenomen`
     else if (recorderState === 'idle' && previous === 'recorded') announcement = 'Opname weggegooid'
+    else if (recorderState === 'idle' && previous === 'countdown')
+      announcement = 'Opname afgebroken'
 
     // A control that disappears takes the focus with it; move it to the control
     // that replaced it, unless the user is busy somewhere else on the page.
@@ -110,7 +117,7 @@
 
   function record(): void {
     // Started synchronously from the click: Safari only lets audio start there.
-    void recorder.start(deviceId || undefined).then(refreshMicrophones)
+    void recorder.start(deviceId || undefined, COUNTDOWN_SECONDS).then(refreshMicrophones)
   }
 
   function discard(): void {
@@ -245,7 +252,7 @@
     {announcement}
   </p>
 
-  {#if recorderState === 'recording' || recorderState === 'stopping'}
+  {#if recorderState === 'countdown' || recorderState === 'recording' || recorderState === 'stopping'}
     <div class="flex flex-wrap items-center gap-3">
       <button
         type="button"
@@ -261,13 +268,18 @@
             class="h-4 w-4 fill-current"
           />
         {/if}
-        Stoppen
+        {recorderState === 'countdown' ? 'Afbreken' : 'Stoppen'}
       </button>
-      <span class="font-mono tabular-nums">
-        <span class="mr-1 inline-block size-2 animate-pulse rounded-full bg-error"></span>
-        {formatDuration(elapsed)}
-      </span>
-      <span class="text-sm text-base-content/60">nog {formatDuration(remaining)}</span>
+      {#if recorderState === 'countdown'}
+        <span class="font-mono text-2xl font-bold tabular-nums">{countdown}</span>
+        <span class="text-sm text-base-content/60">De opname start zo</span>
+      {:else}
+        <span class="font-mono tabular-nums">
+          <span class="mr-1 inline-block size-2 animate-pulse rounded-full bg-error"></span>
+          {formatDuration(elapsed)}
+        </span>
+        <span class="text-sm text-base-content/60">nog {formatDuration(remaining)}</span>
+      {/if}
     </div>
     <div class="flex items-center gap-3">
       <div class="flex-1">

@@ -244,3 +244,34 @@ test('discarding while the microphone starts releases it once it arrives', async
   assert.equal(fake.calls.stoppedTracks, 1)
   assert.equal(fake.calls.closedContexts, 1)
 })
+
+test('counts down with the meter live, keeps nothing before zero, and stopping calls it off', async () => {
+  const fake = fakeBrowser()
+  const seconds = []
+  fake.env.delay = ms => (ms === 1000 ? new Promise(resolve => seconds.push(resolve)) : never())
+  const settle = () => new Promise(resolve => setImmediate(resolve))
+  const recorder = new Recorder(fake.env)
+
+  const starting = recorder.start(undefined, 2)
+  await settle()
+  assert.deepEqual([recorder.state, recorder.countdown], ['countdown', 2])
+  fake.send([0.5, 0.5], 0.5)
+  assert.deepEqual([recorder.level, recorder.elapsedSeconds], [0.5, 0])
+  seconds.shift()()
+  await settle()
+  assert.equal(recorder.countdown, 1)
+  seconds.shift()()
+  await starting
+  assert.equal(recorder.state, 'recording')
+  fake.send(new Array(48000).fill(0.1))
+  assert.equal(recorder.elapsedSeconds, 1)
+  recorder.discard()
+
+  const again = recorder.start(undefined, 5)
+  await settle()
+  await recorder.stop()
+  seconds.shift()()
+  await again
+  assert.equal(recorder.state, 'idle')
+  assert.equal(fake.calls.stoppedTracks, 2)
+})
