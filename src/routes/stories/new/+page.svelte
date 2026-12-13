@@ -1,11 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation'
-  import {
-    ApiError,
-    getFieldErrors,
-    getUploadFailure,
-    notifyMutationError,
-  } from '#lib/api/client.js'
+  import { getFieldErrors, getUploadFailure, notifyMutationError } from '#lib/api/client.js'
   import { storySchema, type StoryFormData } from '#lib/schemas/story.js'
   import { postStories, postStoriesIdAudio, postStoriesIdTts } from '#lib/api/generated/sdk.gen.js'
   import { toStoryApiFormat } from '#lib/api/stories.js'
@@ -21,6 +16,8 @@
   let { data } = $props()
   const auth = getAuthContext()
   let audioFile = $state<File | null>(null)
+  // A take still being recorded would be lost by saving now.
+  let recording = $state(false)
 
   const today = toLocalDateString()
   const nextMonth = toLocalDateString(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000))
@@ -51,6 +48,10 @@
 
   async function createStory(generateAudio: boolean): Promise<void> {
     if (!canWrite || submitting || generating) return
+    if (recording) {
+      toast.warning('Stop eerst de opname, dan kun je opslaan.')
+      return
+    }
     if (generateAudio && !selectedVoice?.elevenlabs_voice_id) return
 
     const result = validateForm(storySchema, form)
@@ -85,8 +86,8 @@
         try {
           await postStoriesIdAudio({ path: { id: story.id }, body: { audio: audioFile } })
         } catch (err) {
-          if (!(err instanceof ApiError && err.notified)) {
-            const reason = getUploadFailure(err)
+          const reason = getUploadFailure(err)
+          if (reason) {
             toast.warning(`Bericht aangemaakt, maar audio upload mislukt: ${reason}`)
           }
           // Open the saved story so the user can retry the upload.
@@ -122,6 +123,8 @@
         <StoryFields
           bind:form
           bind:audioFile
+          canRecord={canWrite}
+          bind:recording
           {errors}
           voices={data.voices}
           {selectedVoice}

@@ -2,7 +2,6 @@
   import { goto } from '$app/navigation'
   import { untrack } from 'svelte'
   import {
-    ApiError,
     getFieldErrors,
     getMediaUrl,
     getUploadFailure,
@@ -38,6 +37,8 @@
   const auth = getAuthContext()
 
   let audioFile = $state<File | null>(null)
+  // A take still being recorded would be lost by saving now.
+  let recording = $state(false)
   let showReadMode = $state(false)
 
   function cacheBust(url: string | undefined): string | undefined {
@@ -94,6 +95,10 @@
   async function handleSubmit(e: Event): Promise<void> {
     e.preventDefault()
     if (!canWrite) return
+    if (recording) {
+      toast.warning('Stop eerst de opname, dan kun je opslaan.')
+      return
+    }
 
     const result = validateForm(storySchema, form)
     if (!result.success) {
@@ -111,8 +116,9 @@
           await postStoriesIdAudio({ path: { id: data.story.id }, body: { audio: audioFile } })
         } catch (err) {
           // The story is saved; keep the form open to retry the upload.
-          if (!(err instanceof ApiError && err.notified)) {
-            errors = { audio: getUploadFailure(err) }
+          const reason = getUploadFailure(err)
+          if (reason) {
+            errors = { audio: reason }
             toast.warning('Bericht bijgewerkt, maar audio upload mislukt')
           }
           return
@@ -191,6 +197,8 @@
         <StoryFields
           bind:form
           bind:audioFile
+          canRecord={canWrite}
+          bind:recording
           {errors}
           voices={data.voices}
           {selectedVoice}

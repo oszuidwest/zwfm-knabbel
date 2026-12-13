@@ -1,7 +1,10 @@
 <script lang="ts">
   import { goto, refreshAll } from '$app/navigation'
   import { page } from '$app/state'
-  import { deleteStoriesId } from '#lib/api/generated/sdk.gen.js'
+  import { deleteStoriesId, getVoicesId, postStoriesIdAudio } from '#lib/api/generated/sdk.gen.js'
+  import { getUploadFailure } from '#lib/api/client.js'
+  import { toast } from '#lib/stores/toast.js'
+  import { noVoiceUploadHint } from '#lib/utils/labels.js'
   import { getAuthContext } from '#lib/stores/auth.svelte.js'
   import { deleteWithConfirm } from '#lib/utils/crud.js'
   import { isFromWordPress } from '#lib/utils/story-origin.js'
@@ -69,6 +72,40 @@
       onSuccess: () => refreshAll(),
       successMessage: 'Bericht verplaatst naar de prullenbak',
     })
+
+  // Like the story form: recording needs a voice, and an AI voice gets its audio generated.
+  async function recordingHint(story: Story): Promise<string> {
+    if (!story.voice_id) return noVoiceUploadHint
+    try {
+      const voice = await getVoicesId({ path: { id: story.voice_id } })
+      return voice.elevenlabs_voice_id
+        ? 'Dit bericht heeft een AI-stem; de audio wordt gegenereerd, niet opgenomen.'
+        : ''
+    } catch {
+      return 'De stem van dit bericht kon niet worden opgehaald.'
+    }
+  }
+
+  // A declined or failed upload throws, so the recorder keeps the take.
+  async function uploadTake(story: Story, file: File): Promise<void> {
+    if (
+      story.audio_file &&
+      !confirm(`"${story.title}" heeft al audio. Vervangen door deze opname?`)
+    ) {
+      throw new Error('Bestaande audio behouden')
+    }
+    try {
+      await postStoriesIdAudio({ path: { id: story.id }, body: { audio: file } })
+    } catch (err) {
+      const reason = getUploadFailure(err)
+      if (reason) toast.error(`Opname opslaan mislukt: ${reason}`)
+      throw err
+    }
+    // The open story is not reloaded; a second take there must still ask.
+    if (readModeStory?.id === story.id) readModeStory = { ...readModeStory, audio_file: file.name }
+    toast.success(`Opname opgeslagen bij "${story.title}"`)
+    await refreshAll()
+  }
 
   async function handleRestored(story: Story, edit: boolean): Promise<void> {
     // Closing the dialog during the restore drops the move to the edit page.
@@ -495,9 +532,13 @@
 {/if}
 
 {#if readModeStory}
+  {@const story = readModeStory}
   <ReadMode
-    text={readModeStory.text}
+    text={story.text}
     onclose={() => (readModeStory = null)}
+    record={canWrite && !trashView
+      ? { hint: () => recordingHint(story), onupload: file => uploadTake(story, file) }
+      : undefined}
   />
 {/if}
 

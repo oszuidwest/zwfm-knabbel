@@ -8,6 +8,8 @@ Web frontend for [Babbel](https://github.com/oszuidwest/zwfm-babbel), the radio 
 
 Stories are the main thing. You create them, set a date range and which weekdays they should air, and optionally flag them as breaking. There's a teleprompter-style read mode for newsreaders to use in the studio.
 
+Newsreaders can record a story's audio in the browser, both on the story form and in the read mode, instead of recording elsewhere and uploading a file. Takes are recorded as uncompressed 16-bit mono WAV, with the browser's echo cancellation, noise suppression and automatic gain switched off, so the voice reaches Babbel as the microphone heard it. Recording needs HTTPS and microphone permission, and works in current Chrome, Edge, Firefox and Safari. Babbel's optional silence trimming (`BABBEL_AUDIO_TRIM_SILENCE_DB`) removes the silence at the start and end of a take.
+
 Each station gets its own voice and jingle setup. The mix point (when the newsreader voice starts over the jingle) is configurable per station.
 
 Three user roles: admin, editor, viewer. Login goes through Microsoft Entra ID (OIDC).

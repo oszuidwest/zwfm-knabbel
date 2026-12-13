@@ -2,6 +2,7 @@
   import type { StoryFormData } from '#lib/schemas/story.js'
   import { toSelectOptions } from '#lib/utils/form.js'
   import { noVoiceUploadHint, statusOptions } from '#lib/utils/labels.js'
+  import AudioRecorder from '#lib/components/ui/AudioRecorder.svelte'
   import {
     AIAudioField,
     BreakingToggle,
@@ -26,6 +27,10 @@
     disabled: boolean
     /** The saved audio of the story being edited. */
     audioUrl?: string
+    /** Whether the user may upload audio, and so record it. */
+    canRecord?: boolean
+    /** True while the microphone is in use; the page must not save then. */
+    recording?: boolean
     ongenerate: () => void
   }
 
@@ -39,8 +44,19 @@
     generating,
     disabled,
     audioUrl,
+    canRecord = false,
+    recording = $bindable(false),
     ongenerate,
   }: Props = $props()
+
+  // Bumped when a take replaces the picked file, so the file input forgets it.
+  let takeCount = $state(0)
+
+  // A take is the story's audio as soon as it stops, and is uploaded on save like a picked file.
+  function useTake(file: File): void {
+    audioFile = file
+    takeCount++
+  }
 
   const voiceOptions = $derived(toSelectOptions(voices))
 
@@ -77,7 +93,7 @@
     options={voiceOptions}
     error={errors.voice_id}
     emptyOption="Geen stem geselecteerd"
-    {disabled}
+    disabled={disabled || recording}
   />
 
   <FormField
@@ -140,8 +156,8 @@
     {ongenerate}
   />
 {:else}
-  <!-- Remounting on a cleared voice also empties the native file input. -->
-  {#key !form.voice_id}
+  <!-- Remounting on a cleared voice or a new take also empties the native file input. -->
+  {#key `${!form.voice_id}-${takeCount}`}
     <FileInput
       id="audio"
       label={mode === 'create' ? 'Audiobestand (optioneel)' : 'Audiobestand'}
@@ -153,4 +169,18 @@
       disabled={disabled || !form.voice_id}
     />
   {/key}
+  {#if canRecord}
+    <!-- A cleared voice drops the take, as it drops the picked file. -->
+    {#key !form.voice_id}
+      <AudioRecorder
+        autoUse
+        ontake={useTake}
+        ondiscard={file => {
+          if (audioFile === file) audioFile = null
+        }}
+        bind:pending={recording}
+        disabled={disabled || !form.voice_id}
+      />
+    {/key}
+  {/if}
 {/if}

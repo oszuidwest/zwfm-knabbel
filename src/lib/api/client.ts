@@ -124,7 +124,8 @@ export function getFieldErrors(error: unknown): Record<string, string> {
   return fieldErrorsFromProblem(error.details)
 }
 
-export function getUploadFailure(error: unknown): string {
+export function getUploadFailure(error: unknown): string | undefined {
+  if (error instanceof ApiError && error.notified) return undefined
   return (
     getFieldErrors(error).audio || (error instanceof ApiError && error.message) || 'Upload mislukt'
   )

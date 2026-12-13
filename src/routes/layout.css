@@ -48,3 +48,22 @@
   font-size: 1.125rem;
   font-weight: 600;
 }
+
+/* Read mode: a fluid script size with a drop cap, fading out under the top edge. */
+.read-script {
+  font-size: clamp(1.125rem, 2.5vw + 0.5rem, 2rem);
+  line-height: 1.9;
+
+  &::first-letter {
+    float: left;
+    margin: 0.05em 0.08em 0 0;
+    font-size: 3.5em;
+    line-height: 0.8;
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-primary);
+  }
+}
+
+.read-scroll {
+  mask-image: linear-gradient(transparent, black 2rem);
+}
