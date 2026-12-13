@@ -1104,6 +1104,7 @@ export type BulletinJob = {
  * (503 when ElevenLabs rejects the API credentials)
  * - `audio.processing_failed` - 500 FFmpeg processing error
  * - `internal.database_error` - 500 unexpected database error
+ * - `internal.database_busy` - 503 deadlock or lock wait timeout; check the current state, then try again
  * - `internal.timeout` - 504 operation timed out
  *
  */
@@ -4405,6 +4406,10 @@ export type DeleteUsersIdErrors = {
    * Internal server error
    */
   500: ProblemDetails
+  /**
+   * Service unavailable
+   */
+  503: ProblemDetails
 }
 
 export type DeleteUsersIdError = DeleteUsersIdErrors[keyof DeleteUsersIdErrors]
@@ -4547,6 +4552,10 @@ export type PatchUsersIdErrors = {
    * Internal server error
    */
   500: ProblemDetails
+  /**
+   * Service unavailable
+   */
+  503: ProblemDetails
 }
 
 export type PatchUsersIdError = PatchUsersIdErrors[keyof PatchUsersIdErrors]
@@ -4631,6 +4640,10 @@ export type PutUsersIdErrors = {
    * Internal server error
    */
   500: ProblemDetails
+  /**
+   * Service unavailable
+   */
+  503: ProblemDetails
 }
 
 export type PutUsersIdError = PutUsersIdErrors[keyof PutUsersIdErrors]
@@ -5612,6 +5625,10 @@ export type PostStationVoicesIdAudioErrors = {
    */
   500: ProblemDetails
   /**
+   * Service unavailable
+   */
+  503: ProblemDetails
+  /**
    * The operation exceeded the server-side timeout
    */
   504: ProblemDetails
@@ -5670,6 +5687,10 @@ export type DeleteStationVoicesIdIntroErrors = {
    * Internal server error
    */
   500: ProblemDetails
+  /**
+   * Service unavailable
+   */
+  503: ProblemDetails
 }
 
 export type DeleteStationVoicesIdIntroError =
@@ -5848,6 +5869,10 @@ export type PostStationVoicesIdIntroErrors = {
    */
   500: ProblemDetails
   /**
+   * Service unavailable
+   */
+  503: ProblemDetails
+  /**
    * The operation exceeded the server-side timeout
    */
   504: ProblemDetails
@@ -5906,6 +5931,10 @@ export type DeleteStationVoicesIdOutroErrors = {
    * Internal server error
    */
   500: ProblemDetails
+  /**
+   * Service unavailable
+   */
+  503: ProblemDetails
 }
 
 export type DeleteStationVoicesIdOutroError =
@@ -6084,6 +6113,10 @@ export type PostStationVoicesIdOutroErrors = {
    */
   500: ProblemDetails
   /**
+   * Service unavailable
+   */
+  503: ProblemDetails
+  /**
    * The operation exceeded the server-side timeout
    */
   504: ProblemDetails
@@ -6142,6 +6175,10 @@ export type DeleteStationVoicesIdErrors = {
    * Internal server error
    */
   500: ProblemDetails
+  /**
+   * Service unavailable
+   */
+  503: ProblemDetails
 }
 
 export type DeleteStationVoicesIdError =
@@ -6282,6 +6319,10 @@ export type PutStationVoicesIdErrors = {
    * Internal server error
    */
   500: ProblemDetails
+  /**
+   * Service unavailable
+   */
+  503: ProblemDetails
 }
 
 export type PutStationVoicesIdError = PutStationVoicesIdErrors[keyof PutStationVoicesIdErrors]

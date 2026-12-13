@@ -13,6 +13,7 @@ export const UPLOAD_TIMEOUT_MESSAGE = 'Upload duurde te lang'
 const problemMessages: Record<string, string> = {
   'audio.processing_failed': 'Audio verwerken mislukt',
   'bulletin.no_stories': 'Geen actieve berichten met audio voor deze zender',
+  'internal.database_busy': 'De server was even bezet, herlaad de pagina en probeer het opnieuw',
   'internal.generation_failed': 'Bulletin genereren mislukt',
   'internal.retries_exhausted': 'Bulletin genereren mislukt na meerdere pogingen',
   'internal.timeout': 'De server deed er te lang over',
