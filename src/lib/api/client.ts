@@ -111,10 +111,18 @@ export function getMediaUrl(path: string | undefined | null): string | undefined
   return `${PUBLIC_API_URL}${cleanPath}`
 }
 
-export function notifyMutationError(error: unknown, fallbackMessage: string): void {
+/** Shows the API's message, after context when given, or else fallbackMessage. */
+export function notifyMutationError(
+  error: unknown,
+  fallbackMessage: string,
+  context?: string
+): void {
   if (error instanceof ApiError) {
-    if (!error.notified) toast.error(error.message || fallbackMessage)
-    return
+    if (error.notified) return
+    if (error.message) {
+      toast.error(context ? `${context}: ${error.message}` : error.message)
+      return
+    }
   }
   toast.error(fallbackMessage)
 }
