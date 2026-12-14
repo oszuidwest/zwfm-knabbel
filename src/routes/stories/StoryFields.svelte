@@ -51,20 +51,13 @@
   }: Props = $props()
 
   let fileInput = $state<HTMLInputElement | null>(null)
-  let pickedFile = $state<File | null>(null)
   // Bumped to remount the recorder and file input, which drops the take and empties the input.
   let recorderKey = $state(0)
 
   // A picked file, or none on a cleared voice, replaces any take.
   function replaceAudio(file: File | null): void {
-    audioFile = pickedFile = file
-    recorderKey++
-  }
-
-  // A take is the story's audio as soon as it stops, and is uploaded on save like a picked file.
-  function useTake(file: File | null): void {
     audioFile = file
-    pickedFile = null
+    recorderKey++
   }
 
   const voiceOptions = $derived(toSelectOptions(voices))
@@ -185,23 +178,26 @@
 
     {#if canRecord}
       {#key recorderKey}
+        <!-- A take is the story's audio as soon as it stops, uploaded on save like a picked file. -->
         <AudioRecorder
-          ontakechange={useTake}
+          ontakechange={file => (audioFile = file)}
           bind:pending={recording}
           disabled={audioLocked}
         >
-          <button
-            type="button"
-            class="link text-sm disabled:pointer-events-none disabled:opacity-50"
-            {...fieldA11y('audio', audioError, audioHint)}
-            onclick={() => fileInput?.click()}
-            disabled={audioLocked}
-          >
-            Bestand uploaden
-          </button>
-          {#if pickedFile}
-            <span class="text-sm text-base-content/70">{pickedFile.name}</span>
-          {/if}
+          {#snippet children(hasTake: boolean)}
+            <button
+              type="button"
+              class="link text-sm disabled:pointer-events-none disabled:opacity-50"
+              {...fieldA11y('audio', audioError, audioHint)}
+              onclick={() => fileInput?.click()}
+              disabled={audioLocked}
+            >
+              Bestand uploaden
+            </button>
+            {#if audioFile && !hasTake}
+              <span class="text-sm text-base-content/70">{audioFile.name}</span>
+            {/if}
+          {/snippet}
         </AudioRecorder>
 
         <input

@@ -12,7 +12,6 @@ export interface RecorderEnvironment {
   mediaDevices: MediaDevices | undefined
   createContext: () => AudioContext
   createWorkletNode: (context: AudioContext) => AudioWorkletNode
-  now: () => Date
   delay: (ms: number) => Promise<void>
 }
 
@@ -174,7 +173,7 @@ export class Recorder {
 
     this.take = new File(
       [wavHeader(this.#sampleCount, this.#sampleRate), ...this.#chunks],
-      `opname-${fileStamp(this.#env.now())}.wav`,
+      `opname-${fileStamp(new Date())}.wav`,
       { type: 'audio/wav' }
     )
     this.#chunks = []
@@ -274,7 +273,6 @@ export function browserEnvironment(): RecorderEnvironment {
     mediaDevices: globalThis.navigator?.mediaDevices,
     createContext: () => new AudioContext(),
     createWorkletNode: context => new AudioWorkletNode(context, 'knabbel-recorder'),
-    now: () => new Date(),
     delay: ms => new Promise(resolve => setTimeout(resolve, ms)),
   }
 }

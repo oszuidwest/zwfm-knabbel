@@ -74,7 +74,6 @@ function fakeBrowser({ secure = true, sampleRate = 48000, context = {}, flushSam
       }
       return { ...node(), port }
     },
-    now: () => new Date(2026, 11, 14, 9, 5, 7),
     delay: never,
   }
 
@@ -84,7 +83,8 @@ function fakeBrowser({ secure = true, sampleRate = 48000, context = {}, flushSam
   return { env, calls, send, makeStream }
 }
 
-test('records with the browser voice processing off and makes a WAV take', async () => {
+test('records with the browser voice processing off and makes a WAV take', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 14, 9, 5, 7) })
   const { env, calls, send } = fakeBrowser({ flushSamples: new Float32Array(50) })
   let meter
   const recorder = new Recorder(env, peak => (meter = peak))

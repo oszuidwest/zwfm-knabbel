@@ -14,8 +14,8 @@
     /** Leaving now would lose a recording or a take still awaiting a save. */
     pending?: boolean
     disabled?: boolean
-    /** Shown after the record controls, such as an upload link. */
-    children?: Snippet
+    /** Shown after the record controls, such as an upload link; told whether a take is shown. */
+    children?: Snippet<[hasTake: boolean]>
   }
 
   let {
@@ -243,7 +243,7 @@
       </span>
     {/if}
   {/if}
-  {@render children?.()}
+  {@render children?.(recorderState === 'recorded')}
 {/snippet}
 
 <div
