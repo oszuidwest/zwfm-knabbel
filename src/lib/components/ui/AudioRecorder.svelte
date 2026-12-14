@@ -47,7 +47,7 @@
   let clipping = $state(false)
   let elapsed = $state(0)
   let countdown = $state(0)
-  let limit = $state(0)
+  let remaining = $state(0)
   let takeUrl = $state<string | undefined>()
   let handingOver = $state(false)
   let announcement = $state('')
@@ -66,8 +66,8 @@
     recorderState = recorder.state
     error = recorder.error
     elapsed = recorder.elapsedSeconds
-    countdown = recorder.countdown
-    limit = recorder.effectiveMaxSeconds
+    countdown = recorder.countdownSeconds
+    remaining = Math.max(0, recorder.effectiveMaxSeconds - elapsed)
     const busy = recorder.busy
     clipping = recorder.lastClipAt > 0 && Date.now() - recorder.lastClipAt < CLIP_HOLD_MS
     updateMeter(busy ? recorder.level : 0)
@@ -97,14 +97,12 @@
   }
 
   function announce(previous: RecorderState): void {
-    if (recorderState === 'countdown')
-      announcement = `Opname start over ${COUNTDOWN_SECONDS} seconden`
+    if (recorderState === 'countdown') announcement = `Opname start over ${countdown} seconden`
     else if (recorderState === 'recording') announcement = 'Opname gestart'
     else if (recorderState === 'recorded')
       announcement = `Opname gestopt, ${formatDuration(elapsed)} opgenomen`
-    else if (recorderState === 'idle' && previous === 'recorded') announcement = 'Opname weggegooid'
-    else if (recorderState === 'idle' && previous === 'countdown')
-      announcement = 'Opname afgebroken'
+    else if (recorderState === 'idle')
+      announcement = previous === 'countdown' ? 'Opname afgebroken' : 'Opname weggegooid'
 
     // A control that disappears takes the focus with it; move it to the control
     // that replaced it, unless the user is busy somewhere else on the page.
@@ -118,11 +116,10 @@
   function record(event: MouseEvent): void {
     // Safari does not focus a clicked button; the focus handoff below needs it there.
     ;(event.currentTarget as HTMLButtonElement).focus()
-    const previous = recorder.take
-    // Started synchronously from the click: Safari only lets audio start there.
-    void recorder.start(deviceId || undefined, COUNTDOWN_SECONDS).then(refreshMicrophones)
     // A retake throws the previous take away, also when it is called off.
-    if (previous) ondiscard?.(previous)
+    if (recorder.take) ondiscard?.(recorder.take)
+    // Started synchronously from the click: Safari only lets audio start there.
+    void recorder.start(deviceId, COUNTDOWN_SECONDS).then(refreshMicrophones)
   }
 
   function discard(): void {
@@ -197,7 +194,6 @@
     pending = false
   })
 
-  const remaining = $derived(Math.max(0, limit - elapsed))
   const meterPercent = (db: number) => ((db + 60) / 60) * 100
 </script>
 

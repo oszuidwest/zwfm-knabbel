@@ -44,8 +44,7 @@ export class Recorder {
   /** When the take last reached full scale, for the clip indicator. */
   lastClipAt = 0
   take: File | null = null
-  /** Seconds left before the take starts. */
-  countdown = 0
+  countdownSeconds = 0
   /** The limit for this take, lowered when the sample rate would make it too large. */
   effectiveMaxSeconds = MAX_SECONDS
 
@@ -70,14 +69,12 @@ export class Recorder {
 
   /** Whether the microphone is (about to be) in use. */
   get busy(): boolean {
-    return ['starting', 'countdown', 'recording', 'stopping'].includes(this.state)
+    return this.state !== 'idle' && this.state !== 'recorded' && this.state !== 'error'
   }
 
   /**
    * Starts a take. Call it straight from a click: the audio context is created
-   * before anything is awaited, which Safari needs to let it run. With a
-   * countdown the microphone is already open, so the meter shows the level,
-   * but nothing is kept until it reaches zero.
+   * before anything is awaited, which Safari needs to let it run.
    */
   async start(deviceId?: string, countdown = 0): Promise<void> {
     if (this.busy) return
@@ -145,7 +142,7 @@ export class Recorder {
       if (!running) {
         throw new StartError('Het geluid kon niet worden gestart. Probeer het opnieuw.')
       }
-      for (this.countdown = countdown; this.countdown > 0; this.countdown--) {
+      for (this.countdownSeconds = countdown; this.countdownSeconds > 0; this.countdownSeconds--) {
         this.#set('countdown')
         await this.#env.delay(1000)
         if (context !== this.#context) return
@@ -161,10 +158,7 @@ export class Recorder {
     }
   }
 
-  /**
-   * Ends the take, collecting what is still on its way, and turns it into a WAV
-   * file. During the countdown it calls the take off.
-   */
+  /** Ends the take, collecting what is still on its way, and turns it into a WAV file. */
   async stop(): Promise<void> {
     if (this.state === 'countdown') return this.discard()
     if (this.state !== 'recording') return
@@ -203,36 +197,25 @@ export class Recorder {
 
   /** The worklet holds up to one batch; this has it sent before going on. */
   async #flush(): Promise<void> {
-    const worklet = this.#worklet
-    if (!worklet) return
-    await Promise.race([
-      new Promise<void>(resolve => {
-        this.#flushed = resolve
-        worklet.port.postMessage({ type: 'flush' })
-      }),
-      this.#env.delay(FLUSH_TIMEOUT_MS),
-    ])
+    if (!this.#worklet) return
+    const flushed = new Promise<void>(resolve => (this.#flushed = resolve))
+    this.#worklet.port.postMessage({ type: 'flush' })
+    await Promise.race([flushed, this.#env.delay(FLUSH_TIMEOUT_MS)])
     this.#flushed = null
   }
 
   #receive(message: WorkletMessage): void {
-    if (message.type === 'flushed') {
-      this.#flushed?.()
-      return
-    }
-    if (this.state !== 'countdown' && this.state !== 'recording' && this.state !== 'stopping')
-      return
-
+    if (message.type === 'flushed') return this.#flushed?.()
     const { samples, peak } = message
     this.level = peak
     if (peak >= 0.99) this.lastClipAt = this.#env.now().getTime()
-    if (this.state === 'countdown') return this.#onchange()
+    // Only the take is kept; #release() detaches this handler before idle, recorded or error.
+    if (this.state !== 'recording' && this.state !== 'stopping') return this.#onchange()
     this.#chunks.push(Int16Array.from(samples, toInt16))
     this.#sampleCount += samples.length
 
     if (this.state === 'recording' && this.elapsedSeconds >= this.effectiveMaxSeconds) {
-      void this.stop()
-      return
+      return void this.stop()
     }
     this.#onchange()
   }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
+import timers from 'node:timers/promises'
 import { createServer } from 'vite'
 
 let server
@@ -245,35 +246,32 @@ test('discarding while the microphone starts releases it once it arrives', async
   assert.equal(fake.calls.closedContexts, 1)
 })
 
-test('counts down with the meter live, keeps nothing before zero, and stopping calls it off', async () => {
-  // The worklet still holds part of a countdown batch when the countdown ends.
-  const fake = fakeBrowser({ flushSamples: new Float32Array(480).fill(0.1) })
-  const seconds = []
-  // Seconds and flush timeouts wait for the test; the 5 s resume timeout never fires.
-  fake.env.delay = ms => (ms === 5000 ? never() : new Promise(resolve => seconds.push(resolve)))
-  const settle = () => new Promise(resolve => setImmediate(resolve))
-  const recorder = new Recorder(fake.env)
+test('counts down with the meter live, keeps nothing before zero, and stopping calls it off', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { env, send, calls } = fakeBrowser({ flushSamples: [0.1] })
+  env.delay = timers.setTimeout
+  let meter
+  const recorder = new Recorder(env, () => (meter = recorder.level))
 
   const starting = recorder.start(undefined, 2)
-  await settle()
-  assert.deepEqual([recorder.state, recorder.countdown], ['countdown', 2])
-  fake.send([0.5, 0.5], 0.5)
-  assert.deepEqual([recorder.level, recorder.elapsedSeconds], [0.5, 0])
-  seconds.shift()()
-  await settle()
-  assert.equal(recorder.countdown, 1)
-  seconds.shift()()
+  await timers.setImmediate()
+  assert.deepEqual([recorder.state, recorder.countdownSeconds], ['countdown', 2])
+  send([0.5, 0.5])
+  assert.deepEqual([meter, recorder.elapsedSeconds], [0.5, 0])
+  t.mock.timers.tick(1000)
+  await timers.setImmediate()
+  assert.equal(recorder.countdownSeconds, 1)
+  t.mock.timers.tick(1000)
   await starting
-  assert.equal(recorder.state, 'recording')
-  fake.send(new Array(48000).fill(0.1))
+  send([0.25])
   await recorder.stop()
-  assert.equal(recorder.elapsedSeconds, 1)
+  assert.equal(recorder.take.size, 44 + 2)
 
   const again = recorder.start(undefined, 5)
-  await settle()
+  await timers.setImmediate()
   await recorder.stop()
-  seconds.forEach(resolve => resolve())
+  t.mock.timers.tick(1000)
   await again
   assert.equal(recorder.state, 'idle')
-  assert.equal(fake.calls.stoppedTracks, 2)
+  assert.equal(calls.stoppedTracks, 2)
 })
