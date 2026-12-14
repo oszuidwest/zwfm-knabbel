@@ -2,6 +2,8 @@
   lang="ts"
   module
 >
+  export { fieldMessages }
+
   export function fieldA11y(id: string, error?: string, hint?: string) {
     return {
       'aria-invalid': error ? true : undefined,
@@ -25,14 +27,8 @@
   let { id, label, error, hint, children }: Props = $props()
 </script>
 
-<fieldset class="fieldset">
-  <label
-    class="fieldset-legend text-base font-medium"
-    for={id}
-  >
-    {label}
-  </label>
-  {@render children()}
+<!-- The error and hint that fieldA11y points at. -->
+{#snippet fieldMessages(id: string, error?: string, hint?: string)}
   {#if error}
     <p
       id="{id}-error"
@@ -49,4 +45,15 @@
       {hint}
     </p>
   {/if}
+{/snippet}
+
+<fieldset class="fieldset">
+  <label
+    class="fieldset-legend text-base font-medium"
+    for={id}
+  >
+    {label}
+  </label>
+  {@render children()}
+  {@render fieldMessages(id, error, hint)}
 </fieldset>

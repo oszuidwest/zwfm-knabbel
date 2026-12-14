@@ -1,4 +1,5 @@
 import workletUrl from './recorder-worklet.js?url&no-inline'
+import { MAX_UPLOAD_BYTES } from './upload'
 import { toInt16, wavHeader } from './wav'
 import { toLocalDateString } from '#lib/utils/format.js'
 
@@ -11,13 +12,12 @@ export interface RecorderEnvironment {
   mediaDevices: MediaDevices | undefined
   createContext: () => AudioContext
   createWorkletNode: (context: AudioContext) => AudioWorkletNode
-  now: () => Date
   delay: (ms: number) => Promise<void>
 }
 
 const MAX_SECONDS = 300
-/** Babbel refuses uploads over 100 MB; a take stays well under that. */
-const MAX_TAKE_BYTES = 90 * 1024 * 1024
+/** A take stays well under the upload limit. */
+const MAX_TAKE_BYTES = 0.9 * MAX_UPLOAD_BYTES
 const RESUME_TIMEOUT_MS = 5000
 const FLUSH_TIMEOUT_MS = 1000
 
@@ -39,17 +39,13 @@ class StartError extends Error {}
 export class Recorder {
   state: RecorderState = 'idle'
   error = ''
-  /** Peak level of the latest batch, 0..1 (and above when the input clips). */
-  level = 0
-  /** When the take last reached full scale, for the clip indicator. */
-  lastClipAt = 0
   take: File | null = null
   countdownSeconds = 0
   /** The limit for this take, lowered when the sample rate would make it too large. */
   effectiveMaxSeconds = MAX_SECONDS
 
   #env: RecorderEnvironment
-  #onchange: () => void
+  #onchange: (peak: number) => void
   #stream: MediaStream | null = null
   #context: AudioContext | null = null
   #worklet: AudioWorkletNode | null = null
@@ -58,7 +54,8 @@ export class Recorder {
   #sampleRate = 48000
   #flushed: (() => void) | null = null
 
-  constructor(env: RecorderEnvironment, onchange: () => void = () => {}) {
+  /** onchange also gets the peak of each batch of samples, 0..1 (above when it clips), for a meter. */
+  constructor(env: RecorderEnvironment, onchange: (peak: number) => void = () => {}) {
     this.#env = env
     this.#onchange = onchange
   }
@@ -176,7 +173,7 @@ export class Recorder {
 
     this.take = new File(
       [wavHeader(this.#sampleCount, this.#sampleRate), ...this.#chunks],
-      `opname-${fileStamp(this.#env.now())}.wav`,
+      `opname-${fileStamp(new Date())}.wav`,
       { type: 'audio/wav' }
     )
     this.#chunks = []
@@ -207,17 +204,15 @@ export class Recorder {
   #receive(message: WorkletMessage): void {
     if (message.type === 'flushed') return this.#flushed?.()
     const { samples, peak } = message
-    this.level = peak
-    if (peak >= 0.99) this.lastClipAt = this.#env.now().getTime()
     // Only the take is kept; #release() detaches this handler before idle, recorded or error.
-    if (this.state !== 'recording' && this.state !== 'stopping') return this.#onchange()
-    this.#chunks.push(Int16Array.from(samples, toInt16))
-    this.#sampleCount += samples.length
-
-    if (this.state === 'recording' && this.elapsedSeconds >= this.effectiveMaxSeconds) {
-      return void this.stop()
+    if (this.state === 'recording' || this.state === 'stopping') {
+      this.#chunks.push(Int16Array.from(samples, toInt16))
+      this.#sampleCount += samples.length
     }
-    this.#onchange()
+    this.#onchange(peak)
+    if (this.state === 'recording' && this.elapsedSeconds >= this.effectiveMaxSeconds) {
+      void this.stop()
+    }
   }
 
   async #openMicrophone(deviceId?: string): Promise<MediaStream> {
@@ -239,8 +234,6 @@ export class Recorder {
     this.take = null
     this.#chunks = []
     this.#sampleCount = 0
-    this.level = 0
-    this.lastClipAt = 0
     this.error = ''
   }
 
@@ -264,7 +257,7 @@ export class Recorder {
 
   #set(state: RecorderState): void {
     this.state = state
-    this.#onchange()
+    this.#onchange(0)
   }
 }
 
@@ -280,7 +273,6 @@ export function browserEnvironment(): RecorderEnvironment {
     mediaDevices: globalThis.navigator?.mediaDevices,
     createContext: () => new AudioContext(),
     createWorkletNode: context => new AudioWorkletNode(context, 'knabbel-recorder'),
-    now: () => new Date(),
     delay: ms => new Promise(resolve => setTimeout(resolve, ms)),
   }
 }
@@ -312,6 +304,6 @@ function isNamed(err: unknown, ...names: string[]): boolean {
 }
 
 function fileStamp(date: Date): string {
-  const time = [date.getHours(), date.getMinutes(), date.getSeconds()]
-  return `${toLocalDateString(date).replaceAll('-', '')}-${time.map(n => String(n).padStart(2, '0')).join('')}`
+  const time = date.toTimeString().slice(0, 8).replaceAll(':', '')
+  return `${toLocalDateString(date).replaceAll('-', '')}-${time}`
 }
