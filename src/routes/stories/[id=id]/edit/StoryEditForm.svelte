@@ -109,8 +109,7 @@
 
     submitting = true
     try {
-      // New audio carries its voice, so the PUT leaves it out. A take discarded
-      // during the PUT is still uploaded, or the voice change would be lost.
+      // New audio carries its voice, so the PUT leaves it out.
       const audio = audioFile
       const { voice_id, ...body } = toStoryApiFormat(result.data)
       await putStoriesId({

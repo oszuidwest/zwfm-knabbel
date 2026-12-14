@@ -404,7 +404,7 @@
         type="button"
         class="btn btn-ghost"
         onclick={discard}
-        disabled={handingOver}
+        disabled={disabled || handingOver}
       >
         <Trash2
           aria-hidden="true"
