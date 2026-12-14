@@ -34,16 +34,20 @@
 
   const DEVICE_KEY = 'knabbel.recorder.deviceId'
   const CLIP_HOLD_MS = 1500
-  // Peak meter ballistics as in zwfm-encoder: IEC 60268-10 Type I, 20 dB fallback in 1.7 s.
+  // IEC 60268-10 Type I fallback: 20 dB in 1.7 s.
   const DECAY_DB_PER_SECOND = 20 / 1.7
-  const PEAK_HOLD_MS = 500
+  // Hold the bar a moment: a voice moves a bare peak meter on every syllable.
+  const BAR_HOLD_MS = 500
+  const PEAK_HOLD_MS = 1500
+  const READOUT_MS = 500
   const COUNTDOWN_SECONDS = 5
   const METER_SCALE = [-60, -48, -24, -12, -6, 0]
 
   let recorderState = $state<RecorderState>('idle')
   let error = $state('')
   let meterDb = $state(-60)
-  let holdDb = $state(-60)
+  let peakDb = $state(-60)
+  let readoutDb = $state(-60)
   let clipping = $state(false)
   let elapsed = $state(0)
   let countdown = $state(0)
@@ -56,7 +60,10 @@
   let container = $state<HTMLDivElement | null>(null)
 
   let lastMeterAt = 0
-  let holdAt = 0
+  let barHoldAt = 0
+  let peakAt = 0
+  let readoutMax = -60
+  let readoutAt = 0
 
   const env = browserEnvironment()
   const recorder = new Recorder(env, sync)
@@ -73,6 +80,8 @@
     updateMeter(busy ? recorder.level : 0)
 
     if (recorderState === previousState) return
+    readoutMax = -60
+    readoutAt = 0
     if (takeUrl) URL.revokeObjectURL(takeUrl)
     const file = recorder.take
     takeUrl = file ? URL.createObjectURL(file) : undefined
@@ -82,17 +91,26 @@
     pending = busy || (recorderState === 'recorded' && !autoUse)
   }
 
-  // Instant attack, steady fallback; the peak marker holds, then falls twice as fast.
+  // Instant attack, then hold and fall; the number is the loudest peak per readout window.
   function updateMeter(level: number): void {
     const now = performance.now()
     const fallback = (DECAY_DB_PER_SECOND * (now - lastMeterAt)) / 1000
     lastMeterAt = now
-    meterDb = Math.max(toDbfs(level), meterDb - fallback)
-    if (meterDb >= holdDb) {
-      holdDb = meterDb
-      holdAt = now
-    } else if (now - holdAt > PEAK_HOLD_MS) {
-      holdDb = Math.max(meterDb, holdDb - 2 * fallback)
+    const db = toDbfs(level)
+    const barDecay = now - barHoldAt > BAR_HOLD_MS ? fallback : 0
+    meterDb = Math.max(db, meterDb - barDecay)
+    if (meterDb === db) barHoldAt = now
+    readoutMax = Math.max(readoutMax, db)
+    if (now - readoutAt >= READOUT_MS) {
+      readoutDb = readoutMax
+      readoutMax = -60
+      readoutAt = now
+    }
+    if (db >= peakDb) {
+      peakDb = db
+      peakAt = now
+    } else if (now - peakAt > PEAK_HOLD_MS) {
+      peakDb = Math.max(meterDb, peakDb - 2 * fallback)
     }
   }
 
@@ -305,13 +323,13 @@
             class="absolute inset-0 bg-base-300 transition-transform duration-75 ease-linear"
             style="translate: {meterPercent(meterDb)}%"
           ></div>
-          {#if holdDb > -59}
+          {#if peakDb > -59}
             <div
               class={[
                 'absolute inset-y-0 w-0.75 -translate-x-full transition-[left] duration-75 ease-linear',
                 clipping ? 'bg-error' : 'bg-base-content',
               ]}
-              style="left: {meterPercent(holdDb)}%"
+              style="left: {meterPercent(peakDb)}%"
             ></div>
           {/if}
         </div>
@@ -326,7 +344,7 @@
           {/each}
         </div>
       </div>
-      <span class="w-16 self-start text-right text-sm tabular-nums">{holdDb.toFixed(1)} dB</span>
+      <span class="w-16 self-start text-right text-sm tabular-nums">{readoutDb.toFixed(1)} dB</span>
     </div>
     {#if clipping}
       <p
