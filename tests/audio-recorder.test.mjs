@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
+import timers from 'node:timers/promises'
 import { createServer } from 'vite'
 
 let server
@@ -243,4 +244,34 @@ test('discarding while the microphone starts releases it once it arrives', async
   assert.equal(recorder.state, 'idle')
   assert.equal(fake.calls.stoppedTracks, 1)
   assert.equal(fake.calls.closedContexts, 1)
+})
+
+test('counts down with the meter live, keeps nothing before zero, and stopping calls it off', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { env, send, calls } = fakeBrowser({ flushSamples: [0.1] })
+  env.delay = timers.setTimeout
+  let meter
+  const recorder = new Recorder(env, () => (meter = recorder.level))
+
+  const starting = recorder.start(undefined, 2)
+  await timers.setImmediate()
+  assert.deepEqual([recorder.state, recorder.countdownSeconds], ['countdown', 2])
+  send([0.5, 0.5])
+  assert.deepEqual([meter, recorder.elapsedSeconds], [0.5, 0])
+  t.mock.timers.tick(1000)
+  await timers.setImmediate()
+  assert.equal(recorder.countdownSeconds, 1)
+  t.mock.timers.tick(1000)
+  await starting
+  send([0.25])
+  await recorder.stop()
+  assert.equal(recorder.take.size, 44 + 2)
+
+  const again = recorder.start(undefined, 5)
+  await timers.setImmediate()
+  await recorder.stop()
+  t.mock.timers.tick(1000)
+  await again
+  assert.equal(recorder.state, 'idle')
+  assert.equal(calls.stoppedTracks, 2)
 })
