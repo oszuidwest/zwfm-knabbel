@@ -49,9 +49,8 @@
   let peakDb = $state(-60)
   let readoutDb = $state(-60)
   let clipping = $state(false)
-  let elapsed = $state(0)
+  let elapsedLabel = $state(formatDuration(0))
   let countdown = $state(0)
-  let remaining = $state(0)
   let takeUrl = $state<string | undefined>()
   let handingOver = $state(false)
   let announcement = $state('')
@@ -72,9 +71,8 @@
     const previousState = recorderState
     recorderState = recorder.state
     error = recorder.error
-    elapsed = recorder.elapsedSeconds
+    elapsedLabel = formatDuration(recorder.elapsedSeconds)
     countdown = recorder.countdownSeconds
-    remaining = Math.max(0, recorder.effectiveMaxSeconds - elapsed)
     const busy = recorder.busy
     clipping = recorder.lastClipAt > 0 && Date.now() - recorder.lastClipAt < CLIP_HOLD_MS
     updateMeter(busy ? recorder.level : 0)
@@ -118,7 +116,7 @@
     if (recorderState === 'countdown') announcement = `Opname start over ${countdown} seconden`
     else if (recorderState === 'recording') announcement = 'Opname gestart'
     else if (recorderState === 'recorded')
-      announcement = `Opname gestopt, ${formatDuration(elapsed)} opgenomen`
+      announcement = `Opname gestopt, ${elapsedLabel} opgenomen`
     else if (recorderState === 'idle')
       announcement = previous === 'countdown' ? 'Opname afgebroken' : 'Opname weggegooid'
 
@@ -304,9 +302,8 @@
       {:else}
         <span class="font-mono tabular-nums">
           <span class="mr-1 inline-block size-2 animate-pulse rounded-full bg-error"></span>
-          {formatDuration(elapsed)}
+          {elapsedLabel}
         </span>
-        <span class="text-sm text-base-content/60">nog {formatDuration(remaining)}</span>
       {/if}
     </div>
     <!-- Grey during the countdown: the level can be checked, but nothing is recorded yet. -->
@@ -370,7 +367,7 @@
       Je browser ondersteunt geen audio weergave.
     </audio>
     <p class="text-sm text-base-content/60">
-      Opname van {formatDuration(elapsed)}
+      Opname van {elapsedLabel}
     </p>
     <div class="flex flex-wrap items-center gap-2">
       {#if !autoUse}
