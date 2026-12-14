@@ -65,6 +65,7 @@ export {
 } from './sdk.gen'
 export type {
   AudioUploadFile,
+  audioVoiceId,
   AuditActionFilter,
   AuditEntityTypeFilter,
   AuditEvent,

@@ -707,10 +707,7 @@ export const postStories = <ThrowOnError extends boolean = true>(
 /**
  * Download story audio file
  *
- * Streams the processed story WAV file. The file is served with byte-range
- * support: `Range` requests return 206 Partial Content, unsatisfiable
- * ranges return 416, and conditional requests (e.g. `If-Modified-Since`)
- * can return 304 Not Modified.
+ * Streams the processed story WAV file.
  *
  * Audio of a soft-deleted story stays downloadable with `stories:read`,
  * so a trash view can play the `audio_url` from
@@ -741,7 +738,8 @@ export const getStoriesIdAudio = <ThrowOnError extends boolean = true>(
  * Errors:
  * - 400: the body is not valid multipart form data (`request`, `invalid_format`).
  * - 408: the upload did not complete within the time limit.
- * - 409: the story has no voice (`story.no_voice`). Assign one first.
+ * - 409: the story has no voice and no `voice_id` is given (`story.no_voice`),
+ * or its voice was deleted while the file was processed (`story.reference_missing`).
  * - 413: the file is larger than 100 MB.
  * - 422: the `audio` file is missing (`required`), has an unsupported
  * extension (`unsupported`), cannot be decoded as audio
@@ -776,7 +774,6 @@ export const postStoriesIdAudio = <ThrowOnError extends boolean = true>(
  * Generate story audio via text-to-speech
  *
  * Generates audio for a story using the ElevenLabs text-to-speech API.
- * Requires the story to have text content and a voice with an ElevenLabs voice ID configured.
  * The generated audio is stored as the story audio. If the story already has audio,
  * the request fails unless `force=true` is provided, in which case the existing
  * story audio is replaced.
@@ -792,8 +789,7 @@ export const postStoriesIdAudio = <ThrowOnError extends boolean = true>(
  * - TTS must be enabled (BABBEL_ELEVENLABS_API_KEY configured)
  * - The `tts_settings` singleton row must exist
  * - Story must have non-empty `text`
- * - Story must have a `voice_id` assigned
- * - The assigned voice must have an `elevenlabs_voice_id` configured
+ * - The requested or assigned voice must have an `elevenlabs_voice_id` configured
  *
  * **Audio pipeline:** ElevenLabs returns Opus (`opus_48000_128`) → converted to 48kHz mono WAV → stored as story audio.
  *
@@ -1445,10 +1441,7 @@ export const getStationsIdBulletinsLatest = <ThrowOnError extends boolean = true
 /**
  * Download bulletin audio file
  *
- * Streams the generated bulletin WAV file. The file is served with
- * byte-range support: `Range` requests return 206 Partial Content,
- * unsatisfiable ranges return 416, and conditional requests (e.g.
- * `If-Modified-Since`) can return 304 Not Modified.
+ * Streams the generated bulletin WAV file.
  *
  */
 export const getBulletinsIdAudio = <ThrowOnError extends boolean = true>(
@@ -1578,10 +1571,7 @@ export const postStationVoices = <ThrowOnError extends boolean = true>(
 /**
  * Download station-voice jingle file
  *
- * Streams the processed jingle WAV file. The file is served with
- * byte-range support: `Range` requests return 206 Partial Content,
- * unsatisfiable ranges return 416, and conditional requests (e.g.
- * `If-Modified-Since`) can return 304 Not Modified.
+ * Streams the processed jingle WAV file.
  *
  */
 export const getStationVoicesIdAudio = <ThrowOnError extends boolean = true>(
@@ -1674,11 +1664,7 @@ export const deleteStationVoicesIdIntro = <ThrowOnError extends boolean = true>(
 /**
  * Download station-voice intro
  *
- * Streams the processed intro WAV file. The file is served with
- * byte-range support: `Range` requests return 206 Partial Content,
- * unsatisfiable ranges return 416, and conditional requests (e.g.
- * `If-Modified-Since`) can return 304 Not Modified. Returns 404 when the
- * station-voice has no intro.
+ * Streams the processed intro WAV file. Returns 404 when the station-voice has no intro.
  *
  */
 export const getStationVoicesIdIntro = <ThrowOnError extends boolean = true>(
@@ -1776,11 +1762,7 @@ export const deleteStationVoicesIdOutro = <ThrowOnError extends boolean = true>(
 /**
  * Download station-voice outro
  *
- * Streams the processed outro WAV file. The file is served with
- * byte-range support: `Range` requests return 206 Partial Content,
- * unsatisfiable ranges return 416, and conditional requests (e.g.
- * `If-Modified-Since`) can return 304 Not Modified. Returns 404 when the
- * station-voice has no outro.
+ * Streams the processed outro WAV file. Returns 404 when the station-voice has no outro.
  *
  */
 export const getStationVoicesIdOutro = <ThrowOnError extends boolean = true>(
@@ -1807,22 +1789,9 @@ export const getStationVoicesIdOutro = <ThrowOnError extends boolean = true>(
  *
  * Upload the spoken outro of a station-voice. Bulletins of this voice on
  * this station play it after the last story, with the station's
- * `pause_seconds` in between. Like story audio, it is converted to mono
- * and normalized to -16 LUFS. An upload replaces the existing outro.
- *
- * Errors:
- * - 400: the body is not valid multipart form data (`request`, `invalid_format`).
- * - 408: the upload did not complete within the time limit.
- * - 409 `stationvoice.pair_changed`: the station-voice moved to another
- * station or voice while the upload ran. Nothing is stored; upload the
- * outro again.
- * - 413: the file is larger than 100 MB.
- * - 422: the `outro` file is missing (`required`), has an unsupported
- * extension (`unsupported`), cannot be decoded as audio
- * (`undecodable_audio`), or is silent, below -50 LUFS, or shorter
- * than 100 ms after silence trimming (`silent_audio`). The existing
- * outro is kept.
- * - 500: the server could not store or process the file.
+ * `pause_seconds` in between. It works like
+ * `POST /api/v1/station-voices/{id}/intro`, with the file in the `outro`
+ * field.
  *
  */
 export const postStationVoicesIdOutro = <ThrowOnError extends boolean = true>(
