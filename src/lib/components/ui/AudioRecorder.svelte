@@ -51,7 +51,6 @@
   let clipping = $state(false)
   let elapsed = $state(0)
   let countdown = $state(0)
-  let remaining = $state(0)
   let takeUrl = $state<string | undefined>()
   let handingOver = $state(false)
   let announcement = $state('')
@@ -74,7 +73,6 @@
     error = recorder.error
     elapsed = recorder.elapsedSeconds
     countdown = recorder.countdownSeconds
-    remaining = Math.max(0, recorder.effectiveMaxSeconds - elapsed)
     const busy = recorder.busy
     clipping = recorder.lastClipAt > 0 && Date.now() - recorder.lastClipAt < CLIP_HOLD_MS
     updateMeter(busy ? recorder.level : 0)
@@ -306,7 +304,6 @@
           <span class="mr-1 inline-block size-2 animate-pulse rounded-full bg-error"></span>
           {formatDuration(elapsed)}
         </span>
-        <span class="text-sm text-base-content/60">nog {formatDuration(remaining)}</span>
       {/if}
     </div>
     <!-- Grey during the countdown: the level can be checked, but nothing is recorded yet. -->
