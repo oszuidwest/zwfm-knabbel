@@ -94,11 +94,10 @@
     const fallback = (DECAY_DB_PER_SECOND * (now - lastMeterAt)) / 1000
     lastMeterAt = now
     const db = toDbfs(level)
+    if (now - barHoldAt > BAR_HOLD_MS) meterDb -= fallback
     if (db >= meterDb) {
       meterDb = db
       barHoldAt = now
-    } else if (now - barHoldAt > BAR_HOLD_MS) {
-      meterDb = Math.max(db, meterDb - fallback)
     }
     readoutMax = Math.max(readoutMax, db)
     if (now - readoutAt >= BAR_HOLD_MS) {
