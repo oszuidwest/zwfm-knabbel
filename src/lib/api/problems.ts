@@ -24,6 +24,7 @@ const problemMessages: Record<string, string> = {
   'story.no_text': 'Het bericht heeft geen tekst',
   'story.no_voice': 'Het bericht heeft geen stem',
   'story.tts_text_too_long': 'De tekst is te lang voor spraakgeneratie',
+  'story.voice_locked': 'Dit bericht heeft al audio, een andere stem kan alleen met nieuwe audio',
   'tts.not_configured': 'Spraakgeneratie is niet geconfigureerd',
   'tts.rate_limited': 'Limiet van ElevenLabs bereikt, probeer het later opnieuw',
   'tts.upstream_failed': 'ElevenLabs gaf een fout, probeer het later opnieuw',
