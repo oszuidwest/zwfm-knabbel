@@ -309,7 +309,13 @@
         <span class="text-sm text-base-content/60">nog {formatDuration(remaining)}</span>
       {/if}
     </div>
-    <div class="flex items-center gap-3">
+    <!-- Grey during the countdown: the level can be checked, but nothing is recorded yet. -->
+    <div
+      class={[
+        'flex items-center gap-3 transition-[filter,opacity] duration-300',
+        recorderState === 'countdown' && 'opacity-40 grayscale',
+      ]}
+    >
       <div class="flex-1">
         <div
           class="relative h-4 overflow-hidden rounded-sm bg-[linear-gradient(to_right,var(--color-success)_80%,var(--color-warning)_80%_90%,var(--color-error)_90%)]"
