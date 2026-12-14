@@ -1,69 +1,49 @@
 <script lang="ts">
-  import { getMediaUrl } from '#lib/api/client.js'
-  import { Radio, Upload, Music } from '#lib/components/icons.js'
-  import { AudioPlayer } from '#lib/components/ui/index.js'
-  import type { StationConfig } from './station-config'
+  import { fieldLabels } from '#lib/api/problems.js'
+  import { Radio } from '#lib/components/icons.js'
+  import StationAudioSlot from './StationAudioSlot.svelte'
+  import type { StationCard } from './station-config-controller.svelte'
+  import { SLOTS, formatSeconds, subjectOf } from './station-config'
 
   interface Props {
-    configs: StationConfig[]
-    disabled?: boolean
-    onToggle: (index: number, e?: Event) => void
-    onMixPointChange: (index: number, value: number) => void
-    onMixPointSave: (index: number) => void
-    onJingleSelect: (index: number, file: File) => void
-    onJingleUpload: (index: number) => void
+    cards: StationCard[]
+    disabled: boolean
   }
 
-  let {
-    configs,
-    disabled = false,
-    onToggle,
-    onMixPointChange,
-    onMixPointSave,
-    onJingleSelect,
-    onJingleUpload,
-  }: Props = $props()
-
-  let dragOver = $state<number | null>(null)
-
-  function handleDragOver(e: DragEvent, index: number) {
-    e.preventDefault()
-    e.stopPropagation()
-    if (disabled) return
-    dragOver = index
-  }
-
-  function handleDragLeave(e: DragEvent) {
-    e.preventDefault()
-    dragOver = null
-  }
-
-  function handleDrop(e: DragEvent, index: number) {
-    e.preventDefault()
-    e.stopPropagation()
-    dragOver = null
-    if (disabled) return
-
-    const files = e.dataTransfer?.files
-    if (files && files.length > 0) {
-      const file = files[0]
-      if (file.type.startsWith('audio/')) {
-        onJingleSelect(index, file)
-      }
-    }
-  }
-
-  function handleFileInput(e: Event, index: number) {
-    if (disabled) return
-    const input = e.target as HTMLInputElement
-    const file = input.files?.[0]
-    if (file) {
-      onJingleSelect(index, file)
-    }
-  }
+  let { cards, disabled }: Props = $props()
 </script>
 
-{#if configs.length === 0}
+{#snippet slider(config: StationCard, key: 'mix_point' | 'bed_fade_out', max: number, hint: string)}
+  {@const id = `${key === 'mix_point' ? 'mixPoint' : 'bedFadeOut'}-${config.station.id}`}
+  <div class="space-y-3">
+    <div class="flex items-center justify-between">
+      <label
+        class="text-sm font-medium"
+        for={id}
+      >
+        {fieldLabels[key]}
+      </label>
+      <span class="rounded bg-base-200 px-2 py-0.5 text-sm font-semibold tabular-nums">
+        {formatSeconds(config[key])}
+      </span>
+    </div>
+    <input
+      {id}
+      type="range"
+      aria-label={subjectOf(config, key)}
+      class="range w-full range-primary range-sm"
+      min="0"
+      {max}
+      step="0.5"
+      bind:value={config[key]}
+      onchange={() => config.save(key)}
+      disabled={disabled || config.saving}
+    />
+    <p class="text-xs text-base-content/70">{hint}</p>
+  </div>
+{/snippet}
+
+{#if cards.length === 0}
   <div class="flex flex-col items-center justify-center gap-3 py-12 text-base-content/70">
     <Radio
       class="h-8 w-8"
@@ -73,12 +53,13 @@
   </div>
 {:else}
   <div class="space-y-4">
-    {#each configs as config, index (config.station.id)}
+    {#each cards as config (config.station.id)}
+      {@const linked = config.stationVoiceId !== null}
       {@const locked = disabled || config.saving}
       <div
         class={[
           'card border bg-base-100 shadow-sm',
-          config.enabled ? 'border-primary/20' : 'border-base-300 opacity-60',
+          linked ? 'border-primary/20' : 'border-base-300 opacity-60',
           config.saving && 'pointer-events-none',
         ]}
       >
@@ -86,18 +67,18 @@
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-3">
               <div
-                class="flex h-10 w-10 items-center justify-center rounded-xl {config.enabled
+                class="flex h-10 w-10 items-center justify-center rounded-xl {linked
                   ? 'bg-primary/10'
                   : 'bg-base-content/5'}"
               >
                 <Radio
-                  class="h-5 w-5 {config.enabled ? 'text-primary' : 'text-base-content/30'}"
+                  class="h-5 w-5 {linked ? 'text-primary' : 'text-base-content/30'}"
                   aria-hidden="true"
                 />
               </div>
               <div>
                 <h3 class="font-semibold">{config.station.name}</h3>
-                {#if config.enabled}
+                {#if linked}
                   <span class="flex items-center gap-1 text-xs text-base-content/70">
                     <span
                       class="h-1.5 w-1.5 rounded-full bg-success"
@@ -118,133 +99,58 @@
                 type="checkbox"
                 class="toggle toggle-primary"
                 aria-label="{config.station.name} koppelen"
-                checked={config.enabled}
-                onchange={e => onToggle(index, e)}
+                checked={linked}
+                onchange={async ({ currentTarget }) => {
+                  await config.toggle()
+                  // The browser flipped the toggle already, and Svelte only writes it
+                  // when the state changes, so a cancel or failure must put it back.
+                  currentTarget.checked = linked
+                }}
                 disabled={locked}
               />
             </div>
           </div>
 
-          {#if config.enabled}
-            <div class="space-y-3">
-              <div class="flex items-center justify-between">
-                <label
-                  class="text-sm font-medium"
-                  for="mixpoint-{config.station.id}"
-                >
-                  Mixpunt
-                </label>
-                <span class="rounded bg-base-200 px-2 py-0.5 text-sm font-semibold tabular-nums">
-                  {config.mixPoint.toFixed(1)}s
-                </span>
-              </div>
-              <input
-                id="mixpoint-{config.station.id}"
-                type="range"
-                class="range w-full range-primary range-sm"
-                min="0"
-                max="20"
-                step="0.5"
-                value={config.mixPoint}
-                oninput={e =>
-                  onMixPointChange(index, parseFloat((e.target as HTMLInputElement).value))}
-                onchange={() => onMixPointSave(index)}
-                disabled={locked}
+          {#if linked}
+            {@render slider(config, 'mix_point', 20, 'Wanneer de stem begint over de jingle')}
+
+            {#each SLOTS as slot (slot)}
+              <StationAudioSlot
+                {config}
+                {slot}
+                {disabled}
               />
-              <p class="text-xs text-base-content/70">Wanneer de stem begint over de jingle</p>
-            </div>
 
-            <div class="space-y-3">
-              <span class="text-sm font-medium">Jingle</span>
-
-              {#if config.hasAudio && config.audioUrl}
-                <div class="flex items-center gap-3">
-                  <div class="min-w-0 flex-1">
-                    <AudioPlayer
-                      src={getMediaUrl(config.audioUrl)}
-                      label="Jingle {config.station.name}"
-                      size="sm"
-                      disabled={config.saving}
+              <!-- The bed options shape the jingle, so they wait for one. -->
+              {#if slot === 'jingle' && config.jingle.audio}
+                <div class="space-y-3">
+                  <label class="flex items-center justify-between gap-3">
+                    <span class="text-sm font-medium">{fieldLabels.bed_loop}</span>
+                    <input
+                      type="checkbox"
+                      class="toggle toggle-primary toggle-sm"
+                      aria-label={subjectOf(config, 'bed_loop')}
+                      checked={config.bed_loop}
+                      onchange={e => {
+                        config.bed_loop = e.currentTarget.checked
+                        config.save('bed_loop')
+                      }}
+                      disabled={locked}
                     />
-                  </div>
-                  <input
-                    id="jingle-replace-{config.station.id}"
-                    type="file"
-                    accept="audio/wav,audio/*"
-                    onchange={e => handleFileInput(e, index)}
-                    disabled={locked}
-                    class="peer sr-only"
-                  />
-                  <label
-                    for="jingle-replace-{config.station.id}"
-                    class="btn btn-ghost btn-sm peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary"
-                    aria-disabled={disabled}
-                  >
-                    Vervang
                   </label>
-                </div>
-              {/if}
-
-              {#if config.jingleFile}
-                <div
-                  class="flex items-center gap-3 rounded-xl border-2 border-warning bg-warning/10 p-3"
-                >
-                  <Music
-                    class="h-5 w-5 shrink-0 text-warning"
-                    aria-hidden="true"
-                  />
-                  <span class="min-w-0 flex-1 truncate text-sm font-medium">
-                    {config.jingleFile.name}
-                  </span>
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-warning"
-                    onclick={() => onJingleUpload(index)}
-                    disabled={locked}
-                  >
-                    {#if config.saving}
-                      <span class="loading loading-xs loading-spinner"></span>
-                    {:else}
-                      <Upload
-                        class="h-4 w-4"
-                        aria-hidden="true"
-                      />
-                    {/if}
-                    Upload
-                  </button>
-                </div>
-              {:else if !config.hasAudio}
-                <input
-                  id="jingle-input-{config.station.id}"
-                  type="file"
-                  accept="audio/wav,audio/*"
-                  onchange={e => handleFileInput(e, index)}
-                  disabled={locked}
-                  class="peer sr-only"
-                />
-                <label
-                  for="jingle-input-{config.station.id}"
-                  class={[
-                    'block rounded-xl border-2 border-dashed p-6 text-center transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary peer-disabled:cursor-not-allowed peer-disabled:opacity-50',
-                    disabled ? 'pointer-events-none cursor-not-allowed' : 'cursor-pointer',
-                    dragOver === index
-                      ? 'border-primary bg-primary/10'
-                      : 'border-base-content/20 hover:border-primary hover:bg-primary/5',
-                  ]}
-                  ondragover={e => handleDragOver(e, index)}
-                  ondragleave={handleDragLeave}
-                  ondrop={e => handleDrop(e, index)}
-                >
-                  <Upload
-                    class="mx-auto mb-2 h-8 w-8 text-base-content/30"
-                    aria-hidden="true"
-                  />
-                  <p class="text-sm text-base-content/70">
-                    Sleep een audiobestand of klik om te selecteren
+                  <p class="text-xs text-base-content/70">
+                    Herhaal de jingle vanaf het mixpunt tot het einde van het bulletin
                   </p>
-                </label>
+                </div>
+
+                {@render slider(
+                  config,
+                  'bed_fade_out',
+                  30,
+                  'Hoe lang de jingle na de laatste woorden doorspeelt en uitfadet (0 = direct stoppen). Zonder herhalen stopt het uitfaden waar de jingle eindigt.'
+                )}
               {/if}
-            </div>
+            {/each}
           {/if}
         </div>
       </div>

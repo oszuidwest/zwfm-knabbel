@@ -12,6 +12,8 @@ export const UPLOAD_TIMEOUT_MESSAGE = 'Upload duurde te lang'
 // Localize problem and job codes; Babbel's detail text is English.
 const problemMessages: Record<string, string> = {
   'audio.processing_failed': 'Audio verwerken mislukt',
+  'stationvoice.pair_changed':
+    'Zender of stem van deze koppeling is tijdens de upload gewijzigd, upload opnieuw',
   'bulletin.no_stories': 'Geen actieve berichten met audio voor deze zender',
   'internal.database_busy': 'De server was even bezet, herlaad de pagina en probeer het opnieuw',
   'internal.generation_failed': 'Bulletin genereren mislukt',
@@ -65,16 +67,20 @@ const fieldErrorMessages: Record<FieldError['code'], string> = {
   undecodable_audio: 'Geen leesbaar audiobestand',
 }
 
-const fieldLabels: Record<string, string> = {
+export const fieldLabels: Record<string, string> = {
   audio: 'Audiobestand',
+  bed_fade_out: 'Uitfaden',
+  bed_loop: 'Jingle herhalen',
   elevenlabs_voice_id: 'ElevenLabs voice ID',
   email: 'E-mail',
   end_date: 'Einddatum',
   full_name: 'Volledige naam',
+  intro: 'Intro',
   jingle: 'Jingle',
   max_stories_per_block: 'Max. berichten per blok',
   mix_point: 'Mixpunt',
   name: 'Naam',
+  outro: 'Outro',
   password: 'Wachtwoord',
   pause_seconds: 'Pauze',
   role: 'Rol',
