@@ -110,19 +110,18 @@
     submitting = true
     try {
       // New audio carries its voice, so the PUT leaves it out.
-      const audio = audioFile
       const { voice_id, ...body } = toStoryApiFormat(result.data)
       await putStoriesId({
         path: { id: data.story.id },
-        body: audio ? body : { ...body, voice_id },
+        body: audioFile ? body : { ...body, voice_id },
       })
 
-      if (audio) {
+      if (audioFile) {
         try {
           await postStoriesIdAudio({
             path: { id: data.story.id },
             query: { voice_id: voice_id ?? undefined },
-            body: { audio },
+            body: { audio: audioFile },
           })
         } catch (err) {
           // The story is saved; keep the form open to retry the upload.
