@@ -1526,9 +1526,12 @@ export type UserUpdateWritable = {
 export type id = number
 
 /**
- * Byte-range request (e.g. `bytes=0-1023`). Audio file responses support
- * byte ranges; a satisfiable range returns 206 Partial Content and an
- * unsatisfiable range returns 416 Range Not Satisfiable.
+ * Byte-range request (e.g. `bytes=0-1023`). Request conditions are
+ * checked first and can return 304 or 412. An `If-Range` that does not
+ * match, or a range the server ignores (by default a list of more than
+ * 200 ranges), returns the whole file with 200. A served range returns 206
+ * Partial Content (empty for `bytes=-0`), and a rejected range returns
+ * 416 Range Not Satisfiable.
  *
  */
 export type rangeHeader = string
@@ -1536,8 +1539,8 @@ export type rangeHeader = string
 /**
  * Conditional request based on the file modification time (HTTP-date).
  * When the audio file has not changed since the given time, the server
- * responds 304 Not Modified. `If-None-Match` is not supported because
- * audio responses carry no ETag.
+ * responds 304 Not Modified. Audio responses carry no ETag, but
+ * `If-None-Match: *` matches an existing file and takes precedence.
  *
  */
 export type ifModifiedSinceHeader = string
@@ -1759,17 +1762,20 @@ export type GetPublicBulletinData = {
   body?: never
   headers?: {
     /**
-     * Byte-range request (e.g. `bytes=0-1023`). Audio file responses support
-     * byte ranges; a satisfiable range returns 206 Partial Content and an
-     * unsatisfiable range returns 416 Range Not Satisfiable.
+     * Byte-range request (e.g. `bytes=0-1023`). Request conditions are
+     * checked first and can return 304 or 412. An `If-Range` that does not
+     * match, or a range the server ignores (by default a list of more than
+     * 200 ranges), returns the whole file with 200. A served range returns 206
+     * Partial Content (empty for `bytes=-0`), and a rejected range returns
+     * 416 Range Not Satisfiable.
      *
      */
     Range?: string
     /**
      * Conditional request based on the file modification time (HTTP-date).
      * When the audio file has not changed since the given time, the server
-     * responds 304 Not Modified. `If-None-Match` is not supported because
-     * audio responses carry no ETag.
+     * responds 304 Not Modified. Audio responses carry no ETag, but
+     * `If-None-Match: *` matches an existing file and takes precedence.
      *
      */
     'If-Modified-Since'?: string
@@ -1809,6 +1815,12 @@ export type GetPublicBulletinErrors = {
    * The station has no eligible stories (`bulletin.no_stories`), or a referenced resource disappeared during generation (`bulletin.reference_missing`)
    */
   409: ConflictError
+  /**
+   * Precondition Failed. Returned when an `If-Match` or
+   * `If-Unmodified-Since` condition fails. The response has no body.
+   *
+   */
+  412: unknown
   /**
    * The requested byte range is invalid or cannot be satisfied.
    */
@@ -3197,17 +3209,20 @@ export type GetStoriesIdAudioData = {
   body?: never
   headers?: {
     /**
-     * Byte-range request (e.g. `bytes=0-1023`). Audio file responses support
-     * byte ranges; a satisfiable range returns 206 Partial Content and an
-     * unsatisfiable range returns 416 Range Not Satisfiable.
+     * Byte-range request (e.g. `bytes=0-1023`). Request conditions are
+     * checked first and can return 304 or 412. An `If-Range` that does not
+     * match, or a range the server ignores (by default a list of more than
+     * 200 ranges), returns the whole file with 200. A served range returns 206
+     * Partial Content (empty for `bytes=-0`), and a rejected range returns
+     * 416 Range Not Satisfiable.
      *
      */
     Range?: string
     /**
      * Conditional request based on the file modification time (HTTP-date).
      * When the audio file has not changed since the given time, the server
-     * responds 304 Not Modified. `If-None-Match` is not supported because
-     * audio responses carry no ETag.
+     * responds 304 Not Modified. Audio responses carry no ETag, but
+     * `If-None-Match: *` matches an existing file and takes precedence.
      *
      */
     'If-Modified-Since'?: string
@@ -3239,6 +3254,12 @@ export type GetStoriesIdAudioErrors = {
    * The resource in the URL path does not exist
    */
   404: ProblemDetails
+  /**
+   * Precondition Failed. Returned when an `If-Match` or
+   * `If-Unmodified-Since` condition fails. The response has no body.
+   *
+   */
+  412: unknown
   /**
    * The requested byte range is invalid or cannot be satisfied.
    */
@@ -5139,17 +5160,20 @@ export type GetBulletinsIdAudioData = {
   body?: never
   headers?: {
     /**
-     * Byte-range request (e.g. `bytes=0-1023`). Audio file responses support
-     * byte ranges; a satisfiable range returns 206 Partial Content and an
-     * unsatisfiable range returns 416 Range Not Satisfiable.
+     * Byte-range request (e.g. `bytes=0-1023`). Request conditions are
+     * checked first and can return 304 or 412. An `If-Range` that does not
+     * match, or a range the server ignores (by default a list of more than
+     * 200 ranges), returns the whole file with 200. A served range returns 206
+     * Partial Content (empty for `bytes=-0`), and a rejected range returns
+     * 416 Range Not Satisfiable.
      *
      */
     Range?: string
     /**
      * Conditional request based on the file modification time (HTTP-date).
      * When the audio file has not changed since the given time, the server
-     * responds 304 Not Modified. `If-None-Match` is not supported because
-     * audio responses carry no ETag.
+     * responds 304 Not Modified. Audio responses carry no ETag, but
+     * `If-None-Match: *` matches an existing file and takes precedence.
      *
      */
     'If-Modified-Since'?: string
@@ -5181,6 +5205,12 @@ export type GetBulletinsIdAudioErrors = {
    * The resource in the URL path does not exist
    */
   404: ProblemDetails
+  /**
+   * Precondition Failed. Returned when an `If-Match` or
+   * `If-Unmodified-Since` condition fails. The response has no body.
+   *
+   */
+  412: unknown
   /**
    * The requested byte range is invalid or cannot be satisfied.
    */
@@ -5466,17 +5496,20 @@ export type GetStationVoicesIdAudioData = {
   body?: never
   headers?: {
     /**
-     * Byte-range request (e.g. `bytes=0-1023`). Audio file responses support
-     * byte ranges; a satisfiable range returns 206 Partial Content and an
-     * unsatisfiable range returns 416 Range Not Satisfiable.
+     * Byte-range request (e.g. `bytes=0-1023`). Request conditions are
+     * checked first and can return 304 or 412. An `If-Range` that does not
+     * match, or a range the server ignores (by default a list of more than
+     * 200 ranges), returns the whole file with 200. A served range returns 206
+     * Partial Content (empty for `bytes=-0`), and a rejected range returns
+     * 416 Range Not Satisfiable.
      *
      */
     Range?: string
     /**
      * Conditional request based on the file modification time (HTTP-date).
      * When the audio file has not changed since the given time, the server
-     * responds 304 Not Modified. `If-None-Match` is not supported because
-     * audio responses carry no ETag.
+     * responds 304 Not Modified. Audio responses carry no ETag, but
+     * `If-None-Match: *` matches an existing file and takes precedence.
      *
      */
     'If-Modified-Since'?: string
@@ -5508,6 +5541,12 @@ export type GetStationVoicesIdAudioErrors = {
    * The resource in the URL path does not exist
    */
   404: ProblemDetails
+  /**
+   * Precondition Failed. Returned when an `If-Match` or
+   * `If-Unmodified-Since` condition fails. The response has no body.
+   *
+   */
+  412: unknown
   /**
    * The requested byte range is invalid or cannot be satisfied.
    */
@@ -5710,17 +5749,20 @@ export type GetStationVoicesIdIntroData = {
   body?: never
   headers?: {
     /**
-     * Byte-range request (e.g. `bytes=0-1023`). Audio file responses support
-     * byte ranges; a satisfiable range returns 206 Partial Content and an
-     * unsatisfiable range returns 416 Range Not Satisfiable.
+     * Byte-range request (e.g. `bytes=0-1023`). Request conditions are
+     * checked first and can return 304 or 412. An `If-Range` that does not
+     * match, or a range the server ignores (by default a list of more than
+     * 200 ranges), returns the whole file with 200. A served range returns 206
+     * Partial Content (empty for `bytes=-0`), and a rejected range returns
+     * 416 Range Not Satisfiable.
      *
      */
     Range?: string
     /**
      * Conditional request based on the file modification time (HTTP-date).
      * When the audio file has not changed since the given time, the server
-     * responds 304 Not Modified. `If-None-Match` is not supported because
-     * audio responses carry no ETag.
+     * responds 304 Not Modified. Audio responses carry no ETag, but
+     * `If-None-Match: *` matches an existing file and takes precedence.
      *
      */
     'If-Modified-Since'?: string
@@ -5752,6 +5794,12 @@ export type GetStationVoicesIdIntroErrors = {
    * The resource in the URL path does not exist
    */
   404: ProblemDetails
+  /**
+   * Precondition Failed. Returned when an `If-Match` or
+   * `If-Unmodified-Since` condition fails. The response has no body.
+   *
+   */
+  412: unknown
   /**
    * The requested byte range is invalid or cannot be satisfied.
    */
@@ -5954,17 +6002,20 @@ export type GetStationVoicesIdOutroData = {
   body?: never
   headers?: {
     /**
-     * Byte-range request (e.g. `bytes=0-1023`). Audio file responses support
-     * byte ranges; a satisfiable range returns 206 Partial Content and an
-     * unsatisfiable range returns 416 Range Not Satisfiable.
+     * Byte-range request (e.g. `bytes=0-1023`). Request conditions are
+     * checked first and can return 304 or 412. An `If-Range` that does not
+     * match, or a range the server ignores (by default a list of more than
+     * 200 ranges), returns the whole file with 200. A served range returns 206
+     * Partial Content (empty for `bytes=-0`), and a rejected range returns
+     * 416 Range Not Satisfiable.
      *
      */
     Range?: string
     /**
      * Conditional request based on the file modification time (HTTP-date).
      * When the audio file has not changed since the given time, the server
-     * responds 304 Not Modified. `If-None-Match` is not supported because
-     * audio responses carry no ETag.
+     * responds 304 Not Modified. Audio responses carry no ETag, but
+     * `If-None-Match: *` matches an existing file and takes precedence.
      *
      */
     'If-Modified-Since'?: string
@@ -5996,6 +6047,12 @@ export type GetStationVoicesIdOutroErrors = {
    * The resource in the URL path does not exist
    */
   404: ProblemDetails
+  /**
+   * Precondition Failed. Returned when an `If-Match` or
+   * `If-Unmodified-Since` condition fails. The response has no body.
+   *
+   */
+  412: unknown
   /**
    * The requested byte range is invalid or cannot be satisfied.
    */
