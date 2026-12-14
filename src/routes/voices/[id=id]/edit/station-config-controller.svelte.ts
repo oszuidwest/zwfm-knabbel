@@ -13,8 +13,8 @@ import {
   putStationVoicesId,
 } from '#lib/api/generated/sdk.gen.js'
 import { deleteWithConfirm } from '#lib/utils/crud.js'
+import { audioFileProblem } from '#lib/audio/upload.js'
 import {
-  audioFileProblem,
   configFor,
   slotFromStationVoice,
   slotUrl,

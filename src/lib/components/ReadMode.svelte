@@ -210,7 +210,7 @@
               <p class="font-mono text-sm text-base-content/70">{message}</p>
             {:else}
               <AudioRecorder
-                ontake={uploadTake}
+                onsave={uploadTake}
                 bind:pending={pendingTake}
               />
             {/if}

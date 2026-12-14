@@ -3,6 +3,7 @@
   import { toSelectOptions } from '#lib/utils/form.js'
   import { noVoiceUploadHint, statusOptions } from '#lib/utils/labels.js'
   import AudioRecorder from '#lib/components/ui/AudioRecorder.svelte'
+  import { AUDIO_ACCEPT } from '#lib/audio/upload.js'
   import {
     AIAudioField,
     BreakingToggle,
@@ -11,6 +12,7 @@
     SelectInput,
     FormField,
     fieldA11y,
+    fieldMessages,
     WeekdayCheckboxGroup,
   } from '#lib/components/ui/index.js'
   import type { Voice } from '#lib/types/index.js'
@@ -49,20 +51,13 @@
   }: Props = $props()
 
   let fileInput = $state<HTMLInputElement | null>(null)
-  let pickedFile = $state<File | null>(null)
   // Bumped to remount the recorder and file input, which drops the take and empties the input.
   let recorderKey = $state(0)
 
   // A picked file, or none on a cleared voice, replaces any take.
   function replaceAudio(file: File | null): void {
-    audioFile = pickedFile = file
-    recorderKey++
-  }
-
-  // A take is the story's audio as soon as it stops, and is uploaded on save like a picked file.
-  function useTake(file: File): void {
     audioFile = file
-    pickedFile = null
+    recorderKey++
   }
 
   const voiceOptions = $derived(toSelectOptions(voices))
@@ -183,52 +178,38 @@
 
     {#if canRecord}
       {#key recorderKey}
+        <!-- A take is the story's audio as soon as it stops, uploaded on save like a picked file. -->
         <AudioRecorder
-          autoUse
-          ontake={useTake}
-          ondiscard={() => (audioFile = null)}
+          ontakechange={file => (audioFile = file)}
           bind:pending={recording}
           disabled={audioLocked}
         >
-          <button
-            type="button"
-            class="link text-sm disabled:pointer-events-none disabled:opacity-50"
-            {...fieldA11y('audio', audioError, audioHint)}
-            onclick={() => fileInput?.click()}
-            disabled={audioLocked}
-          >
-            Bestand uploaden
-          </button>
-          {#if pickedFile}
-            <span class="text-sm text-base-content/70">{pickedFile.name}</span>
-          {/if}
+          {#snippet children(hasTake: boolean)}
+            <button
+              type="button"
+              class="link text-sm disabled:pointer-events-none disabled:opacity-50"
+              {...fieldA11y('audio', audioError, audioHint)}
+              onclick={() => fileInput?.click()}
+              disabled={audioLocked}
+            >
+              Bestand uploaden
+            </button>
+            {#if audioFile && !hasTake}
+              <span class="text-sm text-base-content/70">{audioFile.name}</span>
+            {/if}
+          {/snippet}
         </AudioRecorder>
 
         <input
           bind:this={fileInput}
           type="file"
-          accept="audio/wav,audio/*"
+          accept={AUDIO_ACCEPT}
           class="hidden"
           onchange={e => replaceAudio(e.currentTarget.files?.[0] ?? null)}
         />
       {/key}
     {/if}
 
-    {#if audioError}
-      <p
-        id="audio-error"
-        class="fieldset-label text-sm leading-relaxed text-error"
-      >
-        {audioError}
-      </p>
-    {/if}
-    {#if canRecord && audioHint}
-      <p
-        id="audio-hint"
-        class="fieldset-label text-sm leading-relaxed text-base-content/70"
-      >
-        {audioHint}
-      </p>
-    {/if}
+    {@render fieldMessages('audio', audioError, canRecord ? audioHint : undefined)}
   </fieldset>
 {/if}

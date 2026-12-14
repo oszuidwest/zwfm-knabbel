@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { beforeNavigate, goto } from '$app/navigation'
+  import { goto } from '$app/navigation'
   import { getFieldErrors, notifyMutationError } from '#lib/api/client.js'
   import { voiceSchema, type VoiceFormData } from '#lib/schemas/voice.js'
   import { putVoicesId } from '#lib/api/generated/sdk.gen.js'
@@ -8,7 +8,7 @@
   import { getAuthContext } from '#lib/stores/auth.svelte.js'
   import { toast } from '#lib/stores/toast.js'
   import { validateForm } from '#lib/utils/validation.js'
-  import { resolveInternalHref } from '#lib/utils/routes.js'
+  import { confirmLeave, resolveInternalHref } from '#lib/utils/routes.js'
   import { MaybeTooltip, TextInput, PageHeader } from '#lib/components/ui/index.js'
   import StationConfigDashboard from './StationConfigDashboard.svelte'
   import { X, Check } from '#lib/components/icons.js'
@@ -65,23 +65,10 @@
     }
   }
 
-  beforeNavigate(({ cancel, to }) => {
-    if (
-      shouldConfirmLeave(cards, to?.url.pathname) &&
-      !confirm('Je hebt een gekozen bestand nog niet geüpload. Pagina verlaten?')
-    ) {
-      cancel()
-    }
-  })
-
-  function handleBeforeUnload(event: BeforeUnloadEvent): void {
-    if (!shouldConfirmLeave(cards)) return
-    event.preventDefault()
-    event.returnValue = ''
-  }
+  confirmLeave('Je hebt een gekozen bestand nog niet geüpload. Pagina verlaten?', to =>
+    shouldConfirmLeave(cards, to?.pathname)
+  )
 </script>
-
-<svelte:window onbeforeunload={handleBeforeUnload} />
 
 <div class="space-y-6">
   <PageHeader
