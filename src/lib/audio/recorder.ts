@@ -206,14 +206,14 @@ export class Recorder {
     if (message.type === 'flushed') return this.#flushed?.()
     const { samples, peak } = message
     // Only the take is kept; #release() detaches this handler before idle, recorded or error.
-    if (this.state !== 'recording' && this.state !== 'stopping') return this.#onchange(peak)
-    this.#chunks.push(Int16Array.from(samples, toInt16))
-    this.#sampleCount += samples.length
-
-    if (this.state === 'recording' && this.elapsedSeconds >= this.effectiveMaxSeconds) {
-      return void this.stop()
+    if (this.state === 'recording' || this.state === 'stopping') {
+      this.#chunks.push(Int16Array.from(samples, toInt16))
+      this.#sampleCount += samples.length
     }
     this.#onchange(peak)
+    if (this.state === 'recording' && this.elapsedSeconds >= this.effectiveMaxSeconds) {
+      void this.stop()
+    }
   }
 
   async #openMicrophone(deviceId?: string): Promise<MediaStream> {

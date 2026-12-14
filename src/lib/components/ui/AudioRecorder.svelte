@@ -1,33 +1,27 @@
 <script lang="ts">
-  import { onDestroy, tick, type Snippet } from 'svelte'
+  import { onDestroy, onMount, tick, type Snippet } from 'svelte'
+  import { on } from 'svelte/events'
   import { confirmLeave } from '#lib/utils/routes.js'
   import { Check, Mic, RefreshCw, Settings2, Square, Trash2 } from '#lib/components/icons.js'
   import { browserEnvironment, Recorder, toDbfs, type RecorderState } from '#lib/audio/recorder.js'
   import { formatDuration } from '#lib/utils/format.js'
 
   interface Props {
-    /**
-     * Receives the take as a WAV file. With `autoUse` it is called as soon as
-     * the take stops; otherwise when the user hands it over, and a rejection
-     * keeps the take for another try.
-     */
-    ontake: (file: File) => void | Promise<void>
-    /** Called when the user throws a take away. */
-    ondiscard?: () => void
-    /** Leaving now would lose a recording or a take still awaiting handover. */
+    /** For forms that save later: gets each take as a WAV file when it stops, and null when it is thrown away. */
+    ontakechange?: (file: File | null) => void
+    /** Offers a save button for the take; a rejection keeps the take for another try. */
+    onsave?: (file: File) => Promise<void>
+    /** Leaving now would lose a recording or a take still awaiting a save. */
     pending?: boolean
-    /** Use a take as soon as it stops, for forms that save it later. */
-    autoUse?: boolean
     disabled?: boolean
     /** Shown after the record controls, such as an upload link. */
     children?: Snippet
   }
 
   let {
-    ontake,
-    ondiscard,
+    ontakechange,
+    onsave,
     pending = $bindable(false),
-    autoUse = false,
     disabled = false,
     children,
   }: Props = $props()
@@ -52,7 +46,7 @@
   let elapsedLabel = $state(formatDuration(0))
   let countdown = $state(0)
   let takeUrl = $state<string | undefined>()
-  let handingOver = $state(false)
+  let saving = $state(false)
   let announcement = $state('')
   let microphones = $state.raw<MediaDeviceInfo[]>([])
   let deviceId = $state(readDeviceId())
@@ -82,10 +76,11 @@
     if (takeUrl) URL.revokeObjectURL(takeUrl)
     const file = recorder.take
     takeUrl = file ? URL.createObjectURL(file) : undefined
-    if (autoUse && file) void ontake(file)
+    // A retake or discard throws the previous take away, also when the retake is called off.
+    if (file || previousState === 'recorded') ontakechange?.(file)
     announce(previousState)
 
-    pending = recorder.busy || (recorderState === 'recorded' && !autoUse)
+    pending = recorder.busy || (recorderState === 'recorded' && !!onsave)
   }
 
   // Instant attack, then hold and fall; the number is the loudest peak per readout window.
@@ -133,28 +128,22 @@
   function record(event: MouseEvent): void {
     // Safari does not focus a clicked button; the focus handoff below needs it there.
     ;(event.currentTarget as HTMLButtonElement).focus()
-    // A retake throws the previous take away, also when it is called off.
-    if (recorder.take) ondiscard?.()
+    clipAt = -Infinity
     // Started synchronously from the click: Safari only lets audio start there.
     void recorder.start(deviceId, COUNTDOWN_SECONDS)
   }
 
-  function discard(): void {
-    recorder.discard()
-    ondiscard?.()
-  }
-
-  // The take is forgotten once it was handed over, and kept when that failed.
-  async function handOver(): Promise<void> {
-    if (!recorder.take) return
-    handingOver = true
+  // The take is forgotten once it was saved, and kept when that failed.
+  async function save(): Promise<void> {
+    if (!recorder.take || !onsave) return
+    saving = true
     try {
-      await ontake(recorder.take)
+      await onsave(recorder.take)
       recorder.discard()
     } catch {
       // Kept for another try.
     } finally {
-      handingOver = false
+      saving = false
     }
   }
 
@@ -185,6 +174,9 @@
       return ''
     }
   }
+
+  // Keeps an open microphone list current when one is plugged in or out.
+  onMount(() => env.mediaDevices && on(env.mediaDevices, 'devicechange', refreshMicrophones))
 
   // Leaving the page while recording, or with a take not handed over, asks first.
   confirmLeave('De opname is nog niet opgeslagen. Pagina verlaten?', () => pending)
@@ -357,14 +349,14 @@
       Opname van {elapsedLabel}
     </p>
     <div class="flex flex-wrap items-center gap-2">
-      {#if !autoUse}
+      {#if onsave}
         <button
           type="button"
           class="btn btn-primary"
-          onclick={handOver}
-          disabled={disabled || handingOver}
+          onclick={save}
+          disabled={disabled || saving}
         >
-          {#if handingOver}
+          {#if saving}
             <span class="loading loading-sm loading-spinner"></span>
           {:else}
             <Check
@@ -379,7 +371,7 @@
         type="button"
         class="btn btn-outline"
         onclick={record}
-        disabled={disabled || handingOver}
+        disabled={disabled || saving}
       >
         <RefreshCw
           aria-hidden="true"
@@ -390,8 +382,8 @@
       <button
         type="button"
         class="btn btn-ghost"
-        onclick={discard}
-        disabled={handingOver}
+        onclick={() => recorder.discard()}
+        disabled={saving}
       >
         <Trash2
           aria-hidden="true"

@@ -12,6 +12,7 @@
     SelectInput,
     FormField,
     fieldA11y,
+    fieldMessages,
     WeekdayCheckboxGroup,
   } from '#lib/components/ui/index.js'
   import type { Voice } from '#lib/types/index.js'
@@ -61,7 +62,7 @@
   }
 
   // A take is the story's audio as soon as it stops, and is uploaded on save like a picked file.
-  function useTake(file: File): void {
+  function useTake(file: File | null): void {
     audioFile = file
     pickedFile = null
   }
@@ -185,9 +186,7 @@
     {#if canRecord}
       {#key recorderKey}
         <AudioRecorder
-          autoUse
-          ontake={useTake}
-          ondiscard={() => (audioFile = null)}
+          ontakechange={useTake}
           bind:pending={recording}
           disabled={audioLocked}
         >
@@ -215,21 +214,6 @@
       {/key}
     {/if}
 
-    {#if audioError}
-      <p
-        id="audio-error"
-        class="fieldset-label text-sm leading-relaxed text-error"
-      >
-        {audioError}
-      </p>
-    {/if}
-    {#if canRecord && audioHint}
-      <p
-        id="audio-hint"
-        class="fieldset-label text-sm leading-relaxed text-base-content/70"
-      >
-        {audioHint}
-      </p>
-    {/if}
+    {@render fieldMessages('audio', audioError, canRecord ? audioHint : undefined)}
   </fieldset>
 {/if}
