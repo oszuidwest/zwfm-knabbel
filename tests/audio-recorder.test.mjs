@@ -86,7 +86,8 @@ function fakeBrowser({ secure = true, sampleRate = 48000, context = {}, flushSam
 
 test('records with the browser voice processing off and makes a WAV take', async () => {
   const { env, calls, send } = fakeBrowser({ flushSamples: new Float32Array(50) })
-  const recorder = new Recorder(env)
+  let meter
+  const recorder = new Recorder(env, peak => (meter = peak))
 
   await recorder.start('usb-mic')
   assert.equal(recorder.state, 'recording')
@@ -99,7 +100,7 @@ test('records with the browser voice processing off and makes a WAV take', async
   send(new Array(24000).fill(0.1))
   send(new Array(24000).fill(-0.1), 0.2)
   assert.equal(recorder.elapsedSeconds, 1)
-  assert.equal(recorder.level, 0.2)
+  assert.equal(meter, 0.2)
 
   await recorder.stop()
   assert.equal(recorder.state, 'recorded')
@@ -251,7 +252,7 @@ test('counts down with the meter live, keeps nothing before zero, and stopping c
   const { env, send, calls } = fakeBrowser({ flushSamples: [0.1] })
   env.delay = timers.setTimeout
   let meter
-  const recorder = new Recorder(env, () => (meter = recorder.level))
+  const recorder = new Recorder(env, peak => (meter = peak))
 
   const starting = recorder.start(undefined, 2)
   await timers.setImmediate()

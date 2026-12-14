@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick, type Snippet } from 'svelte'
-  import { beforeNavigate } from '$app/navigation'
+  import { onDestroy, tick, type Snippet } from 'svelte'
+  import { confirmLeave } from '#lib/utils/routes.js'
   import { Check, Mic, RefreshCw, Settings2, Square, Trash2 } from '#lib/components/icons.js'
   import { browserEnvironment, Recorder, toDbfs, type RecorderState } from '#lib/audio/recorder.js'
   import { formatDuration } from '#lib/utils/format.js'
@@ -13,7 +13,7 @@
      */
     ontake: (file: File) => void | Promise<void>
     /** Called when the user throws a take away. */
-    ondiscard?: (file: File) => void
+    ondiscard?: () => void
     /** Leaving now would lose a recording or a take still awaiting handover. */
     pending?: boolean
     /** Use a take as soon as it stops, for forms that save it later. */
@@ -61,21 +61,20 @@
   let lastMeterAt = 0
   let barHoldAt = 0
   let peakAt = 0
+  let clipAt = -Infinity
   let readoutMax = -60
   let readoutAt = 0
 
   const env = browserEnvironment()
   const recorder = new Recorder(env, sync)
 
-  function sync(): void {
+  function sync(peak = 0): void {
     const previousState = recorderState
     recorderState = recorder.state
     error = recorder.error
     elapsedLabel = formatDuration(recorder.elapsedSeconds)
     countdown = recorder.countdownSeconds
-    const busy = recorder.busy
-    clipping = recorder.lastClipAt > 0 && Date.now() - recorder.lastClipAt < CLIP_HOLD_MS
-    updateMeter(busy ? recorder.level : 0)
+    updateMeter(peak)
 
     if (recorderState === previousState) return
     readoutMax = -60
@@ -86,12 +85,14 @@
     if (autoUse && file) void ontake(file)
     announce(previousState)
 
-    pending = busy || (recorderState === 'recorded' && !autoUse)
+    pending = recorder.busy || (recorderState === 'recorded' && !autoUse)
   }
 
   // Instant attack, then hold and fall; the number is the loudest peak per readout window.
   function updateMeter(level: number): void {
     const now = performance.now()
+    if (level >= 0.99) clipAt = now
+    clipping = now - clipAt < CLIP_HOLD_MS
     const fallback = (DECAY_DB_PER_SECOND * (now - lastMeterAt)) / 1000
     lastMeterAt = now
     const db = toDbfs(level)
@@ -133,15 +134,14 @@
     // Safari does not focus a clicked button; the focus handoff below needs it there.
     ;(event.currentTarget as HTMLButtonElement).focus()
     // A retake throws the previous take away, also when it is called off.
-    if (recorder.take) ondiscard?.(recorder.take)
+    if (recorder.take) ondiscard?.()
     // Started synchronously from the click: Safari only lets audio start there.
-    void recorder.start(deviceId, COUNTDOWN_SECONDS).then(refreshMicrophones)
+    void recorder.start(deviceId, COUNTDOWN_SECONDS)
   }
 
   function discard(): void {
-    const file = recorder.take
     recorder.discard()
-    if (file) ondiscard?.(file)
+    ondiscard?.()
   }
 
   // The take is forgotten once it was handed over, and kept when that failed.
@@ -186,23 +186,8 @@
     }
   }
 
-  onMount(() => {
-    void refreshMicrophones()
-    env.mediaDevices?.addEventListener('devicechange', refreshMicrophones)
-    return () => env.mediaDevices?.removeEventListener('devicechange', refreshMicrophones)
-  })
-
-  // Leaving the page while recording, or with a take not handed over, asks first;
-  // cancelling an unload ('leave') makes the browser ask.
-  beforeNavigate(navigation => {
-    if (!pending) return
-    if (
-      navigation.type === 'leave' ||
-      !confirm('De opname is nog niet opgeslagen. Pagina verlaten?')
-    ) {
-      navigation.cancel()
-    }
-  })
+  // Leaving the page while recording, or with a take not handed over, asks first.
+  confirmLeave('De opname is nog niet opgeslagen. Pagina verlaten?', () => pending)
 
   onDestroy(() => {
     recorder.dispose()
@@ -219,7 +204,9 @@
     <details
       class="dropdown dropdown-top"
       ontoggle={async e => {
-        if (!e.currentTarget.open || microphones.length) return
+        if (!e.currentTarget.open) return
+        await refreshMicrophones()
+        if (microphones.length) return
         // Browsers only list the microphones once the site may use one.
         const stream = await env.mediaDevices?.getUserMedia({ audio: true }).catch(() => null)
         stream?.getTracks().forEach(track => track.stop())

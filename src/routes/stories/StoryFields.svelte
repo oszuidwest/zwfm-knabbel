@@ -3,6 +3,7 @@
   import { toSelectOptions } from '#lib/utils/form.js'
   import { noVoiceUploadHint, statusOptions } from '#lib/utils/labels.js'
   import AudioRecorder from '#lib/components/ui/AudioRecorder.svelte'
+  import { AUDIO_ACCEPT } from '#lib/audio/upload.js'
   import {
     AIAudioField,
     BreakingToggle,
@@ -207,7 +208,7 @@
         <input
           bind:this={fileInput}
           type="file"
-          accept="audio/wav,audio/*"
+          accept={AUDIO_ACCEPT}
           class="hidden"
           onchange={e => replaceAudio(e.currentTarget.files?.[0] ?? null)}
         />

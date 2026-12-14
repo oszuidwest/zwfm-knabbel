@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte'
-  import { beforeNavigate, refreshAll } from '$app/navigation'
+  import { refreshAll } from '$app/navigation'
+  import { confirmLeave } from '#lib/utils/routes.js'
   import { ApiError, isProblemDetails, notifyMutationError } from '#lib/api/client.js'
   import { describeFieldError } from '#lib/api/problems.js'
   import { putSettingsTtsPronunciations } from '#lib/api/generated/sdk.gen.js'
@@ -325,20 +326,8 @@
     }
   }
 
-  beforeNavigate(({ cancel }) => {
-    if (isDirty && !confirm('Je hebt niet-opgeslagen wijzigingen. Pagina verlaten?')) {
-      cancel()
-    }
-  })
-
-  function handleBeforeUnload(event: BeforeUnloadEvent): void {
-    if (!isDirty) return
-    event.preventDefault()
-    event.returnValue = ''
-  }
+  confirmLeave('Je hebt niet-opgeslagen wijzigingen. Pagina verlaten?', () => isDirty)
 </script>
-
-<svelte:window onbeforeunload={handleBeforeUnload} />
 
 {#snippet textInput(
   row: DraftRow,

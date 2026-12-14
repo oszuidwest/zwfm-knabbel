@@ -1,3 +1,4 @@
+import { beforeNavigate } from '$app/navigation'
 import { resolve } from '$app/paths'
 
 /**
@@ -19,4 +20,15 @@ export function withSearchParams(url: string | URL, params: Record<string, strin
     else next.searchParams.delete(key)
   }
   return next
+}
+
+/**
+ * Asks before leaving while isDirty holds for the destination. Cancelling an
+ * unload ('leave') makes the browser ask instead. Call it while a component initializes.
+ */
+export function confirmLeave(question: string, isDirty: (to?: URL) => boolean): void {
+  beforeNavigate(navigation => {
+    if (!isDirty(navigation.to?.url)) return
+    if (navigation.type === 'leave' || !confirm(question)) navigation.cancel()
+  })
 }

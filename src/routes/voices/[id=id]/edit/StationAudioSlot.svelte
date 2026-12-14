@@ -4,7 +4,8 @@
   import { Upload, Music, Trash2, X } from '#lib/components/icons.js'
   import { AudioPlayer } from '#lib/components/ui/index.js'
   import type { StationCard } from './station-config-controller.svelte'
-  import { AUDIO_ACCEPT, formatSeconds, subjectOf, type Slot } from './station-config'
+  import { AUDIO_ACCEPT } from '#lib/audio/upload.js'
+  import { formatSeconds, subjectOf, type Slot } from './station-config'
 
   interface Props {
     config: StationCard

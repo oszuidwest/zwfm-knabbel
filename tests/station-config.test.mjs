@@ -17,9 +17,8 @@ const { default: StationConfigDashboard } = await server.ssrLoadModule(
 const { createStationCard } = await server.ssrLoadModule(
   `${edit}/station-config-controller.svelte.ts`
 )
-const { shouldConfirmLeave, audioFileProblem } = await server.ssrLoadModule(
-  `${edit}/station-config.ts`
-)
+const { shouldConfirmLeave } = await server.ssrLoadModule(`${edit}/station-config.ts`)
+const { audioFileProblem } = await server.ssrLoadModule('/src/lib/audio/upload.ts')
 const { client } = await server.ssrLoadModule('/src/lib/api/generated/client.gen.ts')
 const { toast } = await server.ssrLoadModule('/src/lib/stores/toast.ts')
 
