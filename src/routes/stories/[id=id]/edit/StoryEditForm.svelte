@@ -109,16 +109,27 @@
 
     submitting = true
     try {
-      await putStoriesId({ path: { id: data.story.id }, body: toStoryApiFormat(result.data) })
+      // New audio carries its voice, so the PUT leaves it out. A take discarded
+      // during the PUT is still uploaded, or the voice change would be lost.
+      const audio = audioFile
+      const { voice_id, ...body } = toStoryApiFormat(result.data)
+      await putStoriesId({
+        path: { id: data.story.id },
+        body: audio ? body : { ...body, voice_id },
+      })
 
-      if (audioFile) {
+      if (audio) {
         try {
-          await postStoriesIdAudio({ path: { id: data.story.id }, body: { audio: audioFile } })
+          await postStoriesIdAudio({
+            path: { id: data.story.id },
+            query: { voice_id: voice_id ?? undefined },
+            body: { audio },
+          })
         } catch (err) {
           // The story is saved; keep the form open to retry the upload.
           const reason = getUploadFailure(err)
           if (reason) {
-            errors = { audio: reason }
+            errors = { ...getFieldErrors(err), audio: reason }
             toast.warning('Bericht bijgewerkt, maar audio upload mislukt')
           }
           return
@@ -150,10 +161,11 @@
     errors = {}
     generating = true
     try {
-      await putStoriesId({ path: { id: data.story.id }, body: toStoryApiFormat(result.data) })
+      const { voice_id, ...body } = toStoryApiFormat(result.data)
+      await putStoriesId({ path: { id: data.story.id }, body })
       await postStoriesIdTts({
         path: { id: data.story.id },
-        query: { force: !!currentAudioUrl },
+        query: { force: !!currentAudioUrl, voice_id: voice_id ?? undefined },
       })
 
       currentAudioUrl = cacheBust(getMediaUrl(data.story.audio_url))
