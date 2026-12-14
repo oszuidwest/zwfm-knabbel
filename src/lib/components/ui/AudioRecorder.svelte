@@ -4,6 +4,7 @@
   import { confirmLeave } from '#lib/utils/routes.js'
   import { Check, Mic, RefreshCw, Settings2, Square, Trash2 } from '#lib/components/icons.js'
   import { browserEnvironment, Recorder, toDbfs, type RecorderState } from '#lib/audio/recorder.js'
+  import { MeterBallistics, meterPercent } from '#lib/audio/meter.js'
   import { formatDuration } from '#lib/utils/format.js'
 
   interface Props {
@@ -27,12 +28,6 @@
   }: Props = $props()
 
   const DEVICE_KEY = 'knabbel.recorder.deviceId'
-  const CLIP_HOLD_MS = 1500
-  // IEC 60268-10 Type I fallback: 20 dB in 1.7 s.
-  const DECAY_DB_PER_SECOND = 20 / 1.7
-  // Hold the bar a moment: a voice moves a bare peak meter on every syllable.
-  const BAR_HOLD_MS = 500
-  const PEAK_HOLD_MS = 1500
   const READOUT_MS = 500
   const COUNTDOWN_SECONDS = 5
   const METER_SCALE = [-60, -48, -24, -12, -6, 0]
@@ -52,10 +47,7 @@
   let deviceId = $state(readDeviceId())
   let container = $state<HTMLDivElement | null>(null)
 
-  let lastMeterAt = 0
-  let barHoldAt = 0
-  let peakAt = 0
-  let clipAt = -Infinity
+  const ballistics = new MeterBallistics()
   let readoutMax = -60
   let readoutAt = 0
 
@@ -86,25 +78,16 @@
   // Instant attack, then hold and fall; the number is the loudest peak per readout window.
   function updateMeter(level: number): void {
     const now = performance.now()
-    if (level >= 0.99) clipAt = now
-    clipping = now - clipAt < CLIP_HOLD_MS
-    const fallback = (DECAY_DB_PER_SECOND * (now - lastMeterAt)) / 1000
-    lastMeterAt = now
     const db = toDbfs(level)
-    const barDecay = now - barHoldAt > BAR_HOLD_MS ? fallback : 0
-    meterDb = Math.max(db, meterDb - barDecay)
-    if (meterDb === db) barHoldAt = now
+    ballistics.update(db, now)
+    meterDb = ballistics.bar
+    peakDb = ballistics.peak
+    clipping = ballistics.clipping(now)
     readoutMax = Math.max(readoutMax, db)
     if (now - readoutAt >= READOUT_MS) {
       readoutDb = readoutMax
       readoutMax = -60
       readoutAt = now
-    }
-    if (db >= peakDb) {
-      peakDb = db
-      peakAt = now
-    } else if (now - peakAt > PEAK_HOLD_MS) {
-      peakDb = Math.max(meterDb, peakDb - 2 * fallback)
     }
   }
 
@@ -128,7 +111,7 @@
   function record(event: MouseEvent): void {
     // Safari does not focus a clicked button; the focus handoff below needs it there.
     ;(event.currentTarget as HTMLButtonElement).focus()
-    clipAt = -Infinity
+    ballistics.clipAt = -Infinity
     // Started synchronously from the click: Safari only lets audio start there.
     void recorder.start(deviceId, COUNTDOWN_SECONDS)
   }
@@ -186,8 +169,6 @@
     if (takeUrl) URL.revokeObjectURL(takeUrl)
     pending = false
   })
-
-  const meterPercent = (db: number) => ((db + 60) / 60) * 100
 </script>
 
 <!-- The microphone choice is rarely changed, so it sits behind a gear. -->

@@ -5,6 +5,7 @@ import { createTestServer } from './vite-server.mjs'
 
 const server = await createTestServer()
 const { Recorder } = await server.ssrLoadModule('/src/lib/audio/recorder.ts')
+const { MeterBallistics } = await server.ssrLoadModule('/src/lib/audio/meter.ts')
 
 const never = () => new Promise(() => {})
 
@@ -377,4 +378,26 @@ test('an unplugged microphone keeps the take and closes the microphone', async (
   await recorder.open()
   assert.equal(recorder.state, 'recorded', 'opening again keeps the take')
   assert.ok(recorder.take)
+})
+
+test('the meter bar holds a peak for half a second, the marker for longer', () => {
+  const meter = new MeterBallistics()
+  meter.update(-10, 1000)
+  meter.update(-60, 1400)
+  assert.equal(meter.bar, -10, 'the bar holds')
+  meter.update(-60, 1700)
+  assert.ok(meter.bar < -10 && meter.bar > -15, 'then falls at 20 dB per 1.7 s')
+  assert.equal(meter.peak, -10, 'the marker still holds')
+  meter.update(-60, 2600)
+  assert.ok(meter.peak < -10 && meter.peak >= meter.bar, 'the marker falls, never below the bar')
+})
+
+test('the clip indicator holds for a moment after full scale', () => {
+  const meter = new MeterBallistics()
+  meter.update(-20, 1000)
+  assert.equal(meter.clipping(1000), false)
+  meter.update(0, 1100)
+  assert.equal(meter.clipping(1100), true)
+  assert.equal(meter.clipping(2500), true, 'held')
+  assert.equal(meter.clipping(2700), false, 'then released')
 })
