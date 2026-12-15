@@ -143,10 +143,10 @@
     }
   }
 
-  // Read mode saves a take at once, with the voice chosen in the form.
   async function recordingHint(): Promise<string> {
     if (!form.voice_id) return noVoiceUploadHint
     if (selectedVoice?.elevenlabs_voice_id) return aiVoiceRecordHint
+    // Saving pending form audio later would overwrite a take saved here.
     return audioFile || recording ? 'Sla eerst de audio in het formulier op.' : ''
   }
 

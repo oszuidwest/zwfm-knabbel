@@ -30,7 +30,7 @@ export const restoreStory = (id: number, asDraft: boolean) =>
 /** Saves a take from read mode; a declined or failed upload throws, so the recorder keeps the take. */
 export async function saveTake(
   file: File,
-  story: { id: number; title?: string; hasAudio: boolean; voiceId?: number }
+  story: { id: number; title: string; hasAudio: boolean; voiceId?: number }
 ): Promise<void> {
   if (story.hasAudio && !confirm(`"${story.title}" heeft al audio. Vervangen door deze opname?`)) {
     throw new Error('Bestaande audio behouden')
