@@ -21,8 +21,8 @@
   function initialForm(): StationFormData {
     return {
       name: station?.name ?? '',
-      max_stories_per_block: station?.max_stories_per_block ?? 5,
-      pause_seconds: station?.pause_seconds ?? 2,
+      max_stories_per_block: station?.max_stories_per_block ?? 4,
+      pause_seconds: station?.pause_seconds ?? 1,
     }
   }
 
