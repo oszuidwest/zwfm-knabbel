@@ -19,6 +19,7 @@
   import { toast } from '#lib/stores/toast.js'
   import { validateForm } from '#lib/utils/validation.js'
   import { toStringOrEmpty } from '#lib/utils/form.js'
+  import { aiVoiceRecordHint, noVoiceUploadHint } from '#lib/utils/labels.js'
   import { formatDateTime, formatDuration } from '#lib/utils/format.js'
   import { resolveInternalHref } from '#lib/utils/routes.js'
   import { FormActions, PageHeader } from '#lib/components/ui/index.js'
@@ -140,6 +141,36 @@
     } finally {
       submitting = false
     }
+  }
+
+  // Read mode saves a take at once, with the voice chosen in the form.
+  async function recordingHint(): Promise<string> {
+    if (!form.voice_id) return noVoiceUploadHint
+    if (selectedVoice?.elevenlabs_voice_id) return aiVoiceRecordHint
+    return audioFile ? 'Sla eerst de audio op die in het formulier klaarstaat.' : ''
+  }
+
+  // A declined or failed upload throws, so the recorder keeps the take.
+  async function uploadTake(file: File): Promise<void> {
+    if (
+      currentAudioUrl &&
+      !confirm(`"${form.title}" heeft al audio. Vervangen door deze opname?`)
+    ) {
+      throw new Error('Bestaande audio behouden')
+    }
+    try {
+      await postStoriesIdAudio({
+        path,
+        query: { voice_id: Number(form.voice_id) },
+        body: { audio: file },
+      })
+    } catch (err) {
+      const reason = getUploadFailure(err)
+      if (reason) toast.error(`Opname opslaan mislukt: ${reason}`)
+      throw err
+    }
+    currentAudioUrl = cacheBust(getMediaUrl(data.story.audio_url))
+    toast.success('Opname opgeslagen')
   }
 
   async function handleGenerateAudio(): Promise<void> {
@@ -290,5 +321,6 @@
   <ReadMode
     text={form.text}
     onclose={() => (showReadMode = false)}
+    record={canWrite ? { hint: recordingHint, onupload: uploadTake } : undefined}
   />
 {/if}

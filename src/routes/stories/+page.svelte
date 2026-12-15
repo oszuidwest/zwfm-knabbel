@@ -4,7 +4,7 @@
   import { deleteStoriesId, getVoicesId, postStoriesIdAudio } from '#lib/api/generated/sdk.gen.js'
   import { getUploadFailure } from '#lib/api/client.js'
   import { toast } from '#lib/stores/toast.js'
-  import { noVoiceUploadHint } from '#lib/utils/labels.js'
+  import { aiVoiceRecordHint, noVoiceUploadHint } from '#lib/utils/labels.js'
   import { getAuthContext } from '#lib/stores/auth.svelte.js'
   import { deleteWithConfirm } from '#lib/utils/crud.js'
   import { isFromWordPress } from '#lib/utils/story-origin.js'
@@ -78,9 +78,7 @@
     if (!story.voice_id) return noVoiceUploadHint
     try {
       const voice = await getVoicesId({ path: { id: story.voice_id } })
-      return voice.elevenlabs_voice_id
-        ? 'Dit bericht heeft een AI-stem; de audio wordt gegenereerd, niet opgenomen.'
-        : ''
+      return voice.elevenlabs_voice_id ? aiVoiceRecordHint : ''
     } catch {
       return 'De stem van dit bericht kon niet worden opgehaald.'
     }
