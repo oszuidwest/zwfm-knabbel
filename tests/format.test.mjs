@@ -1,25 +1,11 @@
 import assert from 'node:assert/strict'
-import { after, before, test } from 'node:test'
-import { createServer } from 'vite'
+import { test } from 'node:test'
+import { createTestServer } from './vite-server.mjs'
 
-let server
-let formatDuration
-let formatRelativeTime
-let parseDate
-
-before(async () => {
-  server = await createServer({
-    server: { middlewareMode: true, watch: null, ws: false },
-    appType: 'custom',
-  })
-  ;({ formatDuration, formatRelativeTime, parseDate } = await server.ssrLoadModule(
-    '/src/lib/utils/format.ts'
-  ))
-})
-
-after(async () => {
-  await server?.close()
-})
+const server = await createTestServer()
+const { formatDuration, formatRelativeTime, parseDate } = await server.ssrLoadModule(
+  '/src/lib/utils/format.ts'
+)
 
 test('duration rounding carries seconds into the next minute', () => {
   for (const [seconds, expected] of [
