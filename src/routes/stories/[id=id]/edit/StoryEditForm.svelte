@@ -14,11 +14,12 @@
     postStoriesIdTts,
     putStoriesId,
   } from '#lib/api/generated/sdk.gen.js'
-  import { toStoryApiFormat } from '#lib/api/stories.js'
+  import { saveTake, toStoryApiFormat } from '#lib/api/stories.js'
   import { getAuthContext } from '#lib/stores/auth.svelte.js'
   import { toast } from '#lib/stores/toast.js'
   import { validateForm } from '#lib/utils/validation.js'
   import { toStringOrEmpty } from '#lib/utils/form.js'
+  import { aiVoiceRecordHint, noVoiceUploadHint } from '#lib/utils/labels.js'
   import { formatDateTime, formatDuration } from '#lib/utils/format.js'
   import { resolveInternalHref } from '#lib/utils/routes.js'
   import { FormActions, PageHeader } from '#lib/components/ui/index.js'
@@ -140,6 +141,20 @@
     } finally {
       submitting = false
     }
+  }
+
+  async function recordingHint(): Promise<string> {
+    if (!form.voice_id) return noVoiceUploadHint
+    if (selectedVoice?.elevenlabs_voice_id) return aiVoiceRecordHint
+    // Saving pending form audio later would overwrite a take saved here.
+    return audioFile || recording ? 'Sla eerst de audio in het formulier op.' : ''
+  }
+
+  async function uploadTake(file: File): Promise<void> {
+    const voiceId = Number(form.voice_id)
+    await saveTake(file, { id: story.id, title: form.title, hasAudio: !!currentAudioUrl, voiceId })
+    currentAudioUrl = cacheBust(getMediaUrl(data.story.audio_url))
+    toast.success('Opname opgeslagen')
   }
 
   async function handleGenerateAudio(): Promise<void> {
@@ -290,5 +305,6 @@
   <ReadMode
     text={form.text}
     onclose={() => (showReadMode = false)}
+    record={canWrite ? { hint: recordingHint, onupload: uploadTake } : undefined}
   />
 {/if}
