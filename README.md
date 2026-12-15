@@ -10,7 +10,7 @@ Stories are the main thing. You create them, set a date range and which weekdays
 
 Newsreaders can record a story's audio in the browser, both on the story form and in the read mode, instead of recording elsewhere and uploading a file. Takes are recorded as uncompressed 16-bit mono WAV, with the browser's echo cancellation, noise suppression and automatic gain switched off, so the voice reaches Babbel as the microphone heard it. Recording needs HTTPS and microphone permission, and works in current Chrome, Edge, Firefox and Safari. Babbel's optional silence trimming (`BABBEL_AUDIO_TRIM_SILENCE_DB`) removes the silence at the start and end of a take.
 
-Each station gets its own voice and jingle setup. The mix point (when the newsreader voice starts over the jingle) is configurable per station.
+Each station has a format: the order of its bulletin as blocks (stories, newsreader speech, sounds and silences), with an optional bed under a range of blocks. Every story block must be filled, so the number of story blocks is the number of stories a bulletin needs. The audio for the blocks is uploaded as named slots, on the station or per newsreader on the voice page.
 
 Three user roles: admin, editor, viewer. Login goes through Microsoft Entra ID (OIDC).
 
@@ -77,6 +77,8 @@ After a Babbel API update:
 ```bash
 npm run types:generate
 ```
+
+Set `BABBEL_OPENAPI` to a URL or local path to generate from another spec, such as an unreleased Babbel.
 
 The `types:check` command verifies that all generated API code is in sync with the remote specification and can be used in CI pipelines.
 

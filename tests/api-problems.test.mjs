@@ -95,7 +95,7 @@ test('conflict, gone and not-found codes use Dutch copy instead of the English d
 
   const duplicate = await rejection(
     sdk.postStations({
-      body: { name: 'Test FM', max_stories_per_block: 5 },
+      body: { name: 'Test FM' },
       fetch: problem(409, { code: 'station.duplicate', detail: "Station 'Test FM' exists" }),
     })
   )
@@ -129,6 +129,43 @@ test('conflict, gone and not-found codes use Dutch copy instead of the English d
     })
   )
   assert.match(rejectedKey.message, /API-sleutel/)
+})
+
+test('a shortage keeps its counts and a missing format says so, from a 409 or a failed job', async t => {
+  const shortage = await rejection(
+    sdk.postStationsIdBulletins({
+      path: { id: 1 },
+      fetch: problem(409, {
+        code: 'bulletin.insufficient_stories',
+        detail: '2 playable stories for 3 story blocks',
+      }),
+    })
+  )
+  assert.equal(shortage.message, 'Te weinig berichten: 2 met audio voor 3 berichtblokken')
+
+  const { generateBulletin } = await server.ssrLoadModule('/src/lib/api/bulletins.ts')
+  const job = { id: 5, status: 'failed', attempt: 1, bulletin_id: null, station_id: 1 }
+  for (const [failed, expected] of [
+    [
+      {
+        error_code: 'bulletin.insufficient_stories',
+        error_detail: '1 playable story for 1 story block',
+      },
+      'Te weinig berichten: 1 met audio voor 1 berichtblok',
+    ],
+    [
+      { error_code: 'bulletin.insufficient_stories', error_detail: 'Anna: too few' },
+      'Te weinig berichten met audio voor alle berichtblokken (Anna: too few)',
+    ],
+    [{ error_code: 'bulletin.no_format' }, 'Nog geen formaat: deze zender maakt geen journaals'],
+  ]) {
+    const fetch = t.mock.fn(async () => Response.json({ ...job, ...failed }, { status: 202 }))
+    const { client } = await server.ssrLoadModule('/src/lib/api/generated/client.gen.ts')
+    client.setConfig({ fetch })
+    const err = await rejection(generateBulletin(1))
+    client.setConfig({ fetch: globalThis.fetch })
+    assert.equal(err.message, expected)
+  }
 })
 
 test('silent story audio keeps its reason', async () => {

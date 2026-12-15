@@ -21,7 +21,6 @@
   function initialForm(): StationFormData {
     return {
       name: station?.name ?? '',
-      max_stories_per_block: station?.max_stories_per_block ?? 4,
       pause_seconds: station?.pause_seconds ?? 1,
     }
   }
@@ -84,17 +83,6 @@
 
         <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
           <NumberInput
-            id="max_stories_per_block"
-            label="Max berichten per blok"
-            bind:value={form.max_stories_per_block}
-            error={errors.max_stories_per_block}
-            min={1}
-            max={20}
-            hint="Hoeveel berichten maximaal in een bulletin"
-            disabled={!canWrite}
-          />
-
-          <NumberInput
             id="pause_seconds"
             label="Pauze tussen berichten (sec)"
             bind:value={form.pause_seconds}
@@ -102,7 +90,7 @@
             min={0}
             max={10}
             step={0.5}
-            hint="Stilte tussen de berichten in het bulletin"
+            hint="Stilte tussen twee gesproken blokken, tenzij het formaat anders zegt"
             disabled={!canWrite}
           />
         </div>

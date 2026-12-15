@@ -14,6 +14,7 @@ const problemMessages: Record<string, string> = {
   'audio.processing_failed': 'Audio verwerken mislukt',
   'stationvoice.pair_changed':
     'Zender of stem van deze koppeling is tijdens de upload gewijzigd, upload opnieuw',
+  'bulletin.no_format': 'Nog geen formaat: deze zender maakt geen journaals',
   'bulletin.no_stories': 'Geen actieve berichten met audio voor deze zender',
   'internal.database_busy': 'De server was even bezet, herlaad de pagina en probeer het opnieuw',
   'internal.generation_failed': 'Bulletin genereren mislukt',
@@ -70,21 +71,20 @@ const fieldErrorMessages: Record<FieldError['code'], string> = {
 
 export const fieldLabels: Record<string, string> = {
   audio: 'Audiobestand',
-  bed_fade_out: 'Uitfaden',
-  bed_loop: 'Jingle herhalen',
   elevenlabs_voice_id: 'ElevenLabs voice ID',
   email: 'E-mail',
   end_date: 'Einddatum',
   full_name: 'Volledige naam',
-  intro: 'Intro',
-  jingle: 'Jingle',
-  max_stories_per_block: 'Max. berichten per blok',
+  fade_seconds: 'Uitfaden',
+  kind: 'Soort',
+  loop_end: 'Lus einde',
+  loop_start: 'Lus begin',
   mix_point: 'Mixpunt',
   name: 'Naam',
-  outro: 'Outro',
   password: 'Wachtwoord',
   pause_seconds: 'Pauze',
   role: 'Rol',
+  slot: 'Slot',
   start_date: 'Startdatum',
   station_id: 'Zender',
   status: 'Status',
@@ -121,8 +121,23 @@ export function isProblemDetails(value: unknown): value is ProblemDetails {
   )
 }
 
-export function describeProblemCode(code: string | undefined): string | undefined {
+/**
+ * Babbel's shortage detail reads "2 playable stories for 3 story blocks"; the
+ * Dutch text keeps both counts. Another detail is shown as Babbel wrote it.
+ */
+function describeShortage(detail: string | undefined): string {
+  const counts = /(\d+) playable stor(?:y|ies) for (\d+) story blocks?/.exec(detail ?? '')
+  if (!counts) {
+    return `Te weinig berichten met audio voor alle berichtblokken${detail ? ` (${detail})` : ''}`
+  }
+  const [, playable, blocks] = counts
+  return `Te weinig berichten: ${playable} met audio voor ${blocks} ${blocks === '1' ? 'berichtblok' : 'berichtblokken'}`
+}
+
+/** Localizes a problem or job code; detail fills in the shortage counts. */
+export function describeProblemCode(code: string | undefined, detail?: string): string | undefined {
   if (!code) return undefined
+  if (code === 'bulletin.insufficient_stories') return describeShortage(detail)
   return problemMessages[code] ?? problemSuffixMessages[code.slice(code.lastIndexOf('.') + 1)]
 }
 
@@ -140,7 +155,7 @@ export function describeProblem(status: number, problem: ProblemDetails): string
     return 'ElevenLabs weigert de API-sleutel, controleer de configuratie'
   }
 
-  const codeMessage = describeProblemCode(problem.code)
+  const codeMessage = describeProblemCode(problem.code, problem.detail)
   if (codeMessage) return codeMessage
 
   const statusMessage = statusMessages[status]
