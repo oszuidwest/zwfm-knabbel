@@ -258,7 +258,7 @@
           {/if}
           {@render numberField('Verschuiving (s)', element.offset, v => (element.offset = v), {
             step: 'any',
-            placeholder: 'standaard',
+            placeholder: '0',
           })}
         </div>
         {@render errorList(`block-${element.id}-errors`, blockErrors)}
