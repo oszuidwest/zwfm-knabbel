@@ -489,10 +489,6 @@ export type Station = {
    * Unique station name (must be unique across all stations)
    */
   name: string
-  /**
-   * Pause time in seconds between messages in bulletin
-   */
-  pause_seconds: number
   created_at: string
   updated_at: string
 }
@@ -502,13 +498,6 @@ export type StationInput = {
    * Unique station name (must be unique across all stations)
    */
   name: string
-  /**
-   * Pause time in seconds between messages in bulletin. Omitting the
-   * field applies the default of 1 second; an explicit 0 disables the
-   * pause.
-   *
-   */
-  pause_seconds?: number
 }
 
 export type Voice = {
@@ -613,20 +602,6 @@ export type PronunciationRulesUpdate = {
   rules: Array<PronunciationRuleInput>
 }
 
-export type StationCreateInput = {
-  /**
-   * Unique station name (must be unique across all stations)
-   */
-  name: string
-  /**
-   * Pause time in seconds between messages in bulletin. Omitting the
-   * field applies the default of 1 second; an explicit 0 disables the
-   * pause.
-   *
-   */
-  pause_seconds?: number
-}
-
 export type StationFormat = {
   format: BulletinFormat | null
 }
@@ -636,10 +611,9 @@ export type StationFormat = {
  * bed. Every story block must be filled from the station's eligible
  * stories, so the number of story blocks is the number of playable
  * stories a bulletin needs. Each block starts at the preceding block's
- * end plus its `offset`; without an offset, the station's
- * `pause_seconds` separates two adjacent spoken blocks (voice or
- * story) and nothing else is added. A missing optional asset skips its
- * block before the times are set.
+ * end plus its `offset`, so a pause is a `gap` block or a positive
+ * offset. A missing optional asset skips its block, and its offset,
+ * before the times are set.
  *
  */
 export type BulletinFormat = {
@@ -1194,6 +1168,7 @@ export type BulletinJob = {
  * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
  * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - 409 story or voice not ready for TTS.
  * `story.no_voice` also applies to an audio upload.
+ * - `stationvoice.has_assets` - 409 `station_id` or `voice_id` cannot change while the station-voice has assets
  * - `tts.upstream_failed` - 502 ElevenLabs could not be reached, failed, rejected the request or returned silent or undecodable audio
  * (503 when ElevenLabs rejects the API credentials)
  * - `audio.processing_failed` - 500 FFmpeg processing error
@@ -1728,7 +1703,6 @@ export type trashed = 'only' | 'with'
 export type stationFilter = {
   id?: IntegerFilter
   name?: StringFilter
-  pause_seconds?: NumberFilter
   created_at?: DateTimeFilter
   updated_at?: DateTimeFilter
 }
@@ -2280,7 +2254,6 @@ export type GetStationsData = {
     filter?: {
       id?: IntegerFilter
       name?: StringFilter
-      pause_seconds?: NumberFilter
       created_at?: DateTimeFilter
       updated_at?: DateTimeFilter
     }
@@ -2322,7 +2295,7 @@ export type GetStationsResponses = {
 export type GetStationsResponse = GetStationsResponses[keyof GetStationsResponses]
 
 export type PostStationsData = {
-  body: StationCreateInput
+  body: StationInput
   path?: never
   query?: never
   url: '/api/v1/stations'
@@ -2362,6 +2335,7 @@ export type PostStationsErrors = {
    * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
+   * - `stationvoice.has_assets` - The station or voice cannot change while the station-voice has assets
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -2441,6 +2415,7 @@ export type DeleteStationsIdErrors = {
    * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
+   * - `stationvoice.has_assets` - The station or voice cannot change while the station-voice has assets
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -2577,6 +2552,7 @@ export type PutStationsIdErrors = {
    * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
+   * - `stationvoice.has_assets` - The station or voice cannot change while the station-voice has assets
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -2884,6 +2860,7 @@ export type PostVoicesErrors = {
    * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
+   * - `stationvoice.has_assets` - The station or voice cannot change while the station-voice has assets
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -2963,6 +2940,7 @@ export type DeleteVoicesIdErrors = {
    * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
+   * - `stationvoice.has_assets` - The station or voice cannot change while the station-voice has assets
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -3108,6 +3086,7 @@ export type PutVoicesIdErrors = {
    * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
+   * - `stationvoice.has_assets` - The station or voice cannot change while the station-voice has assets
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -3414,6 +3393,7 @@ export type PostStoriesErrors = {
    * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
+   * - `stationvoice.has_assets` - The station or voice cannot change while the station-voice has assets
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -4181,6 +4161,7 @@ export type PatchStoriesIdErrors = {
    * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
+   * - `stationvoice.has_assets` - The station or voice cannot change while the station-voice has assets
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -4286,6 +4267,7 @@ export type PutStoriesIdErrors = {
    * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
+   * - `stationvoice.has_assets` - The station or voice cannot change while the station-voice has assets
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -4610,6 +4592,7 @@ export type PostUsersErrors = {
    * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
+   * - `stationvoice.has_assets` - The station or voice cannot change while the station-voice has assets
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -4689,6 +4672,7 @@ export type DeleteUsersIdErrors = {
    * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
+   * - `stationvoice.has_assets` - The station or voice cannot change while the station-voice has assets
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -4834,6 +4818,7 @@ export type PatchUsersIdErrors = {
    * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
+   * - `stationvoice.has_assets` - The station or voice cannot change while the station-voice has assets
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -4925,6 +4910,7 @@ export type PutUsersIdErrors = {
    * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
+   * - `stationvoice.has_assets` - The station or voice cannot change while the station-voice has assets
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -6111,6 +6097,7 @@ export type PostStationVoicesErrors = {
    * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
+   * - `stationvoice.has_assets` - The station or voice cannot change while the station-voice has assets
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -6685,6 +6672,7 @@ export type PutStationVoicesIdErrors = {
    * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
+   * - `stationvoice.has_assets` - The station or voice cannot change while the station-voice has assets
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *

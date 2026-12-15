@@ -404,7 +404,6 @@ export const getSessionsCurrent = <ThrowOnError extends boolean = true>(
  * Available filter fields:
  * - `id` - Station ID
  * - `name` - Station name (supports like operator for substring matching)
- * - `pause_seconds` - Pause duration between stories
  * - `created_at` - Creation timestamp
  * - `updated_at` - Last update timestamp
  *
@@ -412,7 +411,6 @@ export const getSessionsCurrent = <ThrowOnError extends boolean = true>(
  * Available sort fields:
  * - `id` - Station ID
  * - `name` - Station name (default: ascending)
- * - `pause_seconds` - Pause duration
  * - `created_at` - Creation timestamp
  * - `updated_at` - Last update timestamp
  *
@@ -420,9 +418,8 @@ export const getSessionsCurrent = <ThrowOnError extends boolean = true>(
  * - Search by name: `?search=Radio`
  * - Filter by name (contains): `?filter[name][like]=FM`
  * - Sort by creation date: `?sort=-created_at`
- * - Filter by pause: `?filter[pause_seconds][gte]=1`
- * - Field selection: `?fields=id,name,pause_seconds`
- * - Complex query: `?search=Radio&filter[pause_seconds][gte]=1&sort=name&fields=id,name`
+ * - Field selection: `?fields=id,name`
+ * - Complex query: `?search=Radio&sort=name&fields=id,name`
  *
  */
 export const getStations = <ThrowOnError extends boolean = true>(
@@ -1968,6 +1965,11 @@ export const getStationVoicesId = <ThrowOnError extends boolean = true>(
  * A `station_id` or `voice_id` that does not exist fails with 422
  * (`errors[].code` is `not_found`); 404 means only that the station-voice
  * in the path does not exist.
+ * `station_id` and `voice_id` cannot change while the station-voice has
+ * assets (409 `stationvoice.has_assets`); create a station-voice for the
+ * new station and voice, upload its assets, then delete this one. This
+ * check comes first, so such a change gets the 409 even when the new
+ * station or voice does not exist.
  *
  */
 export const putStationVoicesId = <ThrowOnError extends boolean = true>(

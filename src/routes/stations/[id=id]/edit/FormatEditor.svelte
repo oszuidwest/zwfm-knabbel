@@ -269,7 +269,7 @@
   </ol>
   <p class="text-xs text-base-content/70">
     Verschuiving: seconden ten opzichte van het einde van het vorige blok; negatief laat blokken
-    overlappen. Leeg betekent de pauze van de zender tussen twee gesproken blokken en anders nul.
+    overlappen, leeg is nul. Een pauze is een stilteblok of een positieve verschuiving.
   </p>
 
   <div class="flex flex-wrap gap-2">

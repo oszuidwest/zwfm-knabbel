@@ -82,7 +82,6 @@ export const fieldLabels: Record<string, string> = {
   mix_point: 'Mixpunt',
   name: 'Naam',
   password: 'Wachtwoord',
-  pause_seconds: 'Pauze',
   role: 'Rol',
   slot: 'Slot',
   start_date: 'Startdatum',
