@@ -49,6 +49,7 @@
   // The page remounts this form for another story, so the state starts from the first data.
   const initial = untrack(() => data)
   const story = initial.story
+  const path = { id: story.id }
 
   let form = $state<StoryFormData>({
     title: story.title ?? '',
@@ -79,7 +80,7 @@
     loadingMore = true
     try {
       const res = await getStoriesIdBulletins({
-        path: { id: data.story.id },
+        path,
         query: { limit: data.bulletinsPageSize, offset: bulletins.length },
       })
       bulletins = [...bulletins, ...res.data]
@@ -109,11 +110,17 @@
 
     submitting = true
     try {
-      await putStoriesId({ path: { id: data.story.id }, body: toStoryApiFormat(result.data) })
+      // New audio carries its voice, so the PUT leaves it out.
+      const { voice_id, ...body } = toStoryApiFormat(result.data)
+      await putStoriesId({ path, body: audioFile ? body : { ...body, voice_id } })
 
       if (audioFile) {
         try {
-          await postStoriesIdAudio({ path: { id: data.story.id }, body: { audio: audioFile } })
+          await postStoriesIdAudio({
+            path,
+            query: { voice_id: voice_id ?? undefined },
+            body: { audio: audioFile },
+          })
         } catch (err) {
           // The story is saved; keep the form open to retry the upload.
           const reason = getUploadFailure(err)
@@ -150,10 +157,11 @@
     errors = {}
     generating = true
     try {
-      await putStoriesId({ path: { id: data.story.id }, body: toStoryApiFormat(result.data) })
+      const { voice_id, ...body } = toStoryApiFormat(result.data)
+      await putStoriesId({ path, body })
       await postStoriesIdTts({
-        path: { id: data.story.id },
-        query: { force: !!currentAudioUrl },
+        path,
+        query: { force: !!currentAudioUrl, voice_id: voice_id ?? undefined },
       })
 
       currentAudioUrl = cacheBust(getMediaUrl(data.story.audio_url))

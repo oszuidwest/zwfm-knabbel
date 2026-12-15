@@ -383,7 +383,7 @@
         type="button"
         class="btn btn-ghost"
         onclick={() => recorder.discard()}
-        disabled={saving}
+        disabled={disabled || saving}
       >
         <Trash2
           aria-hidden="true"
