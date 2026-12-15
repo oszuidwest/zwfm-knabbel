@@ -416,6 +416,74 @@ export type IDMessageResponse = {
   message: string
 }
 
+export type AssetKind = 'speech' | 'sound'
+
+export type Asset = {
+  slot: string
+  kind: AssetKind
+  duration_seconds: number
+  mix_point: number | null
+  loop_start: number | null
+  loop_end: number | null
+  fade_seconds: number | null
+  audio_url: string
+  updated_at: string
+}
+
+export type AssetsListResponse = {
+  data: Array<Asset>
+}
+
+export type AssetUpload = {
+  audio: AudioUploadFile
+  kind: AssetKind
+  mix_point?: number
+  loop_start?: number
+  loop_end?: number
+  fade_seconds?: number
+}
+
+export type AssetScope = 'station' | 'station_voice'
+
+export type FormatElement = {
+  id: string
+  type: 'story' | 'voice' | 'sound' | 'gap'
+  scope?: AssetScope
+  slot?: string
+  required?: boolean
+  duration?: number
+  offset?: number
+}
+
+export type LeadIn = {
+  seconds?: number
+  cue?: 'mix_point'
+}
+
+export type FormatBed = {
+  scope: AssetScope
+  slot: string
+  required?: boolean
+  first: string
+  last: string
+  lead_in: LeadIn
+  gain?: number
+  loop?: boolean
+  end: 'cut' | 'fade' | 'backtime'
+  fade_seconds?: number | null
+}
+
+export type Format = {
+  version: 1
+  elements: Array<FormatElement>
+  bed?: FormatBed | null
+}
+
+export type StationFormat = {
+  revision: number
+  format: Format | null
+}
+
 export type Station = {
   /**
    * Station ID
@@ -425,7 +493,6 @@ export type Station = {
    * Unique station name (must be unique across all stations)
    */
   name: string
-  max_stories_per_block: number
   /**
    * Pause time in seconds between messages in bulletin
    */
@@ -439,7 +506,6 @@ export type StationInput = {
    * Unique station name (must be unique across all stations)
    */
   name: string
-  max_stories_per_block: number
   /**
    * Pause time in seconds between messages in bulletin. Omitting the
    * field applies the default of 1 second; an explicit 0 disables the
@@ -567,56 +633,6 @@ export type StationVoice = {
    * Voice ID
    */
   voice_id: number
-  /**
-   * Filename of jingle audio file (empty string if no audio uploaded)
-   */
-  audio_file: string
-  /**
-   * API URL to download the jingle audio file (always present, may return 404 if no file exists)
-   */
-  audio_url: string
-  /**
-   * Filename of the spoken intro that plays before the stories (empty
-   * string if none). Upload it with POST /station-voices/{id}/intro.
-   *
-   */
-  intro_file: string
-  /**
-   * Length of the intro in seconds; null if there is none
-   */
-  intro_duration_seconds: number | null
-  /**
-   * API URL to download the intro; null if there is none
-   */
-  intro_url: string | null
-  /**
-   * Filename of the spoken outro that plays after the stories (empty
-   * string if none). Upload it with POST /station-voices/{id}/outro.
-   *
-   */
-  outro_file: string
-  /**
-   * Length of the outro in seconds; null if there is none
-   */
-  outro_duration_seconds: number | null
-  /**
-   * API URL to download the outro; null if there is none
-   */
-  outro_url: string | null
-  /**
-   * Time in seconds when voice should start over the jingle
-   */
-  mix_point: number
-  /**
-   * Whether the jingle repeats when it is shorter than the bulletin
-   */
-  bed_loop: boolean
-  /**
-   * Seconds the jingle plays on after the last spoken audio while it
-   * fades out; 0 ends the bulletin with the spoken audio
-   *
-   */
-  bed_fade_out: number
   created_at: string
   updated_at: string
   /**
@@ -643,20 +659,6 @@ export type StationVoiceCreate = {
    * Voice ID
    */
   voice_id: number
-  /**
-   * Mix point in seconds (0-300) - when voice should start over the jingle
-   */
-  mix_point?: number
-  /**
-   * Repeat the jingle when it is shorter than the bulletin
-   */
-  bed_loop?: boolean
-  /**
-   * Seconds (0-30) the jingle plays on after the last spoken audio while
-   * it fades out; 0 ends the bulletin with the spoken audio
-   *
-   */
-  bed_fade_out?: number
 }
 
 /**
@@ -680,18 +682,6 @@ export type StationVoiceUpdate = {
    *
    */
   voice_id?: number | null
-  /**
-   * Mix point in seconds (0-300)
-   */
-  mix_point?: number | null
-  /**
-   * Repeat the jingle when it is shorter than the bulletin
-   */
-  bed_loop?: boolean | null
-  /**
-   * Seconds (0-30) the jingle plays on and fades out after the last spoken audio
-   */
-  bed_fade_out?: number | null
 }
 
 export type Story = {
@@ -1057,6 +1047,7 @@ export type BulletinJob = {
   bulletin_id: number | null
   /**
    * Stable failure code when status is failed: `bulletin.no_stories`,
+   * `bulletin.insufficient_stories`, `bulletin.no_format`,
    * `internal.timeout`, `audio.processing_failed`,
    * `internal.retries_exhausted`, or `internal.generation_failed`
    *
@@ -1536,6 +1527,8 @@ export type id = number
  */
 export type audioVoiceId = number
 
+export type assetSlot = string
+
 /**
  * Byte-range request (e.g. `bytes=0-1023`). Request conditions are
  * checked first and can return 304 or 412. An `If-Range` that does not
@@ -1629,7 +1622,6 @@ export type trashed = 'only' | 'with'
 export type stationFilter = {
   id?: IntegerFilter
   name?: StringFilter
-  max_stories_per_block?: IntegerFilter
   pause_seconds?: NumberFilter
   created_at?: DateTimeFilter
   updated_at?: DateTimeFilter
@@ -1722,14 +1714,6 @@ export type stationVoiceFilter = {
   id?: IntegerFilter
   station_id?: IntegerFilter
   voice_id?: IntegerFilter
-  /**
-   * Use `has_audio` for presence filtering.
-   *
-   * @deprecated
-   */
-  audio_url?: StringFilter
-  has_audio?: PresenceFilter
-  mix_point?: NumberFilter
   created_at?: DateTimeFilter
   updated_at?: DateTimeFilter
 }
@@ -2190,7 +2174,6 @@ export type GetStationsData = {
     filter?: {
       id?: IntegerFilter
       name?: StringFilter
-      max_stories_per_block?: IntegerFilter
       pause_seconds?: NumberFilter
       created_at?: DateTimeFilter
       updated_at?: DateTimeFilter
@@ -5422,14 +5405,6 @@ export type GetStationVoicesData = {
       id?: IntegerFilter
       station_id?: IntegerFilter
       voice_id?: IntegerFilter
-      /**
-       * Use `has_audio` for presence filtering.
-       *
-       * @deprecated
-       */
-      audio_url?: StringFilter
-      has_audio?: PresenceFilter
-      mix_point?: NumberFilter
       created_at?: DateTimeFilter
       updated_at?: DateTimeFilter
     }
@@ -5541,709 +5516,6 @@ export type PostStationVoicesResponses = {
 }
 
 export type PostStationVoicesResponse = PostStationVoicesResponses[keyof PostStationVoicesResponses]
-
-export type GetStationVoicesIdAudioData = {
-  body?: never
-  headers?: {
-    /**
-     * Byte-range request (e.g. `bytes=0-1023`). Request conditions are
-     * checked first and can return 304 or 412. An `If-Range` that does not
-     * match, or a range the server ignores (by default a list of more than
-     * 200 ranges), returns the whole file with 200. A served range returns 206
-     * Partial Content (empty for `bytes=-0`), and a rejected range returns
-     * 416 Range Not Satisfiable.
-     *
-     */
-    Range?: string
-    /**
-     * Conditional request based on the file modification time (HTTP-date).
-     * When the audio file has not changed since the given time, the server
-     * responds 304 Not Modified. Audio responses carry no ETag, but
-     * `If-None-Match: *` matches an existing file and takes precedence.
-     *
-     */
-    'If-Modified-Since'?: string
-  }
-  path: {
-    /**
-     * Resource ID. Must be a positive integer. A malformed ID is rejected
-     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
-     * `invalid_format`); a zero, negative or too large ID with code
-     * `out_of_range`.
-     *
-     */
-    id: number
-  }
-  query?: never
-  url: '/api/v1/station-voices/{id}/audio'
-}
-
-export type GetStationVoicesIdAudioErrors = {
-  /**
-   * Unauthorized
-   */
-  401: ProblemDetails
-  /**
-   * Insufficient permissions
-   */
-  403: ProblemDetails
-  /**
-   * The resource in the URL path does not exist
-   */
-  404: ProblemDetails
-  /**
-   * Precondition Failed. Returned when an `If-Match` or
-   * `If-Unmodified-Since` condition fails. The response has no body.
-   *
-   */
-  412: unknown
-  /**
-   * The requested byte range is invalid or cannot be satisfied.
-   */
-  416: ProblemDetails
-  /**
-   * The request is well-formed, but the API rejects one or more values.
-   * `errors[]` names each rejected body field, query parameter, path `id`
-   * or uploaded file, or `query` for a query string that cannot be decoded.
-   *
-   */
-  422: ValidationError
-  /**
-   * Internal server error
-   */
-  500: ProblemDetails
-}
-
-export type GetStationVoicesIdAudioError =
-  GetStationVoicesIdAudioErrors[keyof GetStationVoicesIdAudioErrors]
-
-export type GetStationVoicesIdAudioResponses = {
-  /**
-   * The WAV audio file
-   */
-  200: Blob | File
-  /**
-   * Partial audio content for a satisfiable byte-range request. A
-   * single-range request returns `audio/wav` with a `Content-Range`
-   * header; a request with multiple ranges returns a
-   * `multipart/byteranges` body in which each part carries its own
-   * Content-Range.
-   *
-   */
-  206: Blob | File
-}
-
-export type GetStationVoicesIdAudioResponse =
-  GetStationVoicesIdAudioResponses[keyof GetStationVoicesIdAudioResponses]
-
-export type PostStationVoicesIdAudioData = {
-  body: {
-    jingle: AudioUploadFile
-  }
-  path: {
-    /**
-     * Resource ID. Must be a positive integer. A malformed ID is rejected
-     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
-     * `invalid_format`); a zero, negative or too large ID with code
-     * `out_of_range`.
-     *
-     */
-    id: number
-  }
-  query?: never
-  url: '/api/v1/station-voices/{id}/audio'
-}
-
-export type PostStationVoicesIdAudioErrors = {
-  /**
-   * The body is not a valid JSON document for this endpoint: malformed
-   * JSON, trailing content, a duplicate member, a wrong JSON type, an
-   * unknown member, a root that is not an object, or a missing body. For
-   * multipart uploads, the body is not valid multipart form data.
-   *
-   */
-  400: BadRequestError
-  /**
-   * Unauthorized
-   */
-  401: ProblemDetails
-  /**
-   * Insufficient permissions
-   */
-  403: ProblemDetails
-  /**
-   * The resource in the URL path does not exist
-   */
-  404: ProblemDetails
-  /**
-   * Upload did not complete within the time limit
-   */
-  408: ProblemDetails
-  /**
-   * The request conflicts with the current server state.
-   *
-   * 409 responses use resource-specific problem types in the pattern
-   * `https://babbel.api/problems/{code}`, with `title` "Conflict", a
-   * top-level `code` and `hint`, and no `errors[]`:
-   * - `{resource}.duplicate` - Duplicate resource (e.g., `station.duplicate` when a station name already exists)
-   * - `{resource}.has_dependencies` - Resource has dependencies that prevent deletion
-   * - `{resource}.reference_missing` - A referenced resource was deleted while the request ran; reload and retry
-   * - `user.last_admin` - The last active admin user cannot be deleted, demoted or suspended
-   * - `bulletin.no_stories` - No eligible stories for bulletin generation
-   * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
-   * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
-   * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
-   * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
-   *
-   */
-  409: ConflictError
-  /**
-   * Request body too large (above 1 MB for JSON, or an uploaded file above 100 MB)
-   */
-  413: ProblemDetails
-  /**
-   * The request is well-formed, but the API rejects one or more values.
-   * `errors[]` names each rejected body field, query parameter, path `id`
-   * or uploaded file, or `query` for a query string that cannot be decoded.
-   *
-   */
-  422: ValidationError
-  /**
-   * Internal server error
-   */
-  500: ProblemDetails
-  /**
-   * Service unavailable
-   */
-  503: ProblemDetails
-  /**
-   * The operation exceeded the server-side timeout
-   */
-  504: ProblemDetails
-}
-
-export type PostStationVoicesIdAudioError =
-  PostStationVoicesIdAudioErrors[keyof PostStationVoicesIdAudioErrors]
-
-export type PostStationVoicesIdAudioResponses = {
-  /**
-   * Jingle uploaded successfully
-   */
-  201: MessageResponse
-}
-
-export type PostStationVoicesIdAudioResponse =
-  PostStationVoicesIdAudioResponses[keyof PostStationVoicesIdAudioResponses]
-
-export type DeleteStationVoicesIdIntroData = {
-  body?: never
-  path: {
-    /**
-     * Resource ID. Must be a positive integer. A malformed ID is rejected
-     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
-     * `invalid_format`); a zero, negative or too large ID with code
-     * `out_of_range`.
-     *
-     */
-    id: number
-  }
-  query?: never
-  url: '/api/v1/station-voices/{id}/intro'
-}
-
-export type DeleteStationVoicesIdIntroErrors = {
-  /**
-   * Unauthorized
-   */
-  401: ProblemDetails
-  /**
-   * Insufficient permissions
-   */
-  403: ProblemDetails
-  /**
-   * The resource in the URL path does not exist
-   */
-  404: ProblemDetails
-  /**
-   * The request is well-formed, but the API rejects one or more values.
-   * `errors[]` names each rejected body field, query parameter, path `id`
-   * or uploaded file, or `query` for a query string that cannot be decoded.
-   *
-   */
-  422: ValidationError
-  /**
-   * Internal server error
-   */
-  500: ProblemDetails
-  /**
-   * Service unavailable
-   */
-  503: ProblemDetails
-}
-
-export type DeleteStationVoicesIdIntroError =
-  DeleteStationVoicesIdIntroErrors[keyof DeleteStationVoicesIdIntroErrors]
-
-export type DeleteStationVoicesIdIntroResponses = {
-  /**
-   * Intro removed
-   */
-  204: void
-}
-
-export type DeleteStationVoicesIdIntroResponse =
-  DeleteStationVoicesIdIntroResponses[keyof DeleteStationVoicesIdIntroResponses]
-
-export type GetStationVoicesIdIntroData = {
-  body?: never
-  headers?: {
-    /**
-     * Byte-range request (e.g. `bytes=0-1023`). Request conditions are
-     * checked first and can return 304 or 412. An `If-Range` that does not
-     * match, or a range the server ignores (by default a list of more than
-     * 200 ranges), returns the whole file with 200. A served range returns 206
-     * Partial Content (empty for `bytes=-0`), and a rejected range returns
-     * 416 Range Not Satisfiable.
-     *
-     */
-    Range?: string
-    /**
-     * Conditional request based on the file modification time (HTTP-date).
-     * When the audio file has not changed since the given time, the server
-     * responds 304 Not Modified. Audio responses carry no ETag, but
-     * `If-None-Match: *` matches an existing file and takes precedence.
-     *
-     */
-    'If-Modified-Since'?: string
-  }
-  path: {
-    /**
-     * Resource ID. Must be a positive integer. A malformed ID is rejected
-     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
-     * `invalid_format`); a zero, negative or too large ID with code
-     * `out_of_range`.
-     *
-     */
-    id: number
-  }
-  query?: never
-  url: '/api/v1/station-voices/{id}/intro'
-}
-
-export type GetStationVoicesIdIntroErrors = {
-  /**
-   * Unauthorized
-   */
-  401: ProblemDetails
-  /**
-   * Insufficient permissions
-   */
-  403: ProblemDetails
-  /**
-   * The resource in the URL path does not exist
-   */
-  404: ProblemDetails
-  /**
-   * Precondition Failed. Returned when an `If-Match` or
-   * `If-Unmodified-Since` condition fails. The response has no body.
-   *
-   */
-  412: unknown
-  /**
-   * The requested byte range is invalid or cannot be satisfied.
-   */
-  416: ProblemDetails
-  /**
-   * The request is well-formed, but the API rejects one or more values.
-   * `errors[]` names each rejected body field, query parameter, path `id`
-   * or uploaded file, or `query` for a query string that cannot be decoded.
-   *
-   */
-  422: ValidationError
-  /**
-   * Internal server error
-   */
-  500: ProblemDetails
-}
-
-export type GetStationVoicesIdIntroError =
-  GetStationVoicesIdIntroErrors[keyof GetStationVoicesIdIntroErrors]
-
-export type GetStationVoicesIdIntroResponses = {
-  /**
-   * The WAV audio file
-   */
-  200: Blob | File
-  /**
-   * Partial audio content for a satisfiable byte-range request. A
-   * single-range request returns `audio/wav` with a `Content-Range`
-   * header; a request with multiple ranges returns a
-   * `multipart/byteranges` body in which each part carries its own
-   * Content-Range.
-   *
-   */
-  206: Blob | File
-}
-
-export type GetStationVoicesIdIntroResponse =
-  GetStationVoicesIdIntroResponses[keyof GetStationVoicesIdIntroResponses]
-
-export type PostStationVoicesIdIntroData = {
-  body: {
-    intro: AudioUploadFile
-  }
-  path: {
-    /**
-     * Resource ID. Must be a positive integer. A malformed ID is rejected
-     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
-     * `invalid_format`); a zero, negative or too large ID with code
-     * `out_of_range`.
-     *
-     */
-    id: number
-  }
-  query?: never
-  url: '/api/v1/station-voices/{id}/intro'
-}
-
-export type PostStationVoicesIdIntroErrors = {
-  /**
-   * The body is not a valid JSON document for this endpoint: malformed
-   * JSON, trailing content, a duplicate member, a wrong JSON type, an
-   * unknown member, a root that is not an object, or a missing body. For
-   * multipart uploads, the body is not valid multipart form data.
-   *
-   */
-  400: BadRequestError
-  /**
-   * Unauthorized
-   */
-  401: ProblemDetails
-  /**
-   * Insufficient permissions
-   */
-  403: ProblemDetails
-  /**
-   * The resource in the URL path does not exist
-   */
-  404: ProblemDetails
-  /**
-   * Upload did not complete within the time limit
-   */
-  408: ProblemDetails
-  /**
-   * The request conflicts with the current server state.
-   *
-   * 409 responses use resource-specific problem types in the pattern
-   * `https://babbel.api/problems/{code}`, with `title` "Conflict", a
-   * top-level `code` and `hint`, and no `errors[]`:
-   * - `{resource}.duplicate` - Duplicate resource (e.g., `station.duplicate` when a station name already exists)
-   * - `{resource}.has_dependencies` - Resource has dependencies that prevent deletion
-   * - `{resource}.reference_missing` - A referenced resource was deleted while the request ran; reload and retry
-   * - `user.last_admin` - The last active admin user cannot be deleted, demoted or suspended
-   * - `bulletin.no_stories` - No eligible stories for bulletin generation
-   * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
-   * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
-   * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
-   * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
-   *
-   */
-  409: ConflictError
-  /**
-   * Request body too large (above 1 MB for JSON, or an uploaded file above 100 MB)
-   */
-  413: ProblemDetails
-  /**
-   * The request is well-formed, but the API rejects one or more values.
-   * `errors[]` names each rejected body field, query parameter, path `id`
-   * or uploaded file, or `query` for a query string that cannot be decoded.
-   *
-   */
-  422: ValidationError
-  /**
-   * Internal server error
-   */
-  500: ProblemDetails
-  /**
-   * Service unavailable
-   */
-  503: ProblemDetails
-  /**
-   * The operation exceeded the server-side timeout
-   */
-  504: ProblemDetails
-}
-
-export type PostStationVoicesIdIntroError =
-  PostStationVoicesIdIntroErrors[keyof PostStationVoicesIdIntroErrors]
-
-export type PostStationVoicesIdIntroResponses = {
-  /**
-   * Intro uploaded successfully
-   */
-  201: MessageResponse
-}
-
-export type PostStationVoicesIdIntroResponse =
-  PostStationVoicesIdIntroResponses[keyof PostStationVoicesIdIntroResponses]
-
-export type DeleteStationVoicesIdOutroData = {
-  body?: never
-  path: {
-    /**
-     * Resource ID. Must be a positive integer. A malformed ID is rejected
-     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
-     * `invalid_format`); a zero, negative or too large ID with code
-     * `out_of_range`.
-     *
-     */
-    id: number
-  }
-  query?: never
-  url: '/api/v1/station-voices/{id}/outro'
-}
-
-export type DeleteStationVoicesIdOutroErrors = {
-  /**
-   * Unauthorized
-   */
-  401: ProblemDetails
-  /**
-   * Insufficient permissions
-   */
-  403: ProblemDetails
-  /**
-   * The resource in the URL path does not exist
-   */
-  404: ProblemDetails
-  /**
-   * The request is well-formed, but the API rejects one or more values.
-   * `errors[]` names each rejected body field, query parameter, path `id`
-   * or uploaded file, or `query` for a query string that cannot be decoded.
-   *
-   */
-  422: ValidationError
-  /**
-   * Internal server error
-   */
-  500: ProblemDetails
-  /**
-   * Service unavailable
-   */
-  503: ProblemDetails
-}
-
-export type DeleteStationVoicesIdOutroError =
-  DeleteStationVoicesIdOutroErrors[keyof DeleteStationVoicesIdOutroErrors]
-
-export type DeleteStationVoicesIdOutroResponses = {
-  /**
-   * Outro removed
-   */
-  204: void
-}
-
-export type DeleteStationVoicesIdOutroResponse =
-  DeleteStationVoicesIdOutroResponses[keyof DeleteStationVoicesIdOutroResponses]
-
-export type GetStationVoicesIdOutroData = {
-  body?: never
-  headers?: {
-    /**
-     * Byte-range request (e.g. `bytes=0-1023`). Request conditions are
-     * checked first and can return 304 or 412. An `If-Range` that does not
-     * match, or a range the server ignores (by default a list of more than
-     * 200 ranges), returns the whole file with 200. A served range returns 206
-     * Partial Content (empty for `bytes=-0`), and a rejected range returns
-     * 416 Range Not Satisfiable.
-     *
-     */
-    Range?: string
-    /**
-     * Conditional request based on the file modification time (HTTP-date).
-     * When the audio file has not changed since the given time, the server
-     * responds 304 Not Modified. Audio responses carry no ETag, but
-     * `If-None-Match: *` matches an existing file and takes precedence.
-     *
-     */
-    'If-Modified-Since'?: string
-  }
-  path: {
-    /**
-     * Resource ID. Must be a positive integer. A malformed ID is rejected
-     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
-     * `invalid_format`); a zero, negative or too large ID with code
-     * `out_of_range`.
-     *
-     */
-    id: number
-  }
-  query?: never
-  url: '/api/v1/station-voices/{id}/outro'
-}
-
-export type GetStationVoicesIdOutroErrors = {
-  /**
-   * Unauthorized
-   */
-  401: ProblemDetails
-  /**
-   * Insufficient permissions
-   */
-  403: ProblemDetails
-  /**
-   * The resource in the URL path does not exist
-   */
-  404: ProblemDetails
-  /**
-   * Precondition Failed. Returned when an `If-Match` or
-   * `If-Unmodified-Since` condition fails. The response has no body.
-   *
-   */
-  412: unknown
-  /**
-   * The requested byte range is invalid or cannot be satisfied.
-   */
-  416: ProblemDetails
-  /**
-   * The request is well-formed, but the API rejects one or more values.
-   * `errors[]` names each rejected body field, query parameter, path `id`
-   * or uploaded file, or `query` for a query string that cannot be decoded.
-   *
-   */
-  422: ValidationError
-  /**
-   * Internal server error
-   */
-  500: ProblemDetails
-}
-
-export type GetStationVoicesIdOutroError =
-  GetStationVoicesIdOutroErrors[keyof GetStationVoicesIdOutroErrors]
-
-export type GetStationVoicesIdOutroResponses = {
-  /**
-   * The WAV audio file
-   */
-  200: Blob | File
-  /**
-   * Partial audio content for a satisfiable byte-range request. A
-   * single-range request returns `audio/wav` with a `Content-Range`
-   * header; a request with multiple ranges returns a
-   * `multipart/byteranges` body in which each part carries its own
-   * Content-Range.
-   *
-   */
-  206: Blob | File
-}
-
-export type GetStationVoicesIdOutroResponse =
-  GetStationVoicesIdOutroResponses[keyof GetStationVoicesIdOutroResponses]
-
-export type PostStationVoicesIdOutroData = {
-  body: {
-    outro: AudioUploadFile
-  }
-  path: {
-    /**
-     * Resource ID. Must be a positive integer. A malformed ID is rejected
-     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
-     * `invalid_format`); a zero, negative or too large ID with code
-     * `out_of_range`.
-     *
-     */
-    id: number
-  }
-  query?: never
-  url: '/api/v1/station-voices/{id}/outro'
-}
-
-export type PostStationVoicesIdOutroErrors = {
-  /**
-   * The body is not a valid JSON document for this endpoint: malformed
-   * JSON, trailing content, a duplicate member, a wrong JSON type, an
-   * unknown member, a root that is not an object, or a missing body. For
-   * multipart uploads, the body is not valid multipart form data.
-   *
-   */
-  400: BadRequestError
-  /**
-   * Unauthorized
-   */
-  401: ProblemDetails
-  /**
-   * Insufficient permissions
-   */
-  403: ProblemDetails
-  /**
-   * The resource in the URL path does not exist
-   */
-  404: ProblemDetails
-  /**
-   * Upload did not complete within the time limit
-   */
-  408: ProblemDetails
-  /**
-   * The request conflicts with the current server state.
-   *
-   * 409 responses use resource-specific problem types in the pattern
-   * `https://babbel.api/problems/{code}`, with `title` "Conflict", a
-   * top-level `code` and `hint`, and no `errors[]`:
-   * - `{resource}.duplicate` - Duplicate resource (e.g., `station.duplicate` when a station name already exists)
-   * - `{resource}.has_dependencies` - Resource has dependencies that prevent deletion
-   * - `{resource}.reference_missing` - A referenced resource was deleted while the request ran; reload and retry
-   * - `user.last_admin` - The last active admin user cannot be deleted, demoted or suspended
-   * - `bulletin.no_stories` - No eligible stories for bulletin generation
-   * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
-   * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
-   * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
-   * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
-   *
-   */
-  409: ConflictError
-  /**
-   * Request body too large (above 1 MB for JSON, or an uploaded file above 100 MB)
-   */
-  413: ProblemDetails
-  /**
-   * The request is well-formed, but the API rejects one or more values.
-   * `errors[]` names each rejected body field, query parameter, path `id`
-   * or uploaded file, or `query` for a query string that cannot be decoded.
-   *
-   */
-  422: ValidationError
-  /**
-   * Internal server error
-   */
-  500: ProblemDetails
-  /**
-   * Service unavailable
-   */
-  503: ProblemDetails
-  /**
-   * The operation exceeded the server-side timeout
-   */
-  504: ProblemDetails
-}
-
-export type PostStationVoicesIdOutroError =
-  PostStationVoicesIdOutroErrors[keyof PostStationVoicesIdOutroErrors]
-
-export type PostStationVoicesIdOutroResponses = {
-  /**
-   * Outro uploaded successfully
-   */
-  201: MessageResponse
-}
-
-export type PostStationVoicesIdOutroResponse =
-  PostStationVoicesIdOutroResponses[keyof PostStationVoicesIdOutroResponses]
 
 export type DeleteStationVoicesIdData = {
   body?: never
@@ -6447,3 +5719,679 @@ export type PutStationVoicesIdResponses = {
 
 export type PutStationVoicesIdResponse =
   PutStationVoicesIdResponses[keyof PutStationVoicesIdResponses]
+
+export type GetStationsIdFormatData = {
+  body?: never
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+  }
+  query?: never
+  url: '/api/v1/stations/{id}/format'
+}
+
+export type GetStationsIdFormatErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+}
+
+export type GetStationsIdFormatError = GetStationsIdFormatErrors[keyof GetStationsIdFormatErrors]
+
+export type GetStationsIdFormatResponses = {
+  /**
+   * The format and its revision; format is null until set
+   */
+  200: StationFormat
+}
+
+export type GetStationsIdFormatResponse =
+  GetStationsIdFormatResponses[keyof GetStationsIdFormatResponses]
+
+export type PutStationsIdFormatData = {
+  body: Format
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+  }
+  query?: never
+  url: '/api/v1/stations/{id}/format'
+}
+
+export type PutStationsIdFormatErrors = {
+  /**
+   * The body is not a valid JSON document for this endpoint: malformed
+   * JSON, trailing content, a duplicate member, a wrong JSON type, an
+   * unknown member, a root that is not an object, or a missing body. For
+   * multipart uploads, the body is not valid multipart form data.
+   *
+   */
+  400: BadRequestError
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+}
+
+export type PutStationsIdFormatError = PutStationsIdFormatErrors[keyof PutStationsIdFormatErrors]
+
+export type PutStationsIdFormatResponses = {
+  /**
+   * The stored format with its new revision
+   */
+  200: StationFormat
+}
+
+export type PutStationsIdFormatResponse =
+  PutStationsIdFormatResponses[keyof PutStationsIdFormatResponses]
+
+export type GetStationsIdAssetsData = {
+  body?: never
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+  }
+  query?: never
+  url: '/api/v1/stations/{id}/assets'
+}
+
+export type GetStationsIdAssetsErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+}
+
+export type GetStationsIdAssetsError = GetStationsIdAssetsErrors[keyof GetStationsIdAssetsErrors]
+
+export type GetStationsIdAssetsResponses = {
+  /**
+   * Assets by slot
+   */
+  200: AssetsListResponse
+}
+
+export type GetStationsIdAssetsResponse =
+  GetStationsIdAssetsResponses[keyof GetStationsIdAssetsResponses]
+
+export type DeleteStationsIdAssetsSlotData = {
+  body?: never
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+    slot: string
+  }
+  query?: never
+  url: '/api/v1/stations/{id}/assets/{slot}'
+}
+
+export type DeleteStationsIdAssetsSlotErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+}
+
+export type DeleteStationsIdAssetsSlotError =
+  DeleteStationsIdAssetsSlotErrors[keyof DeleteStationsIdAssetsSlotErrors]
+
+export type DeleteStationsIdAssetsSlotResponses = {
+  /**
+   * Asset deleted
+   */
+  204: void
+}
+
+export type DeleteStationsIdAssetsSlotResponse =
+  DeleteStationsIdAssetsSlotResponses[keyof DeleteStationsIdAssetsSlotResponses]
+
+export type GetStationsIdAssetsSlotData = {
+  body?: never
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+    slot: string
+  }
+  query?: never
+  url: '/api/v1/stations/{id}/assets/{slot}'
+}
+
+export type GetStationsIdAssetsSlotErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+}
+
+export type GetStationsIdAssetsSlotError =
+  GetStationsIdAssetsSlotErrors[keyof GetStationsIdAssetsSlotErrors]
+
+export type GetStationsIdAssetsSlotResponses = {
+  /**
+   * The asset
+   */
+  200: Asset
+}
+
+export type GetStationsIdAssetsSlotResponse =
+  GetStationsIdAssetsSlotResponses[keyof GetStationsIdAssetsSlotResponses]
+
+export type PostStationsIdAssetsSlotData = {
+  body: AssetUpload
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+    slot: string
+  }
+  query?: never
+  url: '/api/v1/stations/{id}/assets/{slot}'
+}
+
+export type PostStationsIdAssetsSlotErrors = {
+  /**
+   * The body is not a valid JSON document for this endpoint: malformed
+   * JSON, trailing content, a duplicate member, a wrong JSON type, an
+   * unknown member, a root that is not an object, or a missing body. For
+   * multipart uploads, the body is not valid multipart form data.
+   *
+   */
+  400: BadRequestError
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * Upload did not complete within the time limit
+   */
+  408: ProblemDetails
+  /**
+   * Request body too large (above 1 MB for JSON, or an uploaded file above 100 MB)
+   */
+  413: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+}
+
+export type PostStationsIdAssetsSlotError =
+  PostStationsIdAssetsSlotErrors[keyof PostStationsIdAssetsSlotErrors]
+
+export type PostStationsIdAssetsSlotResponses = {
+  /**
+   * The stored asset
+   */
+  200: Asset
+  /**
+   * The stored asset
+   */
+  201: Asset
+}
+
+export type PostStationsIdAssetsSlotResponse =
+  PostStationsIdAssetsSlotResponses[keyof PostStationsIdAssetsSlotResponses]
+
+export type GetStationsIdAssetsSlotAudioData = {
+  body?: never
+  headers?: {
+    /**
+     * Byte-range request (e.g. `bytes=0-1023`). Request conditions are
+     * checked first and can return 304 or 412. An `If-Range` that does not
+     * match, or a range the server ignores (by default a list of more than
+     * 200 ranges), returns the whole file with 200. A served range returns 206
+     * Partial Content (empty for `bytes=-0`), and a rejected range returns
+     * 416 Range Not Satisfiable.
+     *
+     */
+    Range?: string
+    /**
+     * Conditional request based on the file modification time (HTTP-date).
+     * When the audio file has not changed since the given time, the server
+     * responds 304 Not Modified. Audio responses carry no ETag, but
+     * `If-None-Match: *` matches an existing file and takes precedence.
+     *
+     */
+    'If-Modified-Since'?: string
+  }
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+    slot: string
+  }
+  query?: never
+  url: '/api/v1/stations/{id}/assets/{slot}/audio'
+}
+
+export type GetStationsIdAssetsSlotAudioErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * The requested byte range is invalid or cannot be satisfied.
+   */
+  416: ProblemDetails
+}
+
+export type GetStationsIdAssetsSlotAudioError =
+  GetStationsIdAssetsSlotAudioErrors[keyof GetStationsIdAssetsSlotAudioErrors]
+
+export type GetStationsIdAssetsSlotAudioResponses = {
+  /**
+   * The WAV audio file
+   */
+  200: Blob | File
+  /**
+   * Partial audio content for a satisfiable byte-range request. A
+   * single-range request returns `audio/wav` with a `Content-Range`
+   * header; a request with multiple ranges returns a
+   * `multipart/byteranges` body in which each part carries its own
+   * Content-Range.
+   *
+   */
+  206: Blob | File
+}
+
+export type GetStationsIdAssetsSlotAudioResponse =
+  GetStationsIdAssetsSlotAudioResponses[keyof GetStationsIdAssetsSlotAudioResponses]
+
+export type GetStationVoicesIdAssetsData = {
+  body?: never
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+  }
+  query?: never
+  url: '/api/v1/station-voices/{id}/assets'
+}
+
+export type GetStationVoicesIdAssetsErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+}
+
+export type GetStationVoicesIdAssetsError =
+  GetStationVoicesIdAssetsErrors[keyof GetStationVoicesIdAssetsErrors]
+
+export type GetStationVoicesIdAssetsResponses = {
+  /**
+   * Assets by slot
+   */
+  200: AssetsListResponse
+}
+
+export type GetStationVoicesIdAssetsResponse =
+  GetStationVoicesIdAssetsResponses[keyof GetStationVoicesIdAssetsResponses]
+
+export type DeleteStationVoicesIdAssetsSlotData = {
+  body?: never
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+    slot: string
+  }
+  query?: never
+  url: '/api/v1/station-voices/{id}/assets/{slot}'
+}
+
+export type DeleteStationVoicesIdAssetsSlotErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+}
+
+export type DeleteStationVoicesIdAssetsSlotError =
+  DeleteStationVoicesIdAssetsSlotErrors[keyof DeleteStationVoicesIdAssetsSlotErrors]
+
+export type DeleteStationVoicesIdAssetsSlotResponses = {
+  /**
+   * Asset deleted
+   */
+  204: void
+}
+
+export type DeleteStationVoicesIdAssetsSlotResponse =
+  DeleteStationVoicesIdAssetsSlotResponses[keyof DeleteStationVoicesIdAssetsSlotResponses]
+
+export type GetStationVoicesIdAssetsSlotData = {
+  body?: never
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+    slot: string
+  }
+  query?: never
+  url: '/api/v1/station-voices/{id}/assets/{slot}'
+}
+
+export type GetStationVoicesIdAssetsSlotErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+}
+
+export type GetStationVoicesIdAssetsSlotError =
+  GetStationVoicesIdAssetsSlotErrors[keyof GetStationVoicesIdAssetsSlotErrors]
+
+export type GetStationVoicesIdAssetsSlotResponses = {
+  /**
+   * The asset
+   */
+  200: Asset
+}
+
+export type GetStationVoicesIdAssetsSlotResponse =
+  GetStationVoicesIdAssetsSlotResponses[keyof GetStationVoicesIdAssetsSlotResponses]
+
+export type PostStationVoicesIdAssetsSlotData = {
+  body: AssetUpload
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+    slot: string
+  }
+  query?: never
+  url: '/api/v1/station-voices/{id}/assets/{slot}'
+}
+
+export type PostStationVoicesIdAssetsSlotErrors = {
+  /**
+   * The body is not a valid JSON document for this endpoint: malformed
+   * JSON, trailing content, a duplicate member, a wrong JSON type, an
+   * unknown member, a root that is not an object, or a missing body. For
+   * multipart uploads, the body is not valid multipart form data.
+   *
+   */
+  400: BadRequestError
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * Upload did not complete within the time limit
+   */
+  408: ProblemDetails
+  /**
+   * Request body too large (above 1 MB for JSON, or an uploaded file above 100 MB)
+   */
+  413: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+}
+
+export type PostStationVoicesIdAssetsSlotError =
+  PostStationVoicesIdAssetsSlotErrors[keyof PostStationVoicesIdAssetsSlotErrors]
+
+export type PostStationVoicesIdAssetsSlotResponses = {
+  /**
+   * The stored asset
+   */
+  200: Asset
+  /**
+   * The stored asset
+   */
+  201: Asset
+}
+
+export type PostStationVoicesIdAssetsSlotResponse =
+  PostStationVoicesIdAssetsSlotResponses[keyof PostStationVoicesIdAssetsSlotResponses]
+
+export type GetStationVoicesIdAssetsSlotAudioData = {
+  body?: never
+  headers?: {
+    /**
+     * Byte-range request (e.g. `bytes=0-1023`). Request conditions are
+     * checked first and can return 304 or 412. An `If-Range` that does not
+     * match, or a range the server ignores (by default a list of more than
+     * 200 ranges), returns the whole file with 200. A served range returns 206
+     * Partial Content (empty for `bytes=-0`), and a rejected range returns
+     * 416 Range Not Satisfiable.
+     *
+     */
+    Range?: string
+    /**
+     * Conditional request based on the file modification time (HTTP-date).
+     * When the audio file has not changed since the given time, the server
+     * responds 304 Not Modified. Audio responses carry no ETag, but
+     * `If-None-Match: *` matches an existing file and takes precedence.
+     *
+     */
+    'If-Modified-Since'?: string
+  }
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+    slot: string
+  }
+  query?: never
+  url: '/api/v1/station-voices/{id}/assets/{slot}/audio'
+}
+
+export type GetStationVoicesIdAssetsSlotAudioErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * The requested byte range is invalid or cannot be satisfied.
+   */
+  416: ProblemDetails
+}
+
+export type GetStationVoicesIdAssetsSlotAudioError =
+  GetStationVoicesIdAssetsSlotAudioErrors[keyof GetStationVoicesIdAssetsSlotAudioErrors]
+
+export type GetStationVoicesIdAssetsSlotAudioResponses = {
+  /**
+   * The WAV audio file
+   */
+  200: Blob | File
+  /**
+   * Partial audio content for a satisfiable byte-range request. A
+   * single-range request returns `audio/wav` with a `Content-Range`
+   * header; a request with multiple ranges returns a
+   * `multipart/byteranges` body in which each part carries its own
+   * Content-Range.
+   *
+   */
+  206: Blob | File
+}
+
+export type GetStationVoicesIdAssetsSlotAudioResponse =
+  GetStationVoicesIdAssetsSlotAudioResponses[keyof GetStationVoicesIdAssetsSlotAudioResponses]

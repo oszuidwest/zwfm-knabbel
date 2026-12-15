@@ -13,17 +13,17 @@ import type {
   DeleteSessionsCurrentData,
   DeleteSessionsCurrentErrors,
   DeleteSessionsCurrentResponses,
+  DeleteStationsIdAssetsSlotData,
+  DeleteStationsIdAssetsSlotErrors,
+  DeleteStationsIdAssetsSlotResponses,
   DeleteStationsIdData,
   DeleteStationsIdErrors,
   DeleteStationsIdResponses,
+  DeleteStationVoicesIdAssetsSlotData,
+  DeleteStationVoicesIdAssetsSlotErrors,
+  DeleteStationVoicesIdAssetsSlotResponses,
   DeleteStationVoicesIdData,
   DeleteStationVoicesIdErrors,
-  DeleteStationVoicesIdIntroData,
-  DeleteStationVoicesIdIntroErrors,
-  DeleteStationVoicesIdIntroResponses,
-  DeleteStationVoicesIdOutroData,
-  DeleteStationVoicesIdOutroErrors,
-  DeleteStationVoicesIdOutroResponses,
   DeleteStationVoicesIdResponses,
   DeleteStoriesIdData,
   DeleteStoriesIdErrors,
@@ -76,6 +76,15 @@ import type {
   GetSettingsTtsResponses,
   GetStationsData,
   GetStationsErrors,
+  GetStationsIdAssetsData,
+  GetStationsIdAssetsErrors,
+  GetStationsIdAssetsResponses,
+  GetStationsIdAssetsSlotAudioData,
+  GetStationsIdAssetsSlotAudioErrors,
+  GetStationsIdAssetsSlotAudioResponses,
+  GetStationsIdAssetsSlotData,
+  GetStationsIdAssetsSlotErrors,
+  GetStationsIdAssetsSlotResponses,
   GetStationsIdBulletinsData,
   GetStationsIdBulletinsErrors,
   GetStationsIdBulletinsLatestData,
@@ -84,21 +93,24 @@ import type {
   GetStationsIdBulletinsResponses,
   GetStationsIdData,
   GetStationsIdErrors,
+  GetStationsIdFormatData,
+  GetStationsIdFormatErrors,
+  GetStationsIdFormatResponses,
   GetStationsIdResponses,
   GetStationsResponses,
   GetStationVoicesData,
   GetStationVoicesErrors,
-  GetStationVoicesIdAudioData,
-  GetStationVoicesIdAudioErrors,
-  GetStationVoicesIdAudioResponses,
+  GetStationVoicesIdAssetsData,
+  GetStationVoicesIdAssetsErrors,
+  GetStationVoicesIdAssetsResponses,
+  GetStationVoicesIdAssetsSlotAudioData,
+  GetStationVoicesIdAssetsSlotAudioErrors,
+  GetStationVoicesIdAssetsSlotAudioResponses,
+  GetStationVoicesIdAssetsSlotData,
+  GetStationVoicesIdAssetsSlotErrors,
+  GetStationVoicesIdAssetsSlotResponses,
   GetStationVoicesIdData,
   GetStationVoicesIdErrors,
-  GetStationVoicesIdIntroData,
-  GetStationVoicesIdIntroErrors,
-  GetStationVoicesIdIntroResponses,
-  GetStationVoicesIdOutroData,
-  GetStationVoicesIdOutroErrors,
-  GetStationVoicesIdOutroResponses,
   GetStationVoicesIdResponses,
   GetStationVoicesResponses,
   GetStoriesData,
@@ -139,21 +151,18 @@ import type {
   PostSessionsResponses,
   PostStationsData,
   PostStationsErrors,
+  PostStationsIdAssetsSlotData,
+  PostStationsIdAssetsSlotErrors,
+  PostStationsIdAssetsSlotResponses,
   PostStationsIdBulletinsData,
   PostStationsIdBulletinsErrors,
   PostStationsIdBulletinsResponses,
   PostStationsResponses,
   PostStationVoicesData,
   PostStationVoicesErrors,
-  PostStationVoicesIdAudioData,
-  PostStationVoicesIdAudioErrors,
-  PostStationVoicesIdAudioResponses,
-  PostStationVoicesIdIntroData,
-  PostStationVoicesIdIntroErrors,
-  PostStationVoicesIdIntroResponses,
-  PostStationVoicesIdOutroData,
-  PostStationVoicesIdOutroErrors,
-  PostStationVoicesIdOutroResponses,
+  PostStationVoicesIdAssetsSlotData,
+  PostStationVoicesIdAssetsSlotErrors,
+  PostStationVoicesIdAssetsSlotResponses,
   PostStationVoicesResponses,
   PostStoriesData,
   PostStoriesErrors,
@@ -175,6 +184,9 @@ import type {
   PutSettingsTtsPronunciationsResponses,
   PutStationsIdData,
   PutStationsIdErrors,
+  PutStationsIdFormatData,
+  PutStationsIdFormatErrors,
+  PutStationsIdFormatResponses,
   PutStationsIdResponses,
   PutStationVoicesIdData,
   PutStationVoicesIdErrors,
@@ -1569,256 +1581,6 @@ export const postStationVoices = <ThrowOnError extends boolean = true>(
   })
 
 /**
- * Download station-voice jingle file
- *
- * Streams the processed jingle WAV file.
- *
- */
-export const getStationVoicesIdAudio = <ThrowOnError extends boolean = true>(
-  options: Options<GetStationVoicesIdAudioData, ThrowOnError>
-): RequestResult<
-  GetStationVoicesIdAudioResponses,
-  GetStationVoicesIdAudioErrors,
-  ThrowOnError,
-  'data'
-> =>
-  (options.client ?? client).get<
-    GetStationVoicesIdAudioResponses,
-    GetStationVoicesIdAudioErrors,
-    ThrowOnError,
-    'data'
-  >({
-    responseStyle: 'data',
-    url: '/api/v1/station-voices/{id}/audio',
-    ...options,
-  })
-
-/**
- * Upload station-voice jingle file
- *
- * Upload jingle audio file for a station-voice relationship. Accepts WAV, MP3, M4A, AAC, OGG, FLAC, and Opus files.
- *
- * Errors:
- * - 400: the body is not valid multipart form data (`request`, `invalid_format`).
- * - 408: the upload did not complete within the time limit.
- * - 409 `stationvoice.pair_changed`: the station-voice moved to another
- * station or voice while the upload ran. Nothing is stored; upload the
- * jingle again.
- * - 413: the file is larger than 100 MB.
- * - 422: the `jingle` file is missing (`required`), has an unsupported
- * extension (`unsupported`), or cannot be decoded as audio
- * (`undecodable_audio`).
- * - 500: the server could not store or process the file.
- *
- */
-export const postStationVoicesIdAudio = <ThrowOnError extends boolean = true>(
-  options: Options<PostStationVoicesIdAudioData, ThrowOnError>
-): RequestResult<
-  PostStationVoicesIdAudioResponses,
-  PostStationVoicesIdAudioErrors,
-  ThrowOnError,
-  'data'
-> =>
-  (options.client ?? client).post<
-    PostStationVoicesIdAudioResponses,
-    PostStationVoicesIdAudioErrors,
-    ThrowOnError,
-    'data'
-  >({
-    ...formDataBodySerializer,
-    responseStyle: 'data',
-    url: '/api/v1/station-voices/{id}/audio',
-    ...options,
-    headers: {
-      'Content-Type': null,
-      ...options.headers,
-    },
-  })
-
-/**
- * Remove station-voice intro
- *
- * Removes the intro of a station-voice, so its bulletins play without
- * it. Succeeds when the station-voice has no intro.
- *
- */
-export const deleteStationVoicesIdIntro = <ThrowOnError extends boolean = true>(
-  options: Options<DeleteStationVoicesIdIntroData, ThrowOnError>
-): RequestResult<
-  DeleteStationVoicesIdIntroResponses,
-  DeleteStationVoicesIdIntroErrors,
-  ThrowOnError,
-  'data'
-> =>
-  (options.client ?? client).delete<
-    DeleteStationVoicesIdIntroResponses,
-    DeleteStationVoicesIdIntroErrors,
-    ThrowOnError,
-    'data'
-  >({
-    responseStyle: 'data',
-    url: '/api/v1/station-voices/{id}/intro',
-    ...options,
-  })
-
-/**
- * Download station-voice intro
- *
- * Streams the processed intro WAV file. Returns 404 when the station-voice has no intro.
- *
- */
-export const getStationVoicesIdIntro = <ThrowOnError extends boolean = true>(
-  options: Options<GetStationVoicesIdIntroData, ThrowOnError>
-): RequestResult<
-  GetStationVoicesIdIntroResponses,
-  GetStationVoicesIdIntroErrors,
-  ThrowOnError,
-  'data'
-> =>
-  (options.client ?? client).get<
-    GetStationVoicesIdIntroResponses,
-    GetStationVoicesIdIntroErrors,
-    ThrowOnError,
-    'data'
-  >({
-    responseStyle: 'data',
-    url: '/api/v1/station-voices/{id}/intro',
-    ...options,
-  })
-
-/**
- * Upload station-voice intro
- *
- * Upload the spoken intro of a station-voice. Bulletins of this voice on
- * this station play it before the first story, with the station's
- * `pause_seconds` in between. Like story audio, it is converted to mono
- * and normalized to -16 LUFS. An upload replaces the existing intro.
- *
- * Errors:
- * - 400: the body is not valid multipart form data (`request`, `invalid_format`).
- * - 408: the upload did not complete within the time limit.
- * - 409 `stationvoice.pair_changed`: the station-voice moved to another
- * station or voice while the upload ran. Nothing is stored; upload the
- * intro again.
- * - 413: the file is larger than 100 MB.
- * - 422: the `intro` file is missing (`required`), has an unsupported
- * extension (`unsupported`), cannot be decoded as audio
- * (`undecodable_audio`), or is silent, below -50 LUFS, or shorter
- * than 100 ms after silence trimming (`silent_audio`). The existing
- * intro is kept.
- * - 500: the server could not store or process the file.
- *
- */
-export const postStationVoicesIdIntro = <ThrowOnError extends boolean = true>(
-  options: Options<PostStationVoicesIdIntroData, ThrowOnError>
-): RequestResult<
-  PostStationVoicesIdIntroResponses,
-  PostStationVoicesIdIntroErrors,
-  ThrowOnError,
-  'data'
-> =>
-  (options.client ?? client).post<
-    PostStationVoicesIdIntroResponses,
-    PostStationVoicesIdIntroErrors,
-    ThrowOnError,
-    'data'
-  >({
-    ...formDataBodySerializer,
-    responseStyle: 'data',
-    url: '/api/v1/station-voices/{id}/intro',
-    ...options,
-    headers: {
-      'Content-Type': null,
-      ...options.headers,
-    },
-  })
-
-/**
- * Remove station-voice outro
- *
- * Removes the outro of a station-voice, so its bulletins play without
- * it. Succeeds when the station-voice has no outro.
- *
- */
-export const deleteStationVoicesIdOutro = <ThrowOnError extends boolean = true>(
-  options: Options<DeleteStationVoicesIdOutroData, ThrowOnError>
-): RequestResult<
-  DeleteStationVoicesIdOutroResponses,
-  DeleteStationVoicesIdOutroErrors,
-  ThrowOnError,
-  'data'
-> =>
-  (options.client ?? client).delete<
-    DeleteStationVoicesIdOutroResponses,
-    DeleteStationVoicesIdOutroErrors,
-    ThrowOnError,
-    'data'
-  >({
-    responseStyle: 'data',
-    url: '/api/v1/station-voices/{id}/outro',
-    ...options,
-  })
-
-/**
- * Download station-voice outro
- *
- * Streams the processed outro WAV file. Returns 404 when the station-voice has no outro.
- *
- */
-export const getStationVoicesIdOutro = <ThrowOnError extends boolean = true>(
-  options: Options<GetStationVoicesIdOutroData, ThrowOnError>
-): RequestResult<
-  GetStationVoicesIdOutroResponses,
-  GetStationVoicesIdOutroErrors,
-  ThrowOnError,
-  'data'
-> =>
-  (options.client ?? client).get<
-    GetStationVoicesIdOutroResponses,
-    GetStationVoicesIdOutroErrors,
-    ThrowOnError,
-    'data'
-  >({
-    responseStyle: 'data',
-    url: '/api/v1/station-voices/{id}/outro',
-    ...options,
-  })
-
-/**
- * Upload station-voice outro
- *
- * Upload the spoken outro of a station-voice. Bulletins of this voice on
- * this station play it after the last story, with the station's
- * `pause_seconds` in between. It works like
- * `POST /api/v1/station-voices/{id}/intro`, with the file in the `outro`
- * field.
- *
- */
-export const postStationVoicesIdOutro = <ThrowOnError extends boolean = true>(
-  options: Options<PostStationVoicesIdOutroData, ThrowOnError>
-): RequestResult<
-  PostStationVoicesIdOutroResponses,
-  PostStationVoicesIdOutroErrors,
-  ThrowOnError,
-  'data'
-> =>
-  (options.client ?? client).post<
-    PostStationVoicesIdOutroResponses,
-    PostStationVoicesIdOutroErrors,
-    ThrowOnError,
-    'data'
-  >({
-    ...formDataBodySerializer,
-    responseStyle: 'data',
-    url: '/api/v1/station-voices/{id}/outro',
-    ...options,
-    headers: {
-      'Content-Type': null,
-      ...options.headers,
-    },
-  })
-
-/**
  * Delete station-voice relationship
  */
 export const deleteStationVoicesId = <ThrowOnError extends boolean = true>(
@@ -1891,4 +1653,279 @@ export const putStationVoicesId = <ThrowOnError extends boolean = true>(
       'Content-Type': 'application/json',
       ...options.headers,
     },
+  })
+
+/**
+ * Get the station's bulletin format
+ */
+export const getStationsIdFormat = <ThrowOnError extends boolean = true>(
+  options: Options<GetStationsIdFormatData, ThrowOnError>
+): RequestResult<GetStationsIdFormatResponses, GetStationsIdFormatErrors, ThrowOnError, 'data'> =>
+  (options.client ?? client).get<
+    GetStationsIdFormatResponses,
+    GetStationsIdFormatErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    url: '/api/v1/stations/{id}/format',
+    ...options,
+  })
+
+/**
+ * Replace the station's bulletin format
+ *
+ * Validation errors name the field from the request root, such as
+ * `elements[2].slot` or `bed.first`.
+ *
+ */
+export const putStationsIdFormat = <ThrowOnError extends boolean = true>(
+  options: Options<PutStationsIdFormatData, ThrowOnError>
+): RequestResult<PutStationsIdFormatResponses, PutStationsIdFormatErrors, ThrowOnError, 'data'> =>
+  (options.client ?? client).put<
+    PutStationsIdFormatResponses,
+    PutStationsIdFormatErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    url: '/api/v1/stations/{id}/format',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * List the station assets
+ */
+export const getStationsIdAssets = <ThrowOnError extends boolean = true>(
+  options: Options<GetStationsIdAssetsData, ThrowOnError>
+): RequestResult<GetStationsIdAssetsResponses, GetStationsIdAssetsErrors, ThrowOnError, 'data'> =>
+  (options.client ?? client).get<
+    GetStationsIdAssetsResponses,
+    GetStationsIdAssetsErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    url: '/api/v1/stations/{id}/assets',
+    ...options,
+  })
+
+/**
+ * Delete a station asset
+ */
+export const deleteStationsIdAssetsSlot = <ThrowOnError extends boolean = true>(
+  options: Options<DeleteStationsIdAssetsSlotData, ThrowOnError>
+): RequestResult<
+  DeleteStationsIdAssetsSlotResponses,
+  DeleteStationsIdAssetsSlotErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).delete<
+    DeleteStationsIdAssetsSlotResponses,
+    DeleteStationsIdAssetsSlotErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    url: '/api/v1/stations/{id}/assets/{slot}',
+    ...options,
+  })
+
+/**
+ * Get one station asset
+ */
+export const getStationsIdAssetsSlot = <ThrowOnError extends boolean = true>(
+  options: Options<GetStationsIdAssetsSlotData, ThrowOnError>
+): RequestResult<
+  GetStationsIdAssetsSlotResponses,
+  GetStationsIdAssetsSlotErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).get<
+    GetStationsIdAssetsSlotResponses,
+    GetStationsIdAssetsSlotErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    url: '/api/v1/stations/{id}/assets/{slot}',
+    ...options,
+  })
+
+/**
+ * Create or replace a station asset
+ *
+ * Replacing audio validates the cues against the new recording (422).
+ * Cues are only allowed on kind `sound`.
+ *
+ */
+export const postStationsIdAssetsSlot = <ThrowOnError extends boolean = true>(
+  options: Options<PostStationsIdAssetsSlotData, ThrowOnError>
+): RequestResult<
+  PostStationsIdAssetsSlotResponses,
+  PostStationsIdAssetsSlotErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).post<
+    PostStationsIdAssetsSlotResponses,
+    PostStationsIdAssetsSlotErrors,
+    ThrowOnError,
+    'data'
+  >({
+    ...formDataBodySerializer,
+    responseStyle: 'data',
+    url: '/api/v1/stations/{id}/assets/{slot}',
+    ...options,
+    headers: {
+      'Content-Type': null,
+      ...options.headers,
+    },
+  })
+
+/**
+ * Download a station asset's audio
+ */
+export const getStationsIdAssetsSlotAudio = <ThrowOnError extends boolean = true>(
+  options: Options<GetStationsIdAssetsSlotAudioData, ThrowOnError>
+): RequestResult<
+  GetStationsIdAssetsSlotAudioResponses,
+  GetStationsIdAssetsSlotAudioErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).get<
+    GetStationsIdAssetsSlotAudioResponses,
+    GetStationsIdAssetsSlotAudioErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    url: '/api/v1/stations/{id}/assets/{slot}/audio',
+    ...options,
+  })
+
+/**
+ * List the station-voice assets
+ */
+export const getStationVoicesIdAssets = <ThrowOnError extends boolean = true>(
+  options: Options<GetStationVoicesIdAssetsData, ThrowOnError>
+): RequestResult<
+  GetStationVoicesIdAssetsResponses,
+  GetStationVoicesIdAssetsErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).get<
+    GetStationVoicesIdAssetsResponses,
+    GetStationVoicesIdAssetsErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    url: '/api/v1/station-voices/{id}/assets',
+    ...options,
+  })
+
+/**
+ * Delete a station-voice asset
+ */
+export const deleteStationVoicesIdAssetsSlot = <ThrowOnError extends boolean = true>(
+  options: Options<DeleteStationVoicesIdAssetsSlotData, ThrowOnError>
+): RequestResult<
+  DeleteStationVoicesIdAssetsSlotResponses,
+  DeleteStationVoicesIdAssetsSlotErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).delete<
+    DeleteStationVoicesIdAssetsSlotResponses,
+    DeleteStationVoicesIdAssetsSlotErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    url: '/api/v1/station-voices/{id}/assets/{slot}',
+    ...options,
+  })
+
+/**
+ * Get one station-voice asset
+ */
+export const getStationVoicesIdAssetsSlot = <ThrowOnError extends boolean = true>(
+  options: Options<GetStationVoicesIdAssetsSlotData, ThrowOnError>
+): RequestResult<
+  GetStationVoicesIdAssetsSlotResponses,
+  GetStationVoicesIdAssetsSlotErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).get<
+    GetStationVoicesIdAssetsSlotResponses,
+    GetStationVoicesIdAssetsSlotErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    url: '/api/v1/station-voices/{id}/assets/{slot}',
+    ...options,
+  })
+
+/**
+ * Create or replace a station-voice asset
+ *
+ * Replacing audio validates the cues against the new recording (422).
+ * Cues are only allowed on kind `sound`.
+ *
+ */
+export const postStationVoicesIdAssetsSlot = <ThrowOnError extends boolean = true>(
+  options: Options<PostStationVoicesIdAssetsSlotData, ThrowOnError>
+): RequestResult<
+  PostStationVoicesIdAssetsSlotResponses,
+  PostStationVoicesIdAssetsSlotErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).post<
+    PostStationVoicesIdAssetsSlotResponses,
+    PostStationVoicesIdAssetsSlotErrors,
+    ThrowOnError,
+    'data'
+  >({
+    ...formDataBodySerializer,
+    responseStyle: 'data',
+    url: '/api/v1/station-voices/{id}/assets/{slot}',
+    ...options,
+    headers: {
+      'Content-Type': null,
+      ...options.headers,
+    },
+  })
+
+/**
+ * Download a station-voice asset's audio
+ */
+export const getStationVoicesIdAssetsSlotAudio = <ThrowOnError extends boolean = true>(
+  options: Options<GetStationVoicesIdAssetsSlotAudioData, ThrowOnError>
+): RequestResult<
+  GetStationVoicesIdAssetsSlotAudioResponses,
+  GetStationVoicesIdAssetsSlotAudioErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).get<
+    GetStationVoicesIdAssetsSlotAudioResponses,
+    GetStationVoicesIdAssetsSlotAudioErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    url: '/api/v1/station-voices/{id}/assets/{slot}/audio',
+    ...options,
   })
