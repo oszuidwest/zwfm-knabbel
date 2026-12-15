@@ -1,27 +1,12 @@
 import assert from 'node:assert/strict'
-import { after, before, test } from 'node:test'
-import { createServer } from 'vite'
+import { test } from 'node:test'
+import { createTestServer } from './vite-server.mjs'
 
-let server
-let assessRestore
-let formatWeekdays
-let restoreStory
-let client
-
-before(async () => {
-  server = await createServer({
-    server: { middlewareMode: true, watch: null, ws: false },
-    appType: 'custom',
-  })
-  ;({ assessRestore } = await server.ssrLoadModule('/src/lib/utils/story-restore.ts'))
-  ;({ formatWeekdays } = await server.ssrLoadModule('/src/lib/utils/labels.ts'))
-  ;({ restoreStory } = await server.ssrLoadModule('/src/lib/api/stories.ts'))
-  ;({ client } = await server.ssrLoadModule('/src/lib/api/generated/client.gen.ts'))
-})
-
-after(async () => {
-  await server?.close()
-})
+const server = await createTestServer()
+const { assessRestore } = await server.ssrLoadModule('/src/lib/utils/story-restore.ts')
+const { formatWeekdays } = await server.ssrLoadModule('/src/lib/utils/labels.ts')
+const { restoreStory } = await server.ssrLoadModule('/src/lib/api/stories.ts')
+const { client } = await server.ssrLoadModule('/src/lib/api/generated/client.gen.ts')
 
 // Sunday 11 October 2026.
 const today = '2026-10-11'

@@ -1,30 +1,15 @@
 import assert from 'node:assert/strict'
-import { after, before, test } from 'node:test'
-import { createServer } from 'vite'
+import { test } from 'node:test'
+import { createTestServer } from './vite-server.mjs'
 
-let server
-let sdk
-let api
-let userSchema
-let matchId
-
-before(async () => {
-  server = await createServer({
-    server: { middlewareMode: true, watch: null, ws: false },
-    appType: 'custom',
-  })
-  api = await server.ssrLoadModule('/src/lib/api/client.ts')
-  sdk = await server.ssrLoadModule('/src/lib/api/generated/sdk.gen.ts')
-  ;({ userSchema } = await server.ssrLoadModule('/src/lib/schemas/user.ts'))
-  const { params } = await server.ssrLoadModule('/src/params.ts')
-  matchId = id => !('issues' in params.id['~standard'].validate(id))
-  const { client } = await server.ssrLoadModule('/src/lib/api/generated/client.gen.ts')
-  client.setConfig({ baseUrl: 'https://api.example.test' })
-})
-
-after(async () => {
-  await server?.close()
-})
+const server = await createTestServer()
+const api = await server.ssrLoadModule('/src/lib/api/client.ts')
+const sdk = await server.ssrLoadModule('/src/lib/api/generated/sdk.gen.ts')
+const { userSchema } = await server.ssrLoadModule('/src/lib/schemas/user.ts')
+const { params } = await server.ssrLoadModule('/src/params.ts')
+const matchId = id => !('issues' in params.id['~standard'].validate(id))
+const { client } = await server.ssrLoadModule('/src/lib/api/generated/client.gen.ts')
+client.setConfig({ baseUrl: 'https://api.example.test' })
 
 function problem(status, body) {
   return async () =>

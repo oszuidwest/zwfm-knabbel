@@ -1,29 +1,14 @@
 import assert from 'node:assert/strict'
-import { after, before, test } from 'node:test'
-import { createServer } from 'vite'
+import { test } from 'node:test'
+import { createTestServer } from './vite-server.mjs'
 
-let server
-let render
-let EditorPage
-let NewStory
-let StoryEditForm
-
-before(async () => {
-  server = await createServer({
-    server: { middlewareMode: true, watch: null, ws: false },
-    appType: 'custom',
-  })
-  ;({ render } = await server.ssrLoadModule('svelte/server'))
-  ;({ default: EditorPage } = await server.ssrLoadModule('/tests/fixtures/EditorPage.svelte'))
-  ;({ default: NewStory } = await server.ssrLoadModule('/src/routes/stories/new/+page.svelte'))
-  ;({ default: StoryEditForm } = await server.ssrLoadModule(
-    '/src/routes/stories/[id=id]/edit/StoryEditForm.svelte'
-  ))
-})
-
-after(async () => {
-  await server?.close()
-})
+const server = await createTestServer()
+const { render } = await server.ssrLoadModule('svelte/server')
+const { default: EditorPage } = await server.ssrLoadModule('/tests/fixtures/EditorPage.svelte')
+const { default: NewStory } = await server.ssrLoadModule('/src/routes/stories/new/+page.svelte')
+const { default: StoryEditForm } = await server.ssrLoadModule(
+  '/src/routes/stories/[id=id]/edit/StoryEditForm.svelte'
+)
 
 const voices = [{ id: 3, name: 'Anna' }]
 const noVoiceHint = 'Kies eerst de stem die in de opname te horen is.'

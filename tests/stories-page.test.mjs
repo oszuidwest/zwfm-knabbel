@@ -1,25 +1,13 @@
 import assert from 'node:assert/strict'
-import { after, before, test } from 'node:test'
-import { createServer } from 'vite'
+import { test } from 'node:test'
+import { createTestServer } from './vite-server.mjs'
 
 const sort = 'start_date:desc,created_at:desc,id:desc'
 
-let server
-let load
-
-before(async () => {
-  server = await createServer({
-    server: { middlewareMode: true, watch: null, ws: false },
-    appType: 'custom',
-  })
-  ;({ load } = await server.ssrLoadModule('/src/routes/stories/+page.ts'))
-  const { client } = await server.ssrLoadModule('/src/lib/api/generated/client.gen.ts')
-  client.setConfig({ baseUrl: 'https://api.example.test' })
-})
-
-after(async () => {
-  await server?.close()
-})
+const server = await createTestServer()
+const { load } = await server.ssrLoadModule('/src/routes/stories/+page.ts')
+const { client } = await server.ssrLoadModule('/src/lib/api/generated/client.gen.ts')
+client.setConfig({ baseUrl: 'https://api.example.test' })
 
 async function storiesQuery(search, total = 100) {
   let query
