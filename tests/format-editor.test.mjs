@@ -41,13 +41,13 @@ const renderEditor = (initial, canWrite = true) =>
     .body
 
 test('a station without a format says it makes no bulletins', () => {
-  const html = renderEditor({ revision: 0, format: null })
+  const html = renderEditor({ format: null })
   assert.ok(html.includes('Nog geen formaat: deze zender maakt geen journaals'))
   assert.ok(html.includes('Nog geen blokken'))
 })
 
 test('blocks render in order with keyboard reorder buttons that stop at the edges', () => {
-  const html = renderEditor({ revision: 3, format })
+  const html = renderEditor({ format })
   assert.ok(!html.includes('Nog geen formaat'))
   assert.match(
     html,
@@ -60,7 +60,7 @@ test('blocks render in order with keyboard reorder buttons that stop at the edge
 })
 
 test('without write permission nothing can be changed', () => {
-  const html = renderEditor({ revision: 3, format }, false)
+  const html = renderEditor({ format }, false)
   assert.doesNotMatch(
     html,
     /<button(?=[^>]*aria-label="2\. Stem \(intro\) omhoog")(?![^>]*disabled)/

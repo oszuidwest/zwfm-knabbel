@@ -250,6 +250,12 @@ export const getHealth = <ThrowOnError extends boolean = true>(
  * - If fewer playable stories than story blocks are available: Returns 409
  * `bulletin.no_stories` for none, otherwise `bulletin.insufficient_stories`,
  * with a detail such as "2 playable stories for 3 story blocks"
+ * - If a required asset of the format is missing, an asset has the wrong kind, or the
+ * bed's lead-in needs a mix point its asset lacks: Returns 409 `bulletin.missing_asset`,
+ * with a detail that names the slot and its station or station-voice
+ * - If the format does not fit its audio (a block before the start, a bed that ends
+ * before it starts or cannot backtime, a bulletin over 3600 s): Returns 409
+ * `bulletin.invalid_timing`, with a detail that says why
  * - If a referenced resource disappears during generation: Returns 409 `bulletin.reference_missing`
  *
  * **Concurrency**: Only one bulletin can be generated per station at a time.
@@ -496,9 +502,9 @@ export const putStationsId = <ThrowOnError extends boolean = true>(
 /**
  * Get the station's bulletin format
  *
- * Returns the station's bulletin format and its revision. The format is
- * null and the revision 0 until a format is set; a station without a
- * format makes no bulletins (`bulletin.no_format`).
+ * Returns the station's bulletin format. The format is null until one
+ * is set; a station without a format makes no bulletins
+ * (`bulletin.no_format`).
  *
  */
 export const getStationsIdFormat = <ThrowOnError extends boolean = true>(
@@ -518,13 +524,13 @@ export const getStationsIdFormat = <ThrowOnError extends boolean = true>(
 /**
  * Replace the station's bulletin format
  *
- * Replaces the format whole and raises its revision by one. Besides the
- * document's own rules, every required `station` reference must name an
- * asset of the station, every required `station_voice` reference an
- * asset of each station-voice of the station, and any asset a reference
- * names must be of the kind it plays (`speech` for a voice block,
- * `sound` for a sound block and the bed). Errors name the field from
- * the request root, for example `elements[2].slot`.
+ * Replaces the format whole. Besides the document's own rules, every
+ * required `station` reference must name an asset of the station, every
+ * required `station_voice` reference an asset of each station-voice of
+ * the station, and any asset a reference names must be of the kind it
+ * plays (`speech` for a voice block, `sound` for a sound block and the
+ * bed). Errors name the field from the request root, for example
+ * `elements[2].slot`.
  *
  */
 export const putStationsIdFormat = <ThrowOnError extends boolean = true>(
@@ -1380,7 +1386,7 @@ export const getStationsIdAssets = <ThrowOnError extends boolean = true>(
 /**
  * Remove a station asset
  *
- * Removes the asset and its file. Needs `stations` write permission.
+ * Removes the asset. The daily cleanup removes unreferenced files older than 24 hours. Needs `stations` write permission.
  *
  */
 export const deleteStationsIdAssetsSlot = <ThrowOnError extends boolean = true>(
@@ -1796,7 +1802,7 @@ export const getStationVoicesIdAssets = <ThrowOnError extends boolean = true>(
 /**
  * Remove a station-voice asset
  *
- * Removes the asset and its file. Needs `voices` write permission.
+ * Removes the asset. The daily cleanup removes unreferenced files older than 24 hours. Needs `voices` write permission.
  *
  */
 export const deleteStationVoicesIdAssetsSlot = <ThrowOnError extends boolean = true>(

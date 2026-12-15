@@ -414,7 +414,7 @@ export type Asset = {
    */
   duration_seconds: number
   /**
-   * Where the next element starts over this sound
+   * Where the first block under the bed starts, for a bed whose lead-in uses the mix_point cue
    */
   mix_point: number | null
   /**
@@ -625,21 +625,9 @@ export type StationCreateInput = {
    *
    */
   pause_seconds?: number
-  /**
-   * Optional bulletin format, validated as on PUT
-   * /stations/{id}/format. A new station has no assets or
-   * station-voices yet, so its `station` references can only be
-   * optional. A format starts at revision 1.
-   *
-   */
-  format?: BulletinFormat | null
 }
 
 export type StationFormat = {
-  /**
-   * Counts the successful format writes; 0 before the first
-   */
-  revision: number
   format: BulletinFormat | null
 }
 
@@ -1135,10 +1123,6 @@ export type BulletinResponse = {
    */
   story_count: number
   /**
-   * Station format revision the bulletin was made with; null for bulletins made before formats
-   */
-  format_revision?: number | null
-  /**
    * When the audio file was cleaned up (null means file still exists)
    */
   file_purged_at?: string | null
@@ -1162,6 +1146,7 @@ export type BulletinJob = {
   /**
    * Stable failure code when status is failed: `bulletin.no_format`,
    * `bulletin.no_stories`, `bulletin.insufficient_stories`,
+   * `bulletin.missing_asset`, `bulletin.invalid_timing`,
    * `internal.timeout`, `audio.processing_failed`,
    * `internal.retries_exhausted`, or `internal.generation_failed`
    *
@@ -1204,6 +1189,8 @@ export type BulletinJob = {
  * - `bulletin.no_format` - 409 the station has no bulletin format
  * - `bulletin.no_stories` - 409 no playable stories for the station's story blocks
  * - `bulletin.insufficient_stories` - 409 fewer playable stories than story blocks
+ * - `bulletin.missing_asset` - 409 a required asset of the format is missing, an asset has the wrong kind, or the bed's lead-in needs a mix point its asset lacks
+ * - `bulletin.invalid_timing` - 409 the format does not fit its audio
  * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
  * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - 409 story or voice not ready for TTS.
  * `story.no_voice` also applies to an audio upload.
@@ -1930,7 +1917,7 @@ export type GetPublicBulletinErrors = {
    */
   404: ProblemDetails
   /**
-   * The station has no format (`bulletin.no_format`), too few playable stories for its story blocks (`bulletin.no_stories`, `bulletin.insufficient_stories`), or a referenced resource disappeared during generation (`bulletin.reference_missing`)
+   * The station has no format (`bulletin.no_format`), too few playable stories for its story blocks (`bulletin.no_stories`, `bulletin.insufficient_stories`), a required asset is missing or unusable (`bulletin.missing_asset`), the format does not fit its audio (`bulletin.invalid_timing`), or a referenced resource disappeared during generation (`bulletin.reference_missing`)
    */
   409: ConflictError
   /**
@@ -2371,6 +2358,8 @@ export type PostStationsErrors = {
    * - `bulletin.no_format` - The station has no bulletin format
    * - `bulletin.no_stories` - No playable stories for the station's story blocks
    * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
+   * - `bulletin.missing_asset` - A required asset of the format is missing, an asset has the wrong kind, or the bed's lead-in needs a mix point its asset lacks, for example "Required sound asset \"opener\" of station 1 is missing"
+   * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
@@ -2448,6 +2437,8 @@ export type DeleteStationsIdErrors = {
    * - `bulletin.no_format` - The station has no bulletin format
    * - `bulletin.no_stories` - No playable stories for the station's story blocks
    * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
+   * - `bulletin.missing_asset` - A required asset of the format is missing, an asset has the wrong kind, or the bed's lead-in needs a mix point its asset lacks, for example "Required sound asset \"opener\" of station 1 is missing"
+   * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
@@ -2582,6 +2573,8 @@ export type PutStationsIdErrors = {
    * - `bulletin.no_format` - The station has no bulletin format
    * - `bulletin.no_stories` - No playable stories for the station's story blocks
    * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
+   * - `bulletin.missing_asset` - A required asset of the format is missing, an asset has the wrong kind, or the bed's lead-in needs a mix point its asset lacks, for example "Required sound asset \"opener\" of station 1 is missing"
+   * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
@@ -2663,7 +2656,7 @@ export type GetStationsIdFormatError = GetStationsIdFormatErrors[keyof GetStatio
 
 export type GetStationsIdFormatResponses = {
   /**
-   * The format and its revision
+   * The format
    */
   200: StationFormat
 }
@@ -2729,7 +2722,7 @@ export type PutStationsIdFormatError = PutStationsIdFormatErrors[keyof PutStatio
 
 export type PutStationsIdFormatResponses = {
   /**
-   * The stored format and its new revision
+   * The stored format
    */
   200: StationFormat
 }
@@ -2887,6 +2880,8 @@ export type PostVoicesErrors = {
    * - `bulletin.no_format` - The station has no bulletin format
    * - `bulletin.no_stories` - No playable stories for the station's story blocks
    * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
+   * - `bulletin.missing_asset` - A required asset of the format is missing, an asset has the wrong kind, or the bed's lead-in needs a mix point its asset lacks, for example "Required sound asset \"opener\" of station 1 is missing"
+   * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
@@ -2964,6 +2959,8 @@ export type DeleteVoicesIdErrors = {
    * - `bulletin.no_format` - The station has no bulletin format
    * - `bulletin.no_stories` - No playable stories for the station's story blocks
    * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
+   * - `bulletin.missing_asset` - A required asset of the format is missing, an asset has the wrong kind, or the bed's lead-in needs a mix point its asset lacks, for example "Required sound asset \"opener\" of station 1 is missing"
+   * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
@@ -3107,6 +3104,8 @@ export type PutVoicesIdErrors = {
    * - `bulletin.no_format` - The station has no bulletin format
    * - `bulletin.no_stories` - No playable stories for the station's story blocks
    * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
+   * - `bulletin.missing_asset` - A required asset of the format is missing, an asset has the wrong kind, or the bed's lead-in needs a mix point its asset lacks, for example "Required sound asset \"opener\" of station 1 is missing"
+   * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
@@ -3411,6 +3410,8 @@ export type PostStoriesErrors = {
    * - `bulletin.no_format` - The station has no bulletin format
    * - `bulletin.no_stories` - No playable stories for the station's story blocks
    * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
+   * - `bulletin.missing_asset` - A required asset of the format is missing, an asset has the wrong kind, or the bed's lead-in needs a mix point its asset lacks, for example "Required sound asset \"opener\" of station 1 is missing"
+   * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
@@ -4176,6 +4177,8 @@ export type PatchStoriesIdErrors = {
    * - `bulletin.no_format` - The station has no bulletin format
    * - `bulletin.no_stories` - No playable stories for the station's story blocks
    * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
+   * - `bulletin.missing_asset` - A required asset of the format is missing, an asset has the wrong kind, or the bed's lead-in needs a mix point its asset lacks, for example "Required sound asset \"opener\" of station 1 is missing"
+   * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
@@ -4279,6 +4282,8 @@ export type PutStoriesIdErrors = {
    * - `bulletin.no_format` - The station has no bulletin format
    * - `bulletin.no_stories` - No playable stories for the station's story blocks
    * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
+   * - `bulletin.missing_asset` - A required asset of the format is missing, an asset has the wrong kind, or the bed's lead-in needs a mix point its asset lacks, for example "Required sound asset \"opener\" of station 1 is missing"
+   * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
@@ -4601,6 +4606,8 @@ export type PostUsersErrors = {
    * - `bulletin.no_format` - The station has no bulletin format
    * - `bulletin.no_stories` - No playable stories for the station's story blocks
    * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
+   * - `bulletin.missing_asset` - A required asset of the format is missing, an asset has the wrong kind, or the bed's lead-in needs a mix point its asset lacks, for example "Required sound asset \"opener\" of station 1 is missing"
+   * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
@@ -4678,6 +4685,8 @@ export type DeleteUsersIdErrors = {
    * - `bulletin.no_format` - The station has no bulletin format
    * - `bulletin.no_stories` - No playable stories for the station's story blocks
    * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
+   * - `bulletin.missing_asset` - A required asset of the format is missing, an asset has the wrong kind, or the bed's lead-in needs a mix point its asset lacks, for example "Required sound asset \"opener\" of station 1 is missing"
+   * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
@@ -4821,6 +4830,8 @@ export type PatchUsersIdErrors = {
    * - `bulletin.no_format` - The station has no bulletin format
    * - `bulletin.no_stories` - No playable stories for the station's story blocks
    * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
+   * - `bulletin.missing_asset` - A required asset of the format is missing, an asset has the wrong kind, or the bed's lead-in needs a mix point its asset lacks, for example "Required sound asset \"opener\" of station 1 is missing"
+   * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
@@ -4910,6 +4921,8 @@ export type PutUsersIdErrors = {
    * - `bulletin.no_format` - The station has no bulletin format
    * - `bulletin.no_stories` - No playable stories for the station's story blocks
    * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
+   * - `bulletin.missing_asset` - A required asset of the format is missing, an asset has the wrong kind, or the bed's lead-in needs a mix point its asset lacks, for example "Required sound asset \"opener\" of station 1 is missing"
+   * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
@@ -6094,6 +6107,8 @@ export type PostStationVoicesErrors = {
    * - `bulletin.no_format` - The station has no bulletin format
    * - `bulletin.no_stories` - No playable stories for the station's story blocks
    * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
+   * - `bulletin.missing_asset` - A required asset of the format is missing, an asset has the wrong kind, or the bed's lead-in needs a mix point its asset lacks, for example "Required sound asset \"opener\" of station 1 is missing"
+   * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
@@ -6666,6 +6681,8 @@ export type PutStationVoicesIdErrors = {
    * - `bulletin.no_format` - The station has no bulletin format
    * - `bulletin.no_stories` - No playable stories for the station's story blocks
    * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
+   * - `bulletin.missing_asset` - A required asset of the format is missing, an asset has the wrong kind, or the bed's lead-in needs a mix point its asset lacks, for example "Required sound asset \"opener\" of station 1 is missing"
+   * - `bulletin.invalid_timing` - The format does not fit its audio; the detail says why
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
