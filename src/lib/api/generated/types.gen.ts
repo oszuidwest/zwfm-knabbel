@@ -442,7 +442,7 @@ export type StationInput = {
   max_stories_per_block: number
   /**
    * Pause time in seconds between messages in bulletin. Omitting the
-   * field applies the default of 2 seconds; an explicit 0 disables the
+   * field applies the default of 1 second; an explicit 0 disables the
    * pause.
    *
    */
@@ -842,7 +842,9 @@ export type StoryUpdate = {
    */
   text?: string | null
   /**
-   * Voice ID. Omit or set to null to keep current value unchanged
+   * Omit or send null to keep the current voice. Replacing an assigned voice on a story with audio
+   * returns 409 (`story.voice_locked`). To replace it, send `voice_id` with an upload or forced TTS.
+   *
    */
   voice_id?: number | null
   /**
@@ -1526,6 +1528,15 @@ export type UserUpdateWritable = {
 export type id = number
 
 /**
+ * Voice heard in the new audio. Babbel saves it as the story's voice in the
+ * same write as the audio. The default is the story's voice when processing starts.
+ * Malformed or out-of-range IDs return 422 (`invalid_format`). Unknown IDs
+ * return 422 (`not_found`). Both errors identify `voice_id` in `errors[].field`.
+ *
+ */
+export type audioVoiceId = number
+
+/**
  * Byte-range request (e.g. `bytes=0-1023`). Request conditions are
  * checked first and can return 304 or 412. An `If-Range` that does not
  * match, or a range the server ignores (by default a list of more than
@@ -1753,6 +1764,10 @@ export type GetHealthResponses = {
   200: {
     status?: string
     service?: string
+    /**
+     * The number of active alerts.
+     */
+    alerts?: number
   }
 }
 
@@ -1967,6 +1982,7 @@ export type GetAuthOauthData = {
   query?: {
     /**
      * Frontend URL to redirect to after successful authentication.
+     * Its origin must match the origin of BABBEL_FRONTEND_URL or an entry in BABBEL_ALLOWED_ORIGINS.
      * If not provided, uses BABBEL_FRONTEND_URL environment variable.
      *
      */
@@ -2256,6 +2272,7 @@ export type PostStationsErrors = {
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
+   * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
    */
   409: ConflictError
@@ -2332,6 +2349,7 @@ export type DeleteStationsIdErrors = {
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
+   * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
    */
   409: ConflictError
@@ -2465,6 +2483,7 @@ export type PutStationsIdErrors = {
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
+   * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
    */
   409: ConflictError
@@ -2649,6 +2668,7 @@ export type PostVoicesErrors = {
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
+   * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
    */
   409: ConflictError
@@ -2725,6 +2745,7 @@ export type DeleteVoicesIdErrors = {
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
+   * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
    */
   409: ConflictError
@@ -2867,6 +2888,7 @@ export type PutVoicesIdErrors = {
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
+   * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
    */
   409: ConflictError
@@ -3170,6 +3192,7 @@ export type PostStoriesErrors = {
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
+   * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
    */
   409: ConflictError
@@ -3311,7 +3334,16 @@ export type PostStoriesIdAudioData = {
      */
     id: number
   }
-  query?: never
+  query?: {
+    /**
+     * Voice heard in the new audio. Babbel saves it as the story's voice in the
+     * same write as the audio. The default is the story's voice when processing starts.
+     * Malformed or out-of-range IDs return 422 (`invalid_format`). Unknown IDs
+     * return 422 (`not_found`). Both errors identify `voice_id` in `errors[].field`.
+     *
+     */
+    voice_id?: number
+  }
   url: '/api/v1/stories/{id}/audio'
 }
 
@@ -3341,7 +3373,7 @@ export type PostStoriesIdAudioErrors = {
    */
   408: ProblemDetails
   /**
-   * The story has no voice (`story.no_voice`). Assign one first.
+   * The story has no voice and no `voice_id` is given (`story.no_voice`), or its voice was deleted meanwhile (`story.reference_missing`).
    */
   409: ConflictError
   /**
@@ -3412,6 +3444,14 @@ export type PostStoriesIdTtsData = {
      *
      */
     force?: boolean
+    /**
+     * Voice heard in the new audio. Babbel saves it as the story's voice in the
+     * same write as the audio. The default is the story's voice when processing starts.
+     * Malformed or out-of-range IDs return 422 (`invalid_format`). Unknown IDs
+     * return 422 (`not_found`). Both errors identify `voice_id` in `errors[].field`.
+     *
+     */
+    voice_id?: number
   }
   url: '/api/v1/stories/{id}/tts'
 }
@@ -3433,10 +3473,11 @@ export type PostStoriesIdTtsErrors = {
    * The story or its voice is not ready for TTS. `code` is one of:
    * - `story.audio_exists` - the story already has audio; retry with `?force=true` to overwrite it
    * - `story.no_text` - the story has no text
-   * - `story.no_voice` - the story has no voice assigned
+   * - `story.no_voice` - the story has no voice assigned and no `voice_id` is given
    * - `voice.no_elevenlabs_id` - the voice has no ElevenLabs voice ID configured
    * - `voice.elevenlabs_not_found` - ElevenLabs does not know the configured voice ID
    * - `story.tts_text_too_long` - the story text with the style prefix is over the ElevenLabs limit
+   * - `story.reference_missing` - the voice was deleted during generation
    *
    */
   409: ConflictError
@@ -3834,7 +3875,9 @@ export type PatchStoriesIdData = {
      */
     text?: string | null
     /**
-     * Voice ID. Omit or set to null to keep current value unchanged
+     * Omit or send null to keep the current voice. Replacing an assigned voice on a story with audio
+     * returns 409 (`story.voice_locked`). To replace it, send `voice_id` with an upload or forced TTS.
+     *
      */
     voice_id?: number | null
     /**
@@ -3914,6 +3957,7 @@ export type PatchStoriesIdErrors = {
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
+   * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
    */
   409: ConflictError
@@ -4016,6 +4060,7 @@ export type PutStoriesIdErrors = {
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
+   * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
    */
   409: ConflictError
@@ -4337,6 +4382,7 @@ export type PostUsersErrors = {
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
+   * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
    */
   409: ConflictError
@@ -4413,6 +4459,7 @@ export type DeleteUsersIdErrors = {
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
+   * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
    */
   409: ConflictError
@@ -4555,6 +4602,7 @@ export type PatchUsersIdErrors = {
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
+   * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
    */
   409: ConflictError
@@ -4643,6 +4691,7 @@ export type PutUsersIdErrors = {
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
+   * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
    */
   409: ConflictError
@@ -5461,6 +5510,7 @@ export type PostStationVoicesErrors = {
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
+   * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
    */
   409: ConflictError
@@ -5645,6 +5695,7 @@ export type PostStationVoicesIdAudioErrors = {
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
+   * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
    */
   409: ConflictError
@@ -5898,6 +5949,7 @@ export type PostStationVoicesIdIntroErrors = {
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
+   * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
    */
   409: ConflictError
@@ -6151,6 +6203,7 @@ export type PostStationVoicesIdOutroErrors = {
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
+   * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
    */
   409: ConflictError
@@ -6358,6 +6411,7 @@ export type PutStationVoicesIdErrors = {
    * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
+   * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
    */
   409: ConflictError
