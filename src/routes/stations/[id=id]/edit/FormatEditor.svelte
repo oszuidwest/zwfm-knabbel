@@ -6,7 +6,7 @@
   import { ChevronLeft, ChevronRight, Check, Plus, Trash2 } from '#lib/components/icons.js'
   import { MaybeTooltip } from '#lib/components/ui/index.js'
   import { toast } from '#lib/stores/toast.js'
-  import { confirmLeave } from '#lib/utils/routes.js'
+  import { confirmLeave, resolveInternalHref } from '#lib/utils/routes.js'
   import {
     MAX_ELEMENTS,
     MAX_STORIES,
@@ -77,6 +77,9 @@
     saving = true
     try {
       const result = await putStationsIdFormat({ path: { id: stationId }, body })
+      // Babbel fills in defaults, so the editor continues from what it stored.
+      elements = structuredClone(result.format?.elements ?? [])
+      bed = structuredClone(result.format?.bed ?? null)
       saved = snapshot(result)
       hasFormat = result.format !== null
       errors = {}
@@ -89,9 +92,10 @@
     }
   }
 
+  // An expired session moves to the login page and must not be held up.
   confirmLeave(
     'Het formaat heeft wijzigingen die niet zijn opgeslagen. Pagina verlaten?',
-    () => dirty
+    to => dirty && to?.pathname !== resolveInternalHref('/login')
   )
 </script>
 
@@ -112,7 +116,7 @@
   labelText: string,
   value: number | null | undefined,
   set: (v: number | undefined) => void,
-  attrs: { min?: number; max?: number; step?: number; placeholder?: string }
+  attrs: { min?: number; max?: number; step?: number | 'any'; placeholder?: string }
 )}
   <label class="space-y-1">
     <span class="text-sm font-medium">{labelText}</span>
@@ -249,11 +253,11 @@
           {:else if element.type === 'gap'}
             {@render numberField('Duur (s)', element.duration, v => (element.duration = v), {
               min: 0,
-              step: 0.1,
+              step: 'any',
             })}
           {/if}
           {@render numberField('Verschuiving (s)', element.offset, v => (element.offset = v), {
-            step: 0.1,
+            step: 'any',
             placeholder: 'standaard',
           })}
         </div>
@@ -342,13 +346,13 @@
             'Aanloop (s)',
             bed.lead_in.seconds,
             v => bed && (bed.lead_in = { seconds: v }),
-            { min: 0, step: 0.1 }
+            { min: 0, step: 'any' }
           )}
         {/if}
         {@render numberField('Volume (dB)', bed.gain, v => bed && (bed.gain = v), {
           min: -60,
           max: 12,
-          step: 0.5,
+          step: 'any',
         })}
         <label class="flex items-center gap-2 self-end pb-1">
           <input
@@ -376,7 +380,7 @@
             'Uitfaden (s)',
             bed.fade_seconds,
             v => bed && (bed.fade_seconds = v ?? null),
-            { min: 0, step: 0.1, placeholder: 'standaard van de audio' }
+            { min: 0, step: 'any', placeholder: 'standaard van de audio' }
           )}
         {/if}
       </div>

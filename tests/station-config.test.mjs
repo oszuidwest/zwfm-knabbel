@@ -161,13 +161,24 @@ test('replacing speech keeps the slot and sends no cues', async () => {
   assert.equal(list.assets[0].duration_seconds, 4)
 })
 
-test('an upload without a valid slot or file is not sent', async () => {
-  const { config, calls } = setup()
-  config.assets.edit()
-  config.assets.draft.slot = 'Jingle 2'
-  await config.assets.upload()
+test('an upload without a valid, new slot or a file is not sent', async () => {
+  const { config, calls } = setup(undefined, linkedCard([jingle]))
+  const list = config.assets
+  list.edit()
+  list.draft.slot = 'Jingle 2'
+  await list.upload()
+  assert.deepEqual(Object.keys(list.errors).sort(), ['audio', 'slot'])
+
+  // Adding must not replace an existing slot behind the operator's back.
+  list.draft.slot = 'jingle'
+  list.selectFile(wav('j.wav'))
+  await list.upload()
+  assert.equal(list.errors.slot, 'Dit slot bestaat al, gebruik Vervang')
+
+  // A rejected file drops the one chosen before.
+  list.selectFile(new File(['x'], 'a.pdf', { type: 'application/pdf' }))
+  assert.equal(list.draft.file, null)
   assert.deepEqual(calls, [])
-  assert.deepEqual(Object.keys(config.assets.errors).sort(), ['audio', 'slot'])
 })
 
 test('a rejected upload keeps the form and shows the field errors', async () => {

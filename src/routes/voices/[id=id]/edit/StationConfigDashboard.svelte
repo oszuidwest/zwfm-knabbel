@@ -82,7 +82,7 @@
           {#if config.assets}
             <AssetManager
               list={config.assets}
-              {disabled}
+              disabled={locked}
             />
           {/if}
         </div>

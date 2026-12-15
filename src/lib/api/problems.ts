@@ -138,6 +138,10 @@ function describeShortage(detail: string | undefined): string {
 export function describeProblemCode(code: string | undefined, detail?: string): string | undefined {
   if (!code) return undefined
   if (code === 'bulletin.insufficient_stories') return describeShortage(detail)
+  // Babbel 2.0 gives the block count for zero stories too.
+  if (code === 'bulletin.no_stories' && detail && /story blocks?$/.test(detail)) {
+    return describeShortage(detail)
+  }
   return problemMessages[code] ?? problemSuffixMessages[code.slice(code.lastIndexOf('.') + 1)]
 }
 

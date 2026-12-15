@@ -115,7 +115,7 @@ test('the saved document keeps only the fields of each block type', () => {
       gain: 0,
       loop: false,
       end: 'cut',
-      fade_seconds: null,
+      fade_seconds: 3,
     },
   })
   assert.deepEqual(toFormat(elements, { ...bed, end: 'fade', lead_in: { cue: 'mix_point' } }).bed, {
@@ -124,6 +124,7 @@ test('the saved document keeps only the fields of each block type', () => {
     fade_seconds: 3,
     lead_in: { cue: 'mix_point' },
   })
+  assert.equal(toFormat(elements, { ...bed, fade_seconds: undefined }).bed.fade_seconds, null)
   assert.equal(toFormat([], null).bed, null)
 })
 

@@ -142,7 +142,11 @@
           class={['file-input w-full file-input-sm', list.errors.audio && 'file-input-error']}
           aria-invalid={list.errors.audio ? true : undefined}
           aria-describedby={list.errors.audio ? `${prefix}-audio-error` : undefined}
-          onchange={e => list.selectFile(e.currentTarget.files?.[0] ?? null)}
+          onchange={e => {
+            list.selectFile(e.currentTarget.files?.[0] ?? null)
+            // A rejected file must not stay visible in the picker.
+            if (!list.draft?.file) e.currentTarget.value = ''
+          }}
           disabled={locked}
         />
         {@render error(`${prefix}-audio`, 'audio')}
@@ -156,7 +160,7 @@
               <input
                 type="number"
                 min="0"
-                step="0.1"
+                step="any"
                 class={['input w-full input-sm', list.errors[cue] && 'input-error']}
                 bind:value={draft[cue]}
                 aria-invalid={list.errors[cue] ? true : undefined}

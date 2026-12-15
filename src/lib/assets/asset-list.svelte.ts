@@ -73,7 +73,7 @@ export function createAssetList(
     if (!list.draft) return
     const problem = file && audioFileProblem(file)
     if (problem) toast.warning(problem)
-    else list.draft.file = file
+    list.draft.file = problem ? null : file
   }
 
   async function upload(): Promise<void> {
@@ -82,6 +82,8 @@ export function createAssetList(
     const errors: Record<string, string> = {}
     if (!SLOT_PATTERN.test(draft.slot)) {
       errors.slot = 'Kleine letters, cijfers en _, beginnend met een letter'
+    } else if (!draft.replacing && list.assets.some(a => a.slot === draft.slot)) {
+      errors.slot = 'Dit slot bestaat al, gebruik Vervang'
     }
     if (!draft.file) errors.audio = 'Kies een audiobestand'
     list.errors = errors

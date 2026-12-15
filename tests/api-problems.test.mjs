@@ -158,6 +158,14 @@ test('a shortage keeps its counts and a missing format says so, from a 409 or a 
       'Te weinig berichten met audio voor alle berichtblokken (Anna: too few)',
     ],
     [{ error_code: 'bulletin.no_format' }, 'Nog geen formaat: deze zender maakt geen journaals'],
+    [
+      { error_code: 'bulletin.no_stories', error_detail: '0 playable stories for 3 story blocks' },
+      'Te weinig berichten: 0 met audio voor 3 berichtblokken',
+    ],
+    [
+      { error_code: 'bulletin.no_stories', error_detail: 'no stories' },
+      'Geen actieve berichten met audio voor deze zender',
+    ],
   ]) {
     const fetch = t.mock.fn(async () => Response.json({ ...job, ...failed }, { status: 202 }))
     const { client } = await server.ssrLoadModule('/src/lib/api/generated/client.gen.ts')

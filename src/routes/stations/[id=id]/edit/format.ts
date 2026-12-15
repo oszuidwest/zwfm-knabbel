@@ -99,7 +99,7 @@ export function toFormat(elements: FormatElement[], bed: FormatBed | null): Form
     bed: bed && {
       ...bed,
       lead_in: bed.lead_in.cue ? { cue: 'mix_point' } : { seconds: bed.lead_in.seconds ?? 0 },
-      fade_seconds: bed.end === 'fade' && finite(bed.fade_seconds) ? bed.fade_seconds : null,
+      fade_seconds: finite(bed.fade_seconds) ? bed.fade_seconds : null,
     },
   }
 }
