@@ -2,7 +2,12 @@
   import { goto } from '$app/navigation'
   import { getFieldErrors, getUploadFailure, notifyMutationError } from '#lib/api/client.js'
   import { storySchema, type StoryFormData } from '#lib/schemas/story.js'
-  import { postStories, postStoriesIdAudio, postStoriesIdTts } from '#lib/api/generated/sdk.gen.js'
+  import {
+    postStories,
+    postStoriesIdAudio,
+    postStoriesIdTts,
+    putStoriesId,
+  } from '#lib/api/generated/sdk.gen.js'
   import { toStoryApiFormat } from '#lib/api/stories.js'
   import { getAuthContext } from '#lib/stores/auth.svelte.js'
   import { toast } from '#lib/stores/toast.js'
@@ -18,6 +23,8 @@
   let audioFile = $state<File | null>(null)
   // A take still being recorded would be lost by saving now.
   let recording = $state(false)
+  // Set when the story was created but its audio upload failed; saving again updates it.
+  let storyId: number | undefined
 
   const today = toLocalDateString()
   const nextMonth = toLocalDateString(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000))
@@ -69,7 +76,10 @@
     }
 
     try {
-      const story = await postStories({ body: toStoryApiFormat(result.data) })
+      const body = toStoryApiFormat(result.data)
+      const story = storyId
+        ? await putStoriesId({ path: { id: storyId }, body })
+        : await postStories({ body })
 
       if (generateAudio && story.id) {
         try {
@@ -90,8 +100,8 @@
           if (reason) {
             toast.warning(`Bericht aangemaakt, maar audio upload mislukt: ${reason}`)
           }
-          // Open the saved story so the user can retry the upload.
-          await goto(resolveInternalHref(`/stories/${story.id}/edit`))
+          // Keep the form and its audio, so saving again retries the upload.
+          storyId = story.id
           return
         }
       }
