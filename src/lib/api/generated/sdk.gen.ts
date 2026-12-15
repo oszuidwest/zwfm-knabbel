@@ -211,7 +211,7 @@ export type Options<
 /**
  * Health check endpoint
  *
- * This endpoint does a check of the API process and the database connection.
+ * This endpoint does a check of the API process and the database connection. It also counts the active alerts; an active alert does not change the status code.
  */
 export const getHealth = <ThrowOnError extends boolean = true>(
   options?: Options<GetHealthData, ThrowOnError>
@@ -738,7 +738,8 @@ export const getStoriesIdAudio = <ThrowOnError extends boolean = true>(
  * Errors:
  * - 400: the body is not valid multipart form data (`request`, `invalid_format`).
  * - 408: the upload did not complete within the time limit.
- * - 409: the story has no voice (`story.no_voice`). Assign one first.
+ * - 409: the story has no voice and no `voice_id` is given (`story.no_voice`),
+ * or its voice was deleted while the file was processed (`story.reference_missing`).
  * - 413: the file is larger than 100 MB.
  * - 422: the `audio` file is missing (`required`), has an unsupported
  * extension (`unsupported`), cannot be decoded as audio
@@ -773,7 +774,6 @@ export const postStoriesIdAudio = <ThrowOnError extends boolean = true>(
  * Generate story audio via text-to-speech
  *
  * Generates audio for a story using the ElevenLabs text-to-speech API.
- * Requires the story to have text content and a voice with an ElevenLabs voice ID configured.
  * The generated audio is stored as the story audio. If the story already has audio,
  * the request fails unless `force=true` is provided, in which case the existing
  * story audio is replaced.
@@ -789,8 +789,7 @@ export const postStoriesIdAudio = <ThrowOnError extends boolean = true>(
  * - TTS must be enabled (BABBEL_ELEVENLABS_API_KEY configured)
  * - The `tts_settings` singleton row must exist
  * - Story must have non-empty `text`
- * - Story must have a `voice_id` assigned
- * - The assigned voice must have an `elevenlabs_voice_id` configured
+ * - The requested or assigned voice must have an `elevenlabs_voice_id` configured
  *
  * **Audio pipeline:** ElevenLabs returns Opus (`opus_48000_128`) → converted to 48kHz mono WAV → stored as story audio.
  *
