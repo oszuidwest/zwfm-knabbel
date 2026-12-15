@@ -139,15 +139,19 @@ export function getUploadFailure(error: unknown): string | undefined {
   )
 }
 
-/** Reads every page of a Babbel list, which returns 20 items unless asked for up to 100. */
-export async function getAllPages<T>(
+/**
+ * Reads every page of a Babbel list, which returns 20 items unless asked for up to 100.
+ * An item shifted onto the next page by an insert while paging is kept once.
+ */
+export async function getAllPages<T extends { id: number }>(
   getPage: (query: { limit: number; offset: number }) => Promise<{ data: T[]; total: number }>
 ): Promise<T[]> {
-  const items: T[] = []
-  for (;;) {
-    const { data, total } = await getPage({ limit: 100, offset: items.length })
-    items.push(...data)
-    if (!data.length || items.length >= total) return items
+  const items = new Map<number, T>()
+  for (let offset = 0; ;) {
+    const { data, total } = await getPage({ limit: 100, offset })
+    for (const item of data) items.set(item.id, item)
+    offset += data.length
+    if (!data.length || offset >= total) return [...items.values()]
   }
 }
 

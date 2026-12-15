@@ -101,8 +101,8 @@ test('out-of-range pages redirect to the last remaining page', async () => {
 })
 
 test('forms and filters list every voice and station, not only the first page', async () => {
-  // Babbel's paging: 20 items by default, at most 100 per request. The total counts one item
-  // deleted while paging, which must not keep the loader asking for more.
+  // Babbel's paging: 20 items by default, at most 100 per request. Each later page starts one
+  // item early, as after an insert while paging, and the total counts one item more than exist.
   let asked
   const fetch = async request => {
     const url = new URL(request.url)
@@ -113,8 +113,11 @@ test('forms and filters list every voice and station, not only the first page', 
     const offset = Number(url.searchParams.get('offset') ?? 0)
     const limit = Number(url.searchParams.get('limit') ?? 20)
     if (limit > 100) return Response.json({}, { status: 422 })
-    const ids = Array.from({ length: 101 }, (_, i) => i + 1).slice(offset, offset + limit)
-    return Response.json({ data: ids.map(id => ({ id })), total: 102 })
+    const ids = Array.from({ length: 101 }, (_, i) => i + 1).slice(
+      offset && offset - 1,
+      offset + limit - 1
+    )
+    return Response.json({ data: ids.map(id => ({ id })), total: 103 })
   }
   const permissions = { stories: ['read', 'write'], bulletins: ['read', 'generate'] }
   const user = { permissions: { ...permissions, voices: ['read'], stations: ['read'] } }
