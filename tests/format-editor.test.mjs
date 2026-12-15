@@ -138,11 +138,15 @@ test('a rejected PUT puts each field error at its block, the bed or the format',
           {
             status: 422,
             errors: [
-              { field: 'elements[2].slot', code: 'not_found', message: 'no asset' },
+              {
+                field: 'elements[2].slot',
+                code: 'not_found',
+                message: 'the station has no "jingle" asset',
+              },
               { field: 'elements[2].offset', code: 'invalid_type', message: 'x' },
-              { field: 'elements[0]', code: 'duplicate', message: 'x' },
-              { field: 'bed.first', code: 'invalid_choice', message: 'x' },
-              { field: 'elements', code: 'too_short', message: 'x' },
+              { field: 'elements[0].id', code: 'duplicate', message: 'x' },
+              { field: 'bed.first', code: 'not_found', message: 'x' },
+              { field: 'elements', code: 'required', message: 'x' },
             ],
           },
           { status: 422, headers: { 'Content-Type': 'application/problem+json' } }
@@ -154,10 +158,10 @@ test('a rejected PUT puts each field error at its block, the bed or the format',
     )
   const { blocks, bed, other } = groupFormatErrors(api.getFieldErrors(err))
   assert.deepEqual(blocks.get(2), [
-    ['Slot', 'Bestaat niet (meer)'],
+    ['Slot', 'the station has no "jingle" asset'],
     ['Verschuiving', 'Ongeldig type'],
   ])
-  assert.deepEqual(blocks.get(0), [['', 'Dubbele invoer']])
-  assert.deepEqual(bed, [['Eerste blok', 'Ongeldige keuze']])
-  assert.deepEqual(other, [['Blokken', 'Te kort']])
+  assert.deepEqual(blocks.get(0), [['ID', 'Dubbele invoer']])
+  assert.deepEqual(bed, [['Eerste blok', 'Bestaat niet (meer)']])
+  assert.deepEqual(other, [['Blokken', 'Verplicht']])
 })

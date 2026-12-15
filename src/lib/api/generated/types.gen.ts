@@ -402,6 +402,70 @@ export type AuditActionFilter =
 export type AudioUploadFile = Blob | File
 
 /**
+ * A named recording of a station or station-voice. Cues are seconds
+ * into the file and are null when unset; only a sound has cues.
+ *
+ */
+export type Asset = {
+  slot: string
+  kind: AssetKind
+  /**
+   * Length of the processed audio
+   */
+  duration_seconds: number
+  /**
+   * Where the next element starts over this sound
+   */
+  mix_point: number | null
+  /**
+   * Start of the loop region; set together with loop_end
+   */
+  loop_start: number | null
+  /**
+   * End of the loop region; the ending runs from here to the end of the file
+   */
+  loop_end: number | null
+  /**
+   * Default fade of this sound as a bed
+   */
+  fade_seconds: number | null
+  audio_url: string
+  updated_at: string
+}
+
+/**
+ * `speech` is processed like story audio (mono, -16 LUFS); `sound`
+ * keeps its stereo level.
+ *
+ */
+export type AssetKind = 'speech' | 'sound'
+
+export type AssetList = {
+  data: Array<Asset>
+}
+
+export type AssetUpload = {
+  audio: AudioUploadFile
+  kind: AssetKind
+  /**
+   * Seconds; at most the length of the converted audio. Sound only.
+   */
+  mix_point?: number
+  /**
+   * Seconds; below loop_end. Sound only.
+   */
+  loop_start?: number
+  /**
+   * Seconds; at most the length of the converted audio. Sound only.
+   */
+  loop_end?: number
+  /**
+   * Default fade in seconds. Sound only.
+   */
+  fade_seconds?: number
+}
+
+/**
  * Confirmation message
  */
 export type MessageResponse = {
@@ -414,74 +478,6 @@ export type MessageResponse = {
 export type IDMessageResponse = {
   id: number
   message: string
-}
-
-export type AssetKind = 'speech' | 'sound'
-
-export type Asset = {
-  slot: string
-  kind: AssetKind
-  duration_seconds: number
-  mix_point: number | null
-  loop_start: number | null
-  loop_end: number | null
-  fade_seconds: number | null
-  audio_url: string
-  updated_at: string
-}
-
-export type AssetsListResponse = {
-  data: Array<Asset>
-}
-
-export type AssetUpload = {
-  audio: AudioUploadFile
-  kind: AssetKind
-  mix_point?: number
-  loop_start?: number
-  loop_end?: number
-  fade_seconds?: number
-}
-
-export type AssetScope = 'station' | 'station_voice'
-
-export type FormatElement = {
-  id: string
-  type: 'story' | 'voice' | 'sound' | 'gap'
-  scope?: AssetScope
-  slot?: string
-  required?: boolean
-  duration?: number
-  offset?: number
-}
-
-export type LeadIn = {
-  seconds?: number
-  cue?: 'mix_point'
-}
-
-export type FormatBed = {
-  scope: AssetScope
-  slot: string
-  required?: boolean
-  first: string
-  last: string
-  lead_in: LeadIn
-  gain?: number
-  loop?: boolean
-  end: 'cut' | 'fade' | 'backtime'
-  fade_seconds?: number | null
-}
-
-export type Format = {
-  version: 1
-  elements: Array<FormatElement>
-  bed?: FormatBed | null
-}
-
-export type StationFormat = {
-  revision: number
-  format: Format | null
 }
 
 export type Station = {
@@ -617,8 +613,128 @@ export type PronunciationRulesUpdate = {
   rules: Array<PronunciationRuleInput>
 }
 
+export type StationCreateInput = {
+  /**
+   * Unique station name (must be unique across all stations)
+   */
+  name: string
+  /**
+   * Pause time in seconds between messages in bulletin. Omitting the
+   * field applies the default of 1 second; an explicit 0 disables the
+   * pause.
+   *
+   */
+  pause_seconds?: number
+  /**
+   * Optional bulletin format, validated as on PUT
+   * /stations/{id}/format. A new station has no assets or
+   * station-voices yet, so its `station` references can only be
+   * optional. A format starts at revision 1.
+   *
+   */
+  format?: BulletinFormat | null
+}
+
+export type StationFormat = {
+  /**
+   * Counts the successful format writes; 0 before the first
+   */
+  revision: number
+  format: BulletinFormat | null
+}
+
 /**
- * Represents the relationship between a station and voice with station-specific jingle configuration
+ * A station's bulletin: its blocks in playback order and an optional
+ * bed. Every story block must be filled from the station's eligible
+ * stories, so the number of story blocks is the number of playable
+ * stories a bulletin needs. Each block starts at the preceding block's
+ * end plus its `offset`; without an offset, the station's
+ * `pause_seconds` separates two adjacent spoken blocks (voice or
+ * story) and nothing else is added. A missing optional asset skips its
+ * block before the times are set.
+ *
+ */
+export type BulletinFormat = {
+  version: 1
+  /**
+   * At most 50 elements, of which 1 to 20 story blocks
+   */
+  elements: Array<FormatElement>
+  bed?: FormatBed | null
+}
+
+export type FormatElement = {
+  /**
+   * Unique within the format
+   */
+  id: string
+  /**
+   * `story` plays one selected story, `voice` a speech asset, `sound`
+   * a sound asset and `gap` `duration` seconds of silence.
+   *
+   */
+  type: 'story' | 'voice' | 'sound' | 'gap'
+  /**
+   * Voice and sound only. `station_voice` resolves on the bulletin's station-voice.
+   */
+  scope?: 'station' | 'station_voice'
+  /**
+   * Voice and sound only
+   */
+  slot?: string
+  /**
+   * Voice and sound only. A missing optional asset is skipped.
+   */
+  required?: boolean
+  /**
+   * Gap only, in seconds
+   */
+  duration?: number
+  /**
+   * Seconds after the preceding block's end; negative overlaps it
+   */
+  offset?: number
+}
+
+export type FormatBed = {
+  scope: 'station' | 'station_voice'
+  slot: string
+  /**
+   * A missing optional bed gives a dry bulletin
+   */
+  required?: boolean
+  /**
+   * ID of the first anchored block
+   */
+  first: string
+  /**
+   * ID of the last anchored block, not before `first`
+   */
+  last: string
+  /**
+   * Time from the bed's start to its first anchor, in seconds or as the asset's `mix_point` cue
+   */
+  lead_in: {
+    seconds?: number
+    cue?: 'mix_point'
+  }
+  /**
+   * In dB
+   */
+  gain?: number
+  /**
+   * Repeat the asset's marked loop as needed
+   */
+  loop?: boolean
+  end: 'cut' | 'fade' | 'backtime'
+  /**
+   * Fade length; null uses the asset's default, 0 cuts
+   */
+  fade_seconds?: number | null
+}
+
+/**
+ * Links a station to a voice; its audio lives in the station-voice assets
  */
 export type StationVoice = {
   /**
@@ -647,7 +763,6 @@ export type StationVoice = {
 
 /**
  * Station-voice relationship creation schema for JSON API.
- * Jingle audio file must be uploaded separately via POST /station-voices/{id}/audio.
  *
  */
 export type StationVoiceCreate = {
@@ -666,20 +781,15 @@ export type StationVoiceCreate = {
  * All fields are optional - only provided fields will be updated. Null is treated as omit.
  * At least one non-null field must be provided; an object containing only
  * null values is rejected.
- * Jingle audio file must be uploaded separately via POST /station-voices/{id}/audio.
  *
  */
 export type StationVoiceUpdate = {
   /**
-   * New station ID (optional). Cannot change while the station-voice has a
-   * jingle, intro or outro (409); sending the current value is accepted.
-   *
+   * New station ID (optional)
    */
   station_id?: number | null
   /**
-   * New voice ID (optional). Cannot change while the station-voice has a
-   * jingle, intro or outro (409); sending the current value is accepted.
-   *
+   * New voice ID (optional)
    */
   voice_id?: number | null
 }
@@ -1025,6 +1135,10 @@ export type BulletinResponse = {
    */
   story_count: number
   /**
+   * Station format revision the bulletin was made with; null for bulletins made before formats
+   */
+  format_revision?: number | null
+  /**
    * When the audio file was cleaned up (null means file still exists)
    */
   file_purged_at?: string | null
@@ -1046,8 +1160,8 @@ export type BulletinJob = {
    */
   bulletin_id: number | null
   /**
-   * Stable failure code when status is failed: `bulletin.no_stories`,
-   * `bulletin.insufficient_stories`, `bulletin.no_format`,
+   * Stable failure code when status is failed: `bulletin.no_format`,
+   * `bulletin.no_stories`, `bulletin.insufficient_stories`,
    * `internal.timeout`, `audio.processing_failed`,
    * `internal.retries_exhausted`, or `internal.generation_failed`
    *
@@ -1087,12 +1201,12 @@ export type BulletinJob = {
  * - `{resource}.has_dependencies` - 409 cannot delete, has dependent resources
  * - `{resource}.reference_missing` - 409 a referenced resource was deleted while the request ran
  * - `user.last_admin` - 409 cannot delete, demote or suspend the last active admin user
- * - `bulletin.no_stories` - 409 no active stories for bulletin generation
+ * - `bulletin.no_format` - 409 the station has no bulletin format
+ * - `bulletin.no_stories` - 409 no playable stories for the station's story blocks
+ * - `bulletin.insufficient_stories` - 409 fewer playable stories than story blocks
  * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
  * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - 409 story or voice not ready for TTS.
  * `story.no_voice` also applies to an audio upload.
- * - `stationvoice.jingle_locked` - 409 `station_id` or `voice_id` cannot change while the station-voice has a jingle, intro or outro
- * - `stationvoice.pair_changed` - 409 the station-voice moved to another station or voice while its jingle, intro or outro upload ran
  * - `tts.upstream_failed` - 502 ElevenLabs could not be reached, failed, rejected the request or returned silent or undecodable audio
  * (503 when ElevenLabs rejects the API credentials)
  * - `audio.processing_failed` - 500 FFmpeg processing error
@@ -1196,12 +1310,12 @@ export type FieldError = {
    * upload file extension, or in `PATCH /stories/{id}` a story field
    * other than `status` without a restore, or a soft delete with
    * another field
-   * - `silent_audio` - uploaded story audio or a station-voice intro or
-   * outro is silent, below -50 LUFS, or shorter than 100 ms after
-   * silence trimming; `field` is `audio`, `intro` or `outro`
+   * - `silent_audio` - uploaded story or speech asset audio is silent, below
+   * -50 LUFS, or shorter than 100 ms after silence trimming; `field`
+   * is `audio`
    * - `undecodable_audio` - the uploaded file is not audio that FFmpeg
    * can decode, such as a corrupt, empty or non-audio file; `field` is
-   * `audio`, `jingle`, `intro` or `outro`
+   * `audio`
    *
    */
   code:
@@ -1519,6 +1633,13 @@ export type UserUpdateWritable = {
 export type id = number
 
 /**
+ * Slot name. A slot that does not match the pattern is rejected with
+ * 422 (`errors[].field` is `slot`, code `invalid_format`).
+ *
+ */
+export type assetSlot = string
+
+/**
  * Voice heard in the new audio. Babbel saves it as the story's voice in the
  * same write as the audio. The default is the story's voice when processing starts.
  * Malformed or out-of-range IDs return 422 (`invalid_format`). Unknown IDs
@@ -1526,8 +1647,6 @@ export type id = number
  *
  */
 export type audioVoiceId = number
-
-export type assetSlot = string
 
 /**
  * Byte-range request (e.g. `bytes=0-1023`). Request conditions are
@@ -1708,7 +1827,7 @@ export type bulletinFilter = {
 }
 
 /**
- * Typed station-voice filters. Use `has_audio` to filter by audio presence.
+ * Typed station-voice filters using `filter[field]` or `filter[field][operator]`.
  */
 export type stationVoiceFilter = {
   id?: IntegerFilter
@@ -1811,7 +1930,7 @@ export type GetPublicBulletinErrors = {
    */
   404: ProblemDetails
   /**
-   * The station has no eligible stories (`bulletin.no_stories`), or a referenced resource disappeared during generation (`bulletin.reference_missing`)
+   * The station has no format (`bulletin.no_format`), too few playable stories for its story blocks (`bulletin.no_stories`, `bulletin.insufficient_stories`), or a referenced resource disappeared during generation (`bulletin.reference_missing`)
    */
   409: ConflictError
   /**
@@ -2216,7 +2335,7 @@ export type GetStationsResponses = {
 export type GetStationsResponse = GetStationsResponses[keyof GetStationsResponses]
 
 export type PostStationsData = {
-  body: StationInput
+  body: StationCreateInput
   path?: never
   query?: never
   url: '/api/v1/stations'
@@ -2249,11 +2368,11 @@ export type PostStationsErrors = {
    * - `{resource}.has_dependencies` - Resource has dependencies that prevent deletion
    * - `{resource}.reference_missing` - A referenced resource was deleted while the request ran; reload and retry
    * - `user.last_admin` - The last active admin user cannot be deleted, demoted or suspended
-   * - `bulletin.no_stories` - No eligible stories for bulletin generation
+   * - `bulletin.no_format` - The station has no bulletin format
+   * - `bulletin.no_stories` - No playable stories for the station's story blocks
+   * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -2326,11 +2445,11 @@ export type DeleteStationsIdErrors = {
    * - `{resource}.has_dependencies` - Resource has dependencies that prevent deletion
    * - `{resource}.reference_missing` - A referenced resource was deleted while the request ran; reload and retry
    * - `user.last_admin` - The last active admin user cannot be deleted, demoted or suspended
-   * - `bulletin.no_stories` - No eligible stories for bulletin generation
+   * - `bulletin.no_format` - The station has no bulletin format
+   * - `bulletin.no_stories` - No playable stories for the station's story blocks
+   * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -2460,11 +2579,11 @@ export type PutStationsIdErrors = {
    * - `{resource}.has_dependencies` - Resource has dependencies that prevent deletion
    * - `{resource}.reference_missing` - A referenced resource was deleted while the request ran; reload and retry
    * - `user.last_admin` - The last active admin user cannot be deleted, demoted or suspended
-   * - `bulletin.no_stories` - No eligible stories for bulletin generation
+   * - `bulletin.no_format` - The station has no bulletin format
+   * - `bulletin.no_stories` - No playable stories for the station's story blocks
+   * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -2497,6 +2616,126 @@ export type PutStationsIdResponses = {
 }
 
 export type PutStationsIdResponse = PutStationsIdResponses[keyof PutStationsIdResponses]
+
+export type GetStationsIdFormatData = {
+  body?: never
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+  }
+  query?: never
+  url: '/api/v1/stations/{id}/format'
+}
+
+export type GetStationsIdFormatErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+}
+
+export type GetStationsIdFormatError = GetStationsIdFormatErrors[keyof GetStationsIdFormatErrors]
+
+export type GetStationsIdFormatResponses = {
+  /**
+   * The format and its revision
+   */
+  200: StationFormat
+}
+
+export type GetStationsIdFormatResponse =
+  GetStationsIdFormatResponses[keyof GetStationsIdFormatResponses]
+
+export type PutStationsIdFormatData = {
+  body: BulletinFormat
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+  }
+  query?: never
+  url: '/api/v1/stations/{id}/format'
+}
+
+export type PutStationsIdFormatErrors = {
+  /**
+   * The body is not a valid JSON document for this endpoint: malformed
+   * JSON, trailing content, a duplicate member, a wrong JSON type, an
+   * unknown member, a root that is not an object, or a missing body. For
+   * multipart uploads, the body is not valid multipart form data.
+   *
+   */
+  400: BadRequestError
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * Request body too large (above 1 MB for JSON, or an uploaded file above 100 MB)
+   */
+  413: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+}
+
+export type PutStationsIdFormatError = PutStationsIdFormatErrors[keyof PutStationsIdFormatErrors]
+
+export type PutStationsIdFormatResponses = {
+  /**
+   * The stored format and its new revision
+   */
+  200: StationFormat
+}
+
+export type PutStationsIdFormatResponse =
+  PutStationsIdFormatResponses[keyof PutStationsIdFormatResponses]
 
 export type GetVoicesData = {
   body?: never
@@ -2645,11 +2884,11 @@ export type PostVoicesErrors = {
    * - `{resource}.has_dependencies` - Resource has dependencies that prevent deletion
    * - `{resource}.reference_missing` - A referenced resource was deleted while the request ran; reload and retry
    * - `user.last_admin` - The last active admin user cannot be deleted, demoted or suspended
-   * - `bulletin.no_stories` - No eligible stories for bulletin generation
+   * - `bulletin.no_format` - The station has no bulletin format
+   * - `bulletin.no_stories` - No playable stories for the station's story blocks
+   * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -2722,11 +2961,11 @@ export type DeleteVoicesIdErrors = {
    * - `{resource}.has_dependencies` - Resource has dependencies that prevent deletion
    * - `{resource}.reference_missing` - A referenced resource was deleted while the request ran; reload and retry
    * - `user.last_admin` - The last active admin user cannot be deleted, demoted or suspended
-   * - `bulletin.no_stories` - No eligible stories for bulletin generation
+   * - `bulletin.no_format` - The station has no bulletin format
+   * - `bulletin.no_stories` - No playable stories for the station's story blocks
+   * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -2865,11 +3104,11 @@ export type PutVoicesIdErrors = {
    * - `{resource}.has_dependencies` - Resource has dependencies that prevent deletion
    * - `{resource}.reference_missing` - A referenced resource was deleted while the request ran; reload and retry
    * - `user.last_admin` - The last active admin user cannot be deleted, demoted or suspended
-   * - `bulletin.no_stories` - No eligible stories for bulletin generation
+   * - `bulletin.no_format` - The station has no bulletin format
+   * - `bulletin.no_stories` - No playable stories for the station's story blocks
+   * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -3169,11 +3408,11 @@ export type PostStoriesErrors = {
    * - `{resource}.has_dependencies` - Resource has dependencies that prevent deletion
    * - `{resource}.reference_missing` - A referenced resource was deleted while the request ran; reload and retry
    * - `user.last_admin` - The last active admin user cannot be deleted, demoted or suspended
-   * - `bulletin.no_stories` - No eligible stories for bulletin generation
+   * - `bulletin.no_format` - The station has no bulletin format
+   * - `bulletin.no_stories` - No playable stories for the station's story blocks
+   * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -3934,11 +4173,11 @@ export type PatchStoriesIdErrors = {
    * - `{resource}.has_dependencies` - Resource has dependencies that prevent deletion
    * - `{resource}.reference_missing` - A referenced resource was deleted while the request ran; reload and retry
    * - `user.last_admin` - The last active admin user cannot be deleted, demoted or suspended
-   * - `bulletin.no_stories` - No eligible stories for bulletin generation
+   * - `bulletin.no_format` - The station has no bulletin format
+   * - `bulletin.no_stories` - No playable stories for the station's story blocks
+   * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -4037,11 +4276,11 @@ export type PutStoriesIdErrors = {
    * - `{resource}.has_dependencies` - Resource has dependencies that prevent deletion
    * - `{resource}.reference_missing` - A referenced resource was deleted while the request ran; reload and retry
    * - `user.last_admin` - The last active admin user cannot be deleted, demoted or suspended
-   * - `bulletin.no_stories` - No eligible stories for bulletin generation
+   * - `bulletin.no_format` - The station has no bulletin format
+   * - `bulletin.no_stories` - No playable stories for the station's story blocks
+   * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -4359,11 +4598,11 @@ export type PostUsersErrors = {
    * - `{resource}.has_dependencies` - Resource has dependencies that prevent deletion
    * - `{resource}.reference_missing` - A referenced resource was deleted while the request ran; reload and retry
    * - `user.last_admin` - The last active admin user cannot be deleted, demoted or suspended
-   * - `bulletin.no_stories` - No eligible stories for bulletin generation
+   * - `bulletin.no_format` - The station has no bulletin format
+   * - `bulletin.no_stories` - No playable stories for the station's story blocks
+   * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -4436,11 +4675,11 @@ export type DeleteUsersIdErrors = {
    * - `{resource}.has_dependencies` - Resource has dependencies that prevent deletion
    * - `{resource}.reference_missing` - A referenced resource was deleted while the request ran; reload and retry
    * - `user.last_admin` - The last active admin user cannot be deleted, demoted or suspended
-   * - `bulletin.no_stories` - No eligible stories for bulletin generation
+   * - `bulletin.no_format` - The station has no bulletin format
+   * - `bulletin.no_stories` - No playable stories for the station's story blocks
+   * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -4579,11 +4818,11 @@ export type PatchUsersIdErrors = {
    * - `{resource}.has_dependencies` - Resource has dependencies that prevent deletion
    * - `{resource}.reference_missing` - A referenced resource was deleted while the request ran; reload and retry
    * - `user.last_admin` - The last active admin user cannot be deleted, demoted or suspended
-   * - `bulletin.no_stories` - No eligible stories for bulletin generation
+   * - `bulletin.no_format` - The station has no bulletin format
+   * - `bulletin.no_stories` - No playable stories for the station's story blocks
+   * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -4668,11 +4907,11 @@ export type PutUsersIdErrors = {
    * - `{resource}.has_dependencies` - Resource has dependencies that prevent deletion
    * - `{resource}.reference_missing` - A referenced resource was deleted while the request ran; reload and retry
    * - `user.last_admin` - The last active admin user cannot be deleted, demoted or suspended
-   * - `bulletin.no_stories` - No eligible stories for bulletin generation
+   * - `bulletin.no_format` - The station has no bulletin format
+   * - `bulletin.no_stories` - No playable stories for the station's story blocks
+   * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -4869,6 +5108,379 @@ export type GetBulletinsIdResponses = {
 }
 
 export type GetBulletinsIdResponse = GetBulletinsIdResponses[keyof GetBulletinsIdResponses]
+
+export type GetStationsIdAssetsData = {
+  body?: never
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+  }
+  query?: never
+  url: '/api/v1/stations/{id}/assets'
+}
+
+export type GetStationsIdAssetsErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+}
+
+export type GetStationsIdAssetsError = GetStationsIdAssetsErrors[keyof GetStationsIdAssetsErrors]
+
+export type GetStationsIdAssetsResponses = {
+  /**
+   * The assets
+   */
+  200: AssetList
+}
+
+export type GetStationsIdAssetsResponse =
+  GetStationsIdAssetsResponses[keyof GetStationsIdAssetsResponses]
+
+export type DeleteStationsIdAssetsSlotData = {
+  body?: never
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+    /**
+     * Slot name. A slot that does not match the pattern is rejected with
+     * 422 (`errors[].field` is `slot`, code `invalid_format`).
+     *
+     */
+    slot: string
+  }
+  query?: never
+  url: '/api/v1/stations/{id}/assets/{slot}'
+}
+
+export type DeleteStationsIdAssetsSlotErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+  /**
+   * Service unavailable
+   */
+  503: ProblemDetails
+  /**
+   * The operation exceeded the server-side timeout
+   */
+  504: ProblemDetails
+}
+
+export type DeleteStationsIdAssetsSlotError =
+  DeleteStationsIdAssetsSlotErrors[keyof DeleteStationsIdAssetsSlotErrors]
+
+export type DeleteStationsIdAssetsSlotResponses = {
+  /**
+   * Asset removed
+   */
+  204: void
+}
+
+export type DeleteStationsIdAssetsSlotResponse =
+  DeleteStationsIdAssetsSlotResponses[keyof DeleteStationsIdAssetsSlotResponses]
+
+export type GetStationsIdAssetsSlotData = {
+  body?: never
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+    /**
+     * Slot name. A slot that does not match the pattern is rejected with
+     * 422 (`errors[].field` is `slot`, code `invalid_format`).
+     *
+     */
+    slot: string
+  }
+  query?: never
+  url: '/api/v1/stations/{id}/assets/{slot}'
+}
+
+export type GetStationsIdAssetsSlotErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+}
+
+export type GetStationsIdAssetsSlotError =
+  GetStationsIdAssetsSlotErrors[keyof GetStationsIdAssetsSlotErrors]
+
+export type GetStationsIdAssetsSlotResponses = {
+  /**
+   * The asset
+   */
+  200: Asset
+}
+
+export type GetStationsIdAssetsSlotResponse =
+  GetStationsIdAssetsSlotResponses[keyof GetStationsIdAssetsSlotResponses]
+
+export type PostStationsIdAssetsSlotData = {
+  body: AssetUpload
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+    /**
+     * Slot name. A slot that does not match the pattern is rejected with
+     * 422 (`errors[].field` is `slot`, code `invalid_format`).
+     *
+     */
+    slot: string
+  }
+  query?: never
+  url: '/api/v1/stations/{id}/assets/{slot}'
+}
+
+export type PostStationsIdAssetsSlotErrors = {
+  /**
+   * The body is not a valid JSON document for this endpoint: malformed
+   * JSON, trailing content, a duplicate member, a wrong JSON type, an
+   * unknown member, a root that is not an object, or a missing body. For
+   * multipart uploads, the body is not valid multipart form data.
+   *
+   */
+  400: BadRequestError
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * Upload did not complete within the time limit
+   */
+  408: ProblemDetails
+  /**
+   * Request body too large (above 1 MB for JSON, or an uploaded file above 100 MB)
+   */
+  413: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+  /**
+   * Service unavailable
+   */
+  503: ProblemDetails
+  /**
+   * The operation exceeded the server-side timeout
+   */
+  504: ProblemDetails
+}
+
+export type PostStationsIdAssetsSlotError =
+  PostStationsIdAssetsSlotErrors[keyof PostStationsIdAssetsSlotErrors]
+
+export type PostStationsIdAssetsSlotResponses = {
+  /**
+   * Asset replaced
+   */
+  200: Asset
+  /**
+   * Asset created
+   */
+  201: Asset
+}
+
+export type PostStationsIdAssetsSlotResponse =
+  PostStationsIdAssetsSlotResponses[keyof PostStationsIdAssetsSlotResponses]
+
+export type GetStationsIdAssetsSlotAudioData = {
+  body?: never
+  headers?: {
+    /**
+     * Byte-range request (e.g. `bytes=0-1023`). Request conditions are
+     * checked first and can return 304 or 412. An `If-Range` that does not
+     * match, or a range the server ignores (by default a list of more than
+     * 200 ranges), returns the whole file with 200. A served range returns 206
+     * Partial Content (empty for `bytes=-0`), and a rejected range returns
+     * 416 Range Not Satisfiable.
+     *
+     */
+    Range?: string
+    /**
+     * Conditional request based on the file modification time (HTTP-date).
+     * When the audio file has not changed since the given time, the server
+     * responds 304 Not Modified. Audio responses carry no ETag, but
+     * `If-None-Match: *` matches an existing file and takes precedence.
+     *
+     */
+    'If-Modified-Since'?: string
+  }
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+    /**
+     * Slot name. A slot that does not match the pattern is rejected with
+     * 422 (`errors[].field` is `slot`, code `invalid_format`).
+     *
+     */
+    slot: string
+  }
+  query?: never
+  url: '/api/v1/stations/{id}/assets/{slot}/audio'
+}
+
+export type GetStationsIdAssetsSlotAudioErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * Precondition Failed. Returned when an `If-Match` or
+   * `If-Unmodified-Since` condition fails. The response has no body.
+   *
+   */
+  412: unknown
+  /**
+   * The requested byte range is invalid or cannot be satisfied.
+   */
+  416: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+}
+
+export type GetStationsIdAssetsSlotAudioError =
+  GetStationsIdAssetsSlotAudioErrors[keyof GetStationsIdAssetsSlotAudioErrors]
+
+export type GetStationsIdAssetsSlotAudioResponses = {
+  /**
+   * The WAV audio file
+   */
+  200: Blob | File
+  /**
+   * Partial audio content for a satisfiable byte-range request. A
+   * single-range request returns `audio/wav` with a `Content-Range`
+   * header; a request with multiple ranges returns a
+   * `multipart/byteranges` body in which each part carries its own
+   * Content-Range.
+   *
+   */
+  206: Blob | File
+}
+
+export type GetStationsIdAssetsSlotAudioResponse =
+  GetStationsIdAssetsSlotAudioResponses[keyof GetStationsIdAssetsSlotAudioResponses]
 
 export type GetStationsIdBulletinsData = {
   body?: never
@@ -5399,7 +6011,7 @@ export type GetStationVoicesData = {
      */
     fields?: string
     /**
-     * Typed station-voice filters. Use `has_audio` to filter by audio presence.
+     * Typed station-voice filters using `filter[field]` or `filter[field][operator]`.
      */
     filter?: {
       id?: IntegerFilter
@@ -5479,11 +6091,11 @@ export type PostStationVoicesErrors = {
    * - `{resource}.has_dependencies` - Resource has dependencies that prevent deletion
    * - `{resource}.reference_missing` - A referenced resource was deleted while the request ran; reload and retry
    * - `user.last_admin` - The last active admin user cannot be deleted, demoted or suspended
-   * - `bulletin.no_stories` - No eligible stories for bulletin generation
+   * - `bulletin.no_format` - The station has no bulletin format
+   * - `bulletin.no_stories` - No playable stories for the station's story blocks
+   * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -5516,6 +6128,380 @@ export type PostStationVoicesResponses = {
 }
 
 export type PostStationVoicesResponse = PostStationVoicesResponses[keyof PostStationVoicesResponses]
+
+export type GetStationVoicesIdAssetsData = {
+  body?: never
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+  }
+  query?: never
+  url: '/api/v1/station-voices/{id}/assets'
+}
+
+export type GetStationVoicesIdAssetsErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+}
+
+export type GetStationVoicesIdAssetsError =
+  GetStationVoicesIdAssetsErrors[keyof GetStationVoicesIdAssetsErrors]
+
+export type GetStationVoicesIdAssetsResponses = {
+  /**
+   * The assets
+   */
+  200: AssetList
+}
+
+export type GetStationVoicesIdAssetsResponse =
+  GetStationVoicesIdAssetsResponses[keyof GetStationVoicesIdAssetsResponses]
+
+export type DeleteStationVoicesIdAssetsSlotData = {
+  body?: never
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+    /**
+     * Slot name. A slot that does not match the pattern is rejected with
+     * 422 (`errors[].field` is `slot`, code `invalid_format`).
+     *
+     */
+    slot: string
+  }
+  query?: never
+  url: '/api/v1/station-voices/{id}/assets/{slot}'
+}
+
+export type DeleteStationVoicesIdAssetsSlotErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+  /**
+   * Service unavailable
+   */
+  503: ProblemDetails
+  /**
+   * The operation exceeded the server-side timeout
+   */
+  504: ProblemDetails
+}
+
+export type DeleteStationVoicesIdAssetsSlotError =
+  DeleteStationVoicesIdAssetsSlotErrors[keyof DeleteStationVoicesIdAssetsSlotErrors]
+
+export type DeleteStationVoicesIdAssetsSlotResponses = {
+  /**
+   * Asset removed
+   */
+  204: void
+}
+
+export type DeleteStationVoicesIdAssetsSlotResponse =
+  DeleteStationVoicesIdAssetsSlotResponses[keyof DeleteStationVoicesIdAssetsSlotResponses]
+
+export type GetStationVoicesIdAssetsSlotData = {
+  body?: never
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+    /**
+     * Slot name. A slot that does not match the pattern is rejected with
+     * 422 (`errors[].field` is `slot`, code `invalid_format`).
+     *
+     */
+    slot: string
+  }
+  query?: never
+  url: '/api/v1/station-voices/{id}/assets/{slot}'
+}
+
+export type GetStationVoicesIdAssetsSlotErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+}
+
+export type GetStationVoicesIdAssetsSlotError =
+  GetStationVoicesIdAssetsSlotErrors[keyof GetStationVoicesIdAssetsSlotErrors]
+
+export type GetStationVoicesIdAssetsSlotResponses = {
+  /**
+   * The asset
+   */
+  200: Asset
+}
+
+export type GetStationVoicesIdAssetsSlotResponse =
+  GetStationVoicesIdAssetsSlotResponses[keyof GetStationVoicesIdAssetsSlotResponses]
+
+export type PostStationVoicesIdAssetsSlotData = {
+  body: AssetUpload
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+    /**
+     * Slot name. A slot that does not match the pattern is rejected with
+     * 422 (`errors[].field` is `slot`, code `invalid_format`).
+     *
+     */
+    slot: string
+  }
+  query?: never
+  url: '/api/v1/station-voices/{id}/assets/{slot}'
+}
+
+export type PostStationVoicesIdAssetsSlotErrors = {
+  /**
+   * The body is not a valid JSON document for this endpoint: malformed
+   * JSON, trailing content, a duplicate member, a wrong JSON type, an
+   * unknown member, a root that is not an object, or a missing body. For
+   * multipart uploads, the body is not valid multipart form data.
+   *
+   */
+  400: BadRequestError
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * Upload did not complete within the time limit
+   */
+  408: ProblemDetails
+  /**
+   * Request body too large (above 1 MB for JSON, or an uploaded file above 100 MB)
+   */
+  413: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+  /**
+   * Service unavailable
+   */
+  503: ProblemDetails
+  /**
+   * The operation exceeded the server-side timeout
+   */
+  504: ProblemDetails
+}
+
+export type PostStationVoicesIdAssetsSlotError =
+  PostStationVoicesIdAssetsSlotErrors[keyof PostStationVoicesIdAssetsSlotErrors]
+
+export type PostStationVoicesIdAssetsSlotResponses = {
+  /**
+   * Asset replaced
+   */
+  200: Asset
+  /**
+   * Asset created
+   */
+  201: Asset
+}
+
+export type PostStationVoicesIdAssetsSlotResponse =
+  PostStationVoicesIdAssetsSlotResponses[keyof PostStationVoicesIdAssetsSlotResponses]
+
+export type GetStationVoicesIdAssetsSlotAudioData = {
+  body?: never
+  headers?: {
+    /**
+     * Byte-range request (e.g. `bytes=0-1023`). Request conditions are
+     * checked first and can return 304 or 412. An `If-Range` that does not
+     * match, or a range the server ignores (by default a list of more than
+     * 200 ranges), returns the whole file with 200. A served range returns 206
+     * Partial Content (empty for `bytes=-0`), and a rejected range returns
+     * 416 Range Not Satisfiable.
+     *
+     */
+    Range?: string
+    /**
+     * Conditional request based on the file modification time (HTTP-date).
+     * When the audio file has not changed since the given time, the server
+     * responds 304 Not Modified. Audio responses carry no ETag, but
+     * `If-None-Match: *` matches an existing file and takes precedence.
+     *
+     */
+    'If-Modified-Since'?: string
+  }
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+    /**
+     * Slot name. A slot that does not match the pattern is rejected with
+     * 422 (`errors[].field` is `slot`, code `invalid_format`).
+     *
+     */
+    slot: string
+  }
+  query?: never
+  url: '/api/v1/station-voices/{id}/assets/{slot}/audio'
+}
+
+export type GetStationVoicesIdAssetsSlotAudioErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * Precondition Failed. Returned when an `If-Match` or
+   * `If-Unmodified-Since` condition fails. The response has no body.
+   *
+   */
+  412: unknown
+  /**
+   * The requested byte range is invalid or cannot be satisfied.
+   */
+  416: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+}
+
+export type GetStationVoicesIdAssetsSlotAudioError =
+  GetStationVoicesIdAssetsSlotAudioErrors[keyof GetStationVoicesIdAssetsSlotAudioErrors]
+
+export type GetStationVoicesIdAssetsSlotAudioResponses = {
+  /**
+   * The WAV audio file
+   */
+  200: Blob | File
+  /**
+   * Partial audio content for a satisfiable byte-range request. A
+   * single-range request returns `audio/wav` with a `Content-Range`
+   * header; a request with multiple ranges returns a
+   * `multipart/byteranges` body in which each part carries its own
+   * Content-Range.
+   *
+   */
+  206: Blob | File
+}
+
+export type GetStationVoicesIdAssetsSlotAudioResponse =
+  GetStationVoicesIdAssetsSlotAudioResponses[keyof GetStationVoicesIdAssetsSlotAudioResponses]
 
 export type DeleteStationVoicesIdData = {
   body?: never
@@ -5677,11 +6663,11 @@ export type PutStationVoicesIdErrors = {
    * - `{resource}.has_dependencies` - Resource has dependencies that prevent deletion
    * - `{resource}.reference_missing` - A referenced resource was deleted while the request ran; reload and retry
    * - `user.last_admin` - The last active admin user cannot be deleted, demoted or suspended
-   * - `bulletin.no_stories` - No eligible stories for bulletin generation
+   * - `bulletin.no_format` - The station has no bulletin format
+   * - `bulletin.no_stories` - No playable stories for the station's story blocks
+   * - `bulletin.insufficient_stories` - Fewer playable stories than story blocks, for example "2 playable stories for 3 story blocks"
    * - `story.audio_exists`, `story.no_text`, `story.no_voice`, `voice.no_elevenlabs_id`,
    * `voice.elevenlabs_not_found`, `story.tts_text_too_long` - The story or voice is not ready for TTS
-   * - `stationvoice.jingle_locked` - The station or voice cannot change while the station-voice has a jingle, intro or outro
-   * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
    *
@@ -5719,679 +6705,3 @@ export type PutStationVoicesIdResponses = {
 
 export type PutStationVoicesIdResponse =
   PutStationVoicesIdResponses[keyof PutStationVoicesIdResponses]
-
-export type GetStationsIdFormatData = {
-  body?: never
-  path: {
-    /**
-     * Resource ID. Must be a positive integer. A malformed ID is rejected
-     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
-     * `invalid_format`); a zero, negative or too large ID with code
-     * `out_of_range`.
-     *
-     */
-    id: number
-  }
-  query?: never
-  url: '/api/v1/stations/{id}/format'
-}
-
-export type GetStationsIdFormatErrors = {
-  /**
-   * Unauthorized
-   */
-  401: ProblemDetails
-  /**
-   * Insufficient permissions
-   */
-  403: ProblemDetails
-  /**
-   * The resource in the URL path does not exist
-   */
-  404: ProblemDetails
-}
-
-export type GetStationsIdFormatError = GetStationsIdFormatErrors[keyof GetStationsIdFormatErrors]
-
-export type GetStationsIdFormatResponses = {
-  /**
-   * The format and its revision; format is null until set
-   */
-  200: StationFormat
-}
-
-export type GetStationsIdFormatResponse =
-  GetStationsIdFormatResponses[keyof GetStationsIdFormatResponses]
-
-export type PutStationsIdFormatData = {
-  body: Format
-  path: {
-    /**
-     * Resource ID. Must be a positive integer. A malformed ID is rejected
-     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
-     * `invalid_format`); a zero, negative or too large ID with code
-     * `out_of_range`.
-     *
-     */
-    id: number
-  }
-  query?: never
-  url: '/api/v1/stations/{id}/format'
-}
-
-export type PutStationsIdFormatErrors = {
-  /**
-   * The body is not a valid JSON document for this endpoint: malformed
-   * JSON, trailing content, a duplicate member, a wrong JSON type, an
-   * unknown member, a root that is not an object, or a missing body. For
-   * multipart uploads, the body is not valid multipart form data.
-   *
-   */
-  400: BadRequestError
-  /**
-   * Unauthorized
-   */
-  401: ProblemDetails
-  /**
-   * Insufficient permissions
-   */
-  403: ProblemDetails
-  /**
-   * The resource in the URL path does not exist
-   */
-  404: ProblemDetails
-  /**
-   * The request is well-formed, but the API rejects one or more values.
-   * `errors[]` names each rejected body field, query parameter, path `id`
-   * or uploaded file, or `query` for a query string that cannot be decoded.
-   *
-   */
-  422: ValidationError
-}
-
-export type PutStationsIdFormatError = PutStationsIdFormatErrors[keyof PutStationsIdFormatErrors]
-
-export type PutStationsIdFormatResponses = {
-  /**
-   * The stored format with its new revision
-   */
-  200: StationFormat
-}
-
-export type PutStationsIdFormatResponse =
-  PutStationsIdFormatResponses[keyof PutStationsIdFormatResponses]
-
-export type GetStationsIdAssetsData = {
-  body?: never
-  path: {
-    /**
-     * Resource ID. Must be a positive integer. A malformed ID is rejected
-     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
-     * `invalid_format`); a zero, negative or too large ID with code
-     * `out_of_range`.
-     *
-     */
-    id: number
-  }
-  query?: never
-  url: '/api/v1/stations/{id}/assets'
-}
-
-export type GetStationsIdAssetsErrors = {
-  /**
-   * Unauthorized
-   */
-  401: ProblemDetails
-  /**
-   * Insufficient permissions
-   */
-  403: ProblemDetails
-  /**
-   * The resource in the URL path does not exist
-   */
-  404: ProblemDetails
-}
-
-export type GetStationsIdAssetsError = GetStationsIdAssetsErrors[keyof GetStationsIdAssetsErrors]
-
-export type GetStationsIdAssetsResponses = {
-  /**
-   * Assets by slot
-   */
-  200: AssetsListResponse
-}
-
-export type GetStationsIdAssetsResponse =
-  GetStationsIdAssetsResponses[keyof GetStationsIdAssetsResponses]
-
-export type DeleteStationsIdAssetsSlotData = {
-  body?: never
-  path: {
-    /**
-     * Resource ID. Must be a positive integer. A malformed ID is rejected
-     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
-     * `invalid_format`); a zero, negative or too large ID with code
-     * `out_of_range`.
-     *
-     */
-    id: number
-    slot: string
-  }
-  query?: never
-  url: '/api/v1/stations/{id}/assets/{slot}'
-}
-
-export type DeleteStationsIdAssetsSlotErrors = {
-  /**
-   * Unauthorized
-   */
-  401: ProblemDetails
-  /**
-   * Insufficient permissions
-   */
-  403: ProblemDetails
-  /**
-   * The resource in the URL path does not exist
-   */
-  404: ProblemDetails
-}
-
-export type DeleteStationsIdAssetsSlotError =
-  DeleteStationsIdAssetsSlotErrors[keyof DeleteStationsIdAssetsSlotErrors]
-
-export type DeleteStationsIdAssetsSlotResponses = {
-  /**
-   * Asset deleted
-   */
-  204: void
-}
-
-export type DeleteStationsIdAssetsSlotResponse =
-  DeleteStationsIdAssetsSlotResponses[keyof DeleteStationsIdAssetsSlotResponses]
-
-export type GetStationsIdAssetsSlotData = {
-  body?: never
-  path: {
-    /**
-     * Resource ID. Must be a positive integer. A malformed ID is rejected
-     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
-     * `invalid_format`); a zero, negative or too large ID with code
-     * `out_of_range`.
-     *
-     */
-    id: number
-    slot: string
-  }
-  query?: never
-  url: '/api/v1/stations/{id}/assets/{slot}'
-}
-
-export type GetStationsIdAssetsSlotErrors = {
-  /**
-   * Unauthorized
-   */
-  401: ProblemDetails
-  /**
-   * Insufficient permissions
-   */
-  403: ProblemDetails
-  /**
-   * The resource in the URL path does not exist
-   */
-  404: ProblemDetails
-}
-
-export type GetStationsIdAssetsSlotError =
-  GetStationsIdAssetsSlotErrors[keyof GetStationsIdAssetsSlotErrors]
-
-export type GetStationsIdAssetsSlotResponses = {
-  /**
-   * The asset
-   */
-  200: Asset
-}
-
-export type GetStationsIdAssetsSlotResponse =
-  GetStationsIdAssetsSlotResponses[keyof GetStationsIdAssetsSlotResponses]
-
-export type PostStationsIdAssetsSlotData = {
-  body: AssetUpload
-  path: {
-    /**
-     * Resource ID. Must be a positive integer. A malformed ID is rejected
-     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
-     * `invalid_format`); a zero, negative or too large ID with code
-     * `out_of_range`.
-     *
-     */
-    id: number
-    slot: string
-  }
-  query?: never
-  url: '/api/v1/stations/{id}/assets/{slot}'
-}
-
-export type PostStationsIdAssetsSlotErrors = {
-  /**
-   * The body is not a valid JSON document for this endpoint: malformed
-   * JSON, trailing content, a duplicate member, a wrong JSON type, an
-   * unknown member, a root that is not an object, or a missing body. For
-   * multipart uploads, the body is not valid multipart form data.
-   *
-   */
-  400: BadRequestError
-  /**
-   * Unauthorized
-   */
-  401: ProblemDetails
-  /**
-   * Insufficient permissions
-   */
-  403: ProblemDetails
-  /**
-   * The resource in the URL path does not exist
-   */
-  404: ProblemDetails
-  /**
-   * Upload did not complete within the time limit
-   */
-  408: ProblemDetails
-  /**
-   * Request body too large (above 1 MB for JSON, or an uploaded file above 100 MB)
-   */
-  413: ProblemDetails
-  /**
-   * The request is well-formed, but the API rejects one or more values.
-   * `errors[]` names each rejected body field, query parameter, path `id`
-   * or uploaded file, or `query` for a query string that cannot be decoded.
-   *
-   */
-  422: ValidationError
-  /**
-   * Internal server error
-   */
-  500: ProblemDetails
-}
-
-export type PostStationsIdAssetsSlotError =
-  PostStationsIdAssetsSlotErrors[keyof PostStationsIdAssetsSlotErrors]
-
-export type PostStationsIdAssetsSlotResponses = {
-  /**
-   * The stored asset
-   */
-  200: Asset
-  /**
-   * The stored asset
-   */
-  201: Asset
-}
-
-export type PostStationsIdAssetsSlotResponse =
-  PostStationsIdAssetsSlotResponses[keyof PostStationsIdAssetsSlotResponses]
-
-export type GetStationsIdAssetsSlotAudioData = {
-  body?: never
-  headers?: {
-    /**
-     * Byte-range request (e.g. `bytes=0-1023`). Request conditions are
-     * checked first and can return 304 or 412. An `If-Range` that does not
-     * match, or a range the server ignores (by default a list of more than
-     * 200 ranges), returns the whole file with 200. A served range returns 206
-     * Partial Content (empty for `bytes=-0`), and a rejected range returns
-     * 416 Range Not Satisfiable.
-     *
-     */
-    Range?: string
-    /**
-     * Conditional request based on the file modification time (HTTP-date).
-     * When the audio file has not changed since the given time, the server
-     * responds 304 Not Modified. Audio responses carry no ETag, but
-     * `If-None-Match: *` matches an existing file and takes precedence.
-     *
-     */
-    'If-Modified-Since'?: string
-  }
-  path: {
-    /**
-     * Resource ID. Must be a positive integer. A malformed ID is rejected
-     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
-     * `invalid_format`); a zero, negative or too large ID with code
-     * `out_of_range`.
-     *
-     */
-    id: number
-    slot: string
-  }
-  query?: never
-  url: '/api/v1/stations/{id}/assets/{slot}/audio'
-}
-
-export type GetStationsIdAssetsSlotAudioErrors = {
-  /**
-   * Unauthorized
-   */
-  401: ProblemDetails
-  /**
-   * Insufficient permissions
-   */
-  403: ProblemDetails
-  /**
-   * The resource in the URL path does not exist
-   */
-  404: ProblemDetails
-  /**
-   * The requested byte range is invalid or cannot be satisfied.
-   */
-  416: ProblemDetails
-}
-
-export type GetStationsIdAssetsSlotAudioError =
-  GetStationsIdAssetsSlotAudioErrors[keyof GetStationsIdAssetsSlotAudioErrors]
-
-export type GetStationsIdAssetsSlotAudioResponses = {
-  /**
-   * The WAV audio file
-   */
-  200: Blob | File
-  /**
-   * Partial audio content for a satisfiable byte-range request. A
-   * single-range request returns `audio/wav` with a `Content-Range`
-   * header; a request with multiple ranges returns a
-   * `multipart/byteranges` body in which each part carries its own
-   * Content-Range.
-   *
-   */
-  206: Blob | File
-}
-
-export type GetStationsIdAssetsSlotAudioResponse =
-  GetStationsIdAssetsSlotAudioResponses[keyof GetStationsIdAssetsSlotAudioResponses]
-
-export type GetStationVoicesIdAssetsData = {
-  body?: never
-  path: {
-    /**
-     * Resource ID. Must be a positive integer. A malformed ID is rejected
-     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
-     * `invalid_format`); a zero, negative or too large ID with code
-     * `out_of_range`.
-     *
-     */
-    id: number
-  }
-  query?: never
-  url: '/api/v1/station-voices/{id}/assets'
-}
-
-export type GetStationVoicesIdAssetsErrors = {
-  /**
-   * Unauthorized
-   */
-  401: ProblemDetails
-  /**
-   * Insufficient permissions
-   */
-  403: ProblemDetails
-  /**
-   * The resource in the URL path does not exist
-   */
-  404: ProblemDetails
-}
-
-export type GetStationVoicesIdAssetsError =
-  GetStationVoicesIdAssetsErrors[keyof GetStationVoicesIdAssetsErrors]
-
-export type GetStationVoicesIdAssetsResponses = {
-  /**
-   * Assets by slot
-   */
-  200: AssetsListResponse
-}
-
-export type GetStationVoicesIdAssetsResponse =
-  GetStationVoicesIdAssetsResponses[keyof GetStationVoicesIdAssetsResponses]
-
-export type DeleteStationVoicesIdAssetsSlotData = {
-  body?: never
-  path: {
-    /**
-     * Resource ID. Must be a positive integer. A malformed ID is rejected
-     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
-     * `invalid_format`); a zero, negative or too large ID with code
-     * `out_of_range`.
-     *
-     */
-    id: number
-    slot: string
-  }
-  query?: never
-  url: '/api/v1/station-voices/{id}/assets/{slot}'
-}
-
-export type DeleteStationVoicesIdAssetsSlotErrors = {
-  /**
-   * Unauthorized
-   */
-  401: ProblemDetails
-  /**
-   * Insufficient permissions
-   */
-  403: ProblemDetails
-  /**
-   * The resource in the URL path does not exist
-   */
-  404: ProblemDetails
-}
-
-export type DeleteStationVoicesIdAssetsSlotError =
-  DeleteStationVoicesIdAssetsSlotErrors[keyof DeleteStationVoicesIdAssetsSlotErrors]
-
-export type DeleteStationVoicesIdAssetsSlotResponses = {
-  /**
-   * Asset deleted
-   */
-  204: void
-}
-
-export type DeleteStationVoicesIdAssetsSlotResponse =
-  DeleteStationVoicesIdAssetsSlotResponses[keyof DeleteStationVoicesIdAssetsSlotResponses]
-
-export type GetStationVoicesIdAssetsSlotData = {
-  body?: never
-  path: {
-    /**
-     * Resource ID. Must be a positive integer. A malformed ID is rejected
-     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
-     * `invalid_format`); a zero, negative or too large ID with code
-     * `out_of_range`.
-     *
-     */
-    id: number
-    slot: string
-  }
-  query?: never
-  url: '/api/v1/station-voices/{id}/assets/{slot}'
-}
-
-export type GetStationVoicesIdAssetsSlotErrors = {
-  /**
-   * Unauthorized
-   */
-  401: ProblemDetails
-  /**
-   * Insufficient permissions
-   */
-  403: ProblemDetails
-  /**
-   * The resource in the URL path does not exist
-   */
-  404: ProblemDetails
-}
-
-export type GetStationVoicesIdAssetsSlotError =
-  GetStationVoicesIdAssetsSlotErrors[keyof GetStationVoicesIdAssetsSlotErrors]
-
-export type GetStationVoicesIdAssetsSlotResponses = {
-  /**
-   * The asset
-   */
-  200: Asset
-}
-
-export type GetStationVoicesIdAssetsSlotResponse =
-  GetStationVoicesIdAssetsSlotResponses[keyof GetStationVoicesIdAssetsSlotResponses]
-
-export type PostStationVoicesIdAssetsSlotData = {
-  body: AssetUpload
-  path: {
-    /**
-     * Resource ID. Must be a positive integer. A malformed ID is rejected
-     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
-     * `invalid_format`); a zero, negative or too large ID with code
-     * `out_of_range`.
-     *
-     */
-    id: number
-    slot: string
-  }
-  query?: never
-  url: '/api/v1/station-voices/{id}/assets/{slot}'
-}
-
-export type PostStationVoicesIdAssetsSlotErrors = {
-  /**
-   * The body is not a valid JSON document for this endpoint: malformed
-   * JSON, trailing content, a duplicate member, a wrong JSON type, an
-   * unknown member, a root that is not an object, or a missing body. For
-   * multipart uploads, the body is not valid multipart form data.
-   *
-   */
-  400: BadRequestError
-  /**
-   * Unauthorized
-   */
-  401: ProblemDetails
-  /**
-   * Insufficient permissions
-   */
-  403: ProblemDetails
-  /**
-   * The resource in the URL path does not exist
-   */
-  404: ProblemDetails
-  /**
-   * Upload did not complete within the time limit
-   */
-  408: ProblemDetails
-  /**
-   * Request body too large (above 1 MB for JSON, or an uploaded file above 100 MB)
-   */
-  413: ProblemDetails
-  /**
-   * The request is well-formed, but the API rejects one or more values.
-   * `errors[]` names each rejected body field, query parameter, path `id`
-   * or uploaded file, or `query` for a query string that cannot be decoded.
-   *
-   */
-  422: ValidationError
-  /**
-   * Internal server error
-   */
-  500: ProblemDetails
-}
-
-export type PostStationVoicesIdAssetsSlotError =
-  PostStationVoicesIdAssetsSlotErrors[keyof PostStationVoicesIdAssetsSlotErrors]
-
-export type PostStationVoicesIdAssetsSlotResponses = {
-  /**
-   * The stored asset
-   */
-  200: Asset
-  /**
-   * The stored asset
-   */
-  201: Asset
-}
-
-export type PostStationVoicesIdAssetsSlotResponse =
-  PostStationVoicesIdAssetsSlotResponses[keyof PostStationVoicesIdAssetsSlotResponses]
-
-export type GetStationVoicesIdAssetsSlotAudioData = {
-  body?: never
-  headers?: {
-    /**
-     * Byte-range request (e.g. `bytes=0-1023`). Request conditions are
-     * checked first and can return 304 or 412. An `If-Range` that does not
-     * match, or a range the server ignores (by default a list of more than
-     * 200 ranges), returns the whole file with 200. A served range returns 206
-     * Partial Content (empty for `bytes=-0`), and a rejected range returns
-     * 416 Range Not Satisfiable.
-     *
-     */
-    Range?: string
-    /**
-     * Conditional request based on the file modification time (HTTP-date).
-     * When the audio file has not changed since the given time, the server
-     * responds 304 Not Modified. Audio responses carry no ETag, but
-     * `If-None-Match: *` matches an existing file and takes precedence.
-     *
-     */
-    'If-Modified-Since'?: string
-  }
-  path: {
-    /**
-     * Resource ID. Must be a positive integer. A malformed ID is rejected
-     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
-     * `invalid_format`); a zero, negative or too large ID with code
-     * `out_of_range`.
-     *
-     */
-    id: number
-    slot: string
-  }
-  query?: never
-  url: '/api/v1/station-voices/{id}/assets/{slot}/audio'
-}
-
-export type GetStationVoicesIdAssetsSlotAudioErrors = {
-  /**
-   * Unauthorized
-   */
-  401: ProblemDetails
-  /**
-   * Insufficient permissions
-   */
-  403: ProblemDetails
-  /**
-   * The resource in the URL path does not exist
-   */
-  404: ProblemDetails
-  /**
-   * The requested byte range is invalid or cannot be satisfied.
-   */
-  416: ProblemDetails
-}
-
-export type GetStationVoicesIdAssetsSlotAudioError =
-  GetStationVoicesIdAssetsSlotAudioErrors[keyof GetStationVoicesIdAssetsSlotAudioErrors]
-
-export type GetStationVoicesIdAssetsSlotAudioResponses = {
-  /**
-   * The WAV audio file
-   */
-  200: Blob | File
-  /**
-   * Partial audio content for a satisfiable byte-range request. A
-   * single-range request returns `audio/wav` with a `Content-Range`
-   * header; a request with multiple ranges returns a
-   * `multipart/byteranges` body in which each part carries its own
-   * Content-Range.
-   *
-   */
-  206: Blob | File
-}
-
-export type GetStationVoicesIdAssetsSlotAudioResponse =
-  GetStationVoicesIdAssetsSlotAudioResponses[keyof GetStationVoicesIdAssetsSlotAudioResponses]

@@ -6,9 +6,10 @@ import {
   postStationVoicesIdAssetsSlot,
   postStationsIdAssetsSlot,
 } from '#lib/api/generated/sdk.gen.js'
-import type { Asset, AssetKind, AssetScope } from '#lib/api/generated/types.gen.js'
+import type { Asset, AssetKind, FormatBed } from '#lib/api/generated/types.gen.js'
 
-export type { Asset, AssetKind, AssetScope }
+export type { Asset, AssetKind }
+export type AssetScope = FormatBed['scope']
 
 export const SLOT_PATTERN = /^[a-z][a-z0-9_]{0,63}$/
 

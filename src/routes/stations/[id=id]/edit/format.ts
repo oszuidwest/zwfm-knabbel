@@ -1,6 +1,7 @@
-import type { Format, FormatBed, FormatElement } from '#lib/api/generated/types.gen.js'
+import type { BulletinFormat, FormatBed, FormatElement } from '#lib/api/generated/types.gen.js'
 
-export type { Format, FormatBed, FormatElement }
+export type Format = BulletinFormat
+export type { FormatBed, FormatElement }
 export type ElementType = FormatElement['type']
 
 export const TYPE_LABELS: Record<ElementType, string> = {

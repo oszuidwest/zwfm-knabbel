@@ -149,7 +149,7 @@ test('a shortage keeps its counts and a missing format says so, from a 409 or a 
     [
       {
         error_code: 'bulletin.insufficient_stories',
-        error_detail: '1 playable story for 1 story block',
+        error_detail: '1 playable stories for 1 story blocks',
       },
       'Te weinig berichten: 1 met audio voor 1 berichtblok',
     ],
@@ -166,6 +166,13 @@ test('a shortage keeps its counts and a missing format says so, from a 409 or a 
       { error_code: 'bulletin.no_stories', error_detail: 'no stories' },
       'Geen actieve berichten met audio voor deze zender',
     ],
+    [
+      {
+        error_code: 'audio.processing_failed',
+        error_detail: 'Audio processing failed during bulletin generation',
+      },
+      'Audio processing failed during bulletin generation',
+    ],
   ]) {
     const fetch = t.mock.fn(async () => Response.json({ ...job, ...failed }, { status: 202 }))
     const { client } = await server.ssrLoadModule('/src/lib/api/generated/client.gen.ts')
@@ -174,6 +181,41 @@ test('a shortage keeps its counts and a missing format says so, from a 409 or a 
     client.setConfig({ fetch: globalThis.fetch })
     assert.equal(err.message, expected)
   }
+})
+
+test('a missing or wrong-kind format asset keeps the owner Babbel names', async () => {
+  const err = await rejection(
+    sdk.putStationsIdFormat({
+      path: { id: 1 },
+      body: { version: 1, elements: [] },
+      fetch: problem(422, {
+        errors: [
+          {
+            field: 'elements[0].slot',
+            code: 'not_found',
+            message: 'station-voice "Anna" has no "intro" asset',
+          },
+          {
+            field: 'elements[0].slot',
+            code: 'not_found',
+            message: 'station-voice "Bert" has no "intro" asset',
+          },
+          {
+            field: 'bed.slot',
+            code: 'invalid_choice',
+            message: 'the station has speech audio in "bed", this reference plays sound',
+          },
+          { field: 'bed.end', code: 'invalid_choice', message: 'must be cut, fade or backtime' },
+        ],
+      }),
+    })
+  )
+  assert.deepEqual(api.getFieldErrors(err), {
+    'elements[0].slot':
+      'station-voice "Anna" has no "intro" asset; station-voice "Bert" has no "intro" asset',
+    'bed.slot': 'the station has speech audio in "bed", this reference plays sound',
+    'bed.end': 'Ongeldige keuze',
+  })
 })
 
 test('silent story audio keeps its reason', async () => {

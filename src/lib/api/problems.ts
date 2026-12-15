@@ -126,7 +126,7 @@ export function isProblemDetails(value: unknown): value is ProblemDetails {
  * Dutch text keeps both counts. Another detail is shown as Babbel wrote it.
  */
 function describeShortage(detail: string | undefined): string {
-  const counts = /(\d+) playable stor(?:y|ies) for (\d+) story blocks?/.exec(detail ?? '')
+  const counts = /(\d+) playable stories for (\d+) story blocks/.exec(detail ?? '')
   if (!counts) {
     return `Te weinig berichten met audio voor alle berichtblokken${detail ? ` (${detail})` : ''}`
   }
@@ -139,13 +139,26 @@ export function describeProblemCode(code: string | undefined, detail?: string): 
   if (!code) return undefined
   if (code === 'bulletin.insufficient_stories') return describeShortage(detail)
   // Babbel 2.0 gives the block count for zero stories too.
-  if (code === 'bulletin.no_stories' && detail && /story blocks?$/.test(detail)) {
+  if (code === 'bulletin.no_stories' && detail && /story blocks$/.test(detail)) {
     return describeShortage(detail)
   }
   return problemMessages[code] ?? problemSuffixMessages[code.slice(code.lastIndexOf('.') + 1)]
 }
 
+// A format's asset reference (elements[i].slot or bed.slot, below format. on a
+// new station) that is missing or of the other kind; Babbel's message names
+// the station or station-voice.
+const FORMAT_SLOT_FIELD = /^(?:format\.)?(?:elements\[\d+\]|bed)\.slot$/
+
 export function describeFieldError(error: ProblemFieldError): string | undefined {
+  if (
+    error.message &&
+    error.field &&
+    FORMAT_SLOT_FIELD.test(error.field) &&
+    (error.code === 'not_found' || error.code === 'invalid_choice')
+  ) {
+    return error.message
+  }
   if (error.field === 'password' && error.code === 'invalid_format') {
     // The password policy is server configuration; its message names the missing class.
     return `Voldoet niet aan het wachtwoordbeleid${error.message ? ` (${error.message})` : ''}`
@@ -179,9 +192,11 @@ export function fieldErrorsFromProblem(problem: ProblemDetails): Record<string, 
   const result: Record<string, string> = {}
   for (const error of problem.errors ?? []) {
     const message = describeFieldError(error)
-    if (error.field && message && !result[error.field]) {
-      result[error.field] = message
-    }
+    if (!error.field || !message) continue
+    // A format slot can fail once per station-voice; keep every distinct message.
+    const earlier = result[error.field]
+    if (!earlier) result[error.field] = message
+    else if (!earlier.split('; ').includes(message)) result[error.field] = `${earlier}; ${message}`
   }
   return result
 }

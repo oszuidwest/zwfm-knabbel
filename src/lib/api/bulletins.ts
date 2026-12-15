@@ -17,9 +17,12 @@ export async function generateBulletin(stationId: number, signal?: AbortSignal):
   }
 
   if (job.status === 'failed') {
+    // Generation also reports a missing required asset as an audio failure,
+    // so its detail is shown as Babbel wrote it.
+    const audioFailure = job.error_code === 'audio.processing_failed' && job.error_detail
     throw new ApiError(
       0,
-      describeProblemCode(job.error_code, job.error_detail) ??
+      (audioFailure || describeProblemCode(job.error_code, job.error_detail)) ??
         job.error_detail ??
         'Bulletin genereren mislukt'
     )
