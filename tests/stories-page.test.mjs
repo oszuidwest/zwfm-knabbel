@@ -99,3 +99,38 @@ test('out-of-range pages redirect to the last remaining page', async () => {
   )
   assert.equal((await storiesQuery('?trashed=only', 0)).offset, '0')
 })
+
+test('forms and filters list every voice and station, not only the first page', async () => {
+  // Babbel's paging: 20 items by default, at most 100 per request. The total counts one item
+  // deleted while paging, which must not keep the loader asking for more.
+  let asked
+  const fetch = async request => {
+    const url = new URL(request.url)
+    if (!/\/(voices|stations|station-voices)$/.test(url.pathname))
+      return Response.json({ id: 1, data: [] })
+    assert.ok(!asked.has(url.href), `asked twice for ${url.href}`)
+    asked.add(url.href)
+    const offset = Number(url.searchParams.get('offset') ?? 0)
+    const limit = Number(url.searchParams.get('limit') ?? 20)
+    if (limit > 100) return Response.json({}, { status: 422 })
+    const ids = Array.from({ length: 101 }, (_, i) => i + 1).slice(offset, offset + limit)
+    return Response.json({ data: ids.map(id => ({ id })), total: 102 })
+  }
+  const permissions = { stories: ['read', 'write'], bulletins: ['read', 'generate'] }
+  const user = { permissions: { ...permissions, voices: ['read'], stations: ['read'] } }
+  const lists = {
+    'stories/new': ['voices'],
+    'stories/[id=id]/edit': ['voices'],
+    'bulletins/new': ['stations'],
+    bulletins: ['stations'],
+    'voices/[id=id]/edit': ['stations', 'stationVoices'],
+    '': ['stationBulletins'],
+  }
+  for (const [route, keys] of Object.entries(lists)) {
+    asked = new Set()
+    const { load } = await server.ssrLoadModule(`/src/routes/${route}/+page.ts`)
+    const url = new URL('https://example.test/')
+    const data = await load({ url, params: { id: '1' }, parent: async () => ({ user }), fetch })
+    for (const key of keys) assert.equal((await data[key]).length, 101, `${route} ${key}`)
+  }
+})

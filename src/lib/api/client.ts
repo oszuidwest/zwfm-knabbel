@@ -139,4 +139,16 @@ export function getUploadFailure(error: unknown): string | undefined {
   )
 }
 
+/** Reads every page of a Babbel list, which returns 20 items unless asked for up to 100. */
+export async function getAllPages<T>(
+  getPage: (query: { limit: number; offset: number }) => Promise<{ data: T[]; total: number }>
+): Promise<T[]> {
+  const items: T[] = []
+  for (;;) {
+    const { data, total } = await getPage({ limit: 100, offset: items.length })
+    items.push(...data)
+    if (!data.length || items.length >= total) return items
+  }
+}
+
 export { ApiError, isProblemDetails }
