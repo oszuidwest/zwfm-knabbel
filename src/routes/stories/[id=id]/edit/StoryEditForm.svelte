@@ -14,7 +14,7 @@
     postStoriesIdTts,
     putStoriesId,
   } from '#lib/api/generated/sdk.gen.js'
-  import { toStoryApiFormat } from '#lib/api/stories.js'
+  import { saveTake, toStoryApiFormat } from '#lib/api/stories.js'
   import { getAuthContext } from '#lib/stores/auth.svelte.js'
   import { toast } from '#lib/stores/toast.js'
   import { validateForm } from '#lib/utils/validation.js'
@@ -147,28 +147,12 @@
   async function recordingHint(): Promise<string> {
     if (!form.voice_id) return noVoiceUploadHint
     if (selectedVoice?.elevenlabs_voice_id) return aiVoiceRecordHint
-    return audioFile ? 'Sla eerst de audio op die in het formulier klaarstaat.' : ''
+    return audioFile || recording ? 'Sla eerst de audio in het formulier op.' : ''
   }
 
-  // A declined or failed upload throws, so the recorder keeps the take.
   async function uploadTake(file: File): Promise<void> {
-    if (
-      currentAudioUrl &&
-      !confirm(`"${form.title}" heeft al audio. Vervangen door deze opname?`)
-    ) {
-      throw new Error('Bestaande audio behouden')
-    }
-    try {
-      await postStoriesIdAudio({
-        path,
-        query: { voice_id: Number(form.voice_id) },
-        body: { audio: file },
-      })
-    } catch (err) {
-      const reason = getUploadFailure(err)
-      if (reason) toast.error(`Opname opslaan mislukt: ${reason}`)
-      throw err
-    }
+    const voiceId = Number(form.voice_id)
+    await saveTake(file, { id: story.id, title: form.title, hasAudio: !!currentAudioUrl, voiceId })
     currentAudioUrl = cacheBust(getMediaUrl(data.story.audio_url))
     toast.success('Opname opgeslagen')
   }

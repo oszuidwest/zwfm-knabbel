@@ -1,8 +1,8 @@
 <script lang="ts">
   import { goto, refreshAll } from '$app/navigation'
   import { page } from '$app/state'
-  import { deleteStoriesId, getVoicesId, postStoriesIdAudio } from '#lib/api/generated/sdk.gen.js'
-  import { getUploadFailure } from '#lib/api/client.js'
+  import { deleteStoriesId, getVoicesId } from '#lib/api/generated/sdk.gen.js'
+  import { saveTake } from '#lib/api/stories.js'
   import { toast } from '#lib/stores/toast.js'
   import { aiVoiceRecordHint, noVoiceUploadHint } from '#lib/utils/labels.js'
   import { getAuthContext } from '#lib/stores/auth.svelte.js'
@@ -84,21 +84,8 @@
     }
   }
 
-  // A declined or failed upload throws, so the recorder keeps the take.
   async function uploadTake(story: Story, file: File): Promise<void> {
-    if (
-      story.audio_file &&
-      !confirm(`"${story.title}" heeft al audio. Vervangen door deze opname?`)
-    ) {
-      throw new Error('Bestaande audio behouden')
-    }
-    try {
-      await postStoriesIdAudio({ path: { id: story.id }, body: { audio: file } })
-    } catch (err) {
-      const reason = getUploadFailure(err)
-      if (reason) toast.error(`Opname opslaan mislukt: ${reason}`)
-      throw err
-    }
+    await saveTake(file, { id: story.id, title: story.title, hasAudio: !!story.audio_file })
     // The open story is not reloaded; a second take there must still ask.
     if (readModeStory?.id === story.id) readModeStory = { ...readModeStory, audio_file: file.name }
     toast.success(`Opname opgeslagen bij "${story.title}"`)
