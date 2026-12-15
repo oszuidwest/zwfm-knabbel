@@ -211,7 +211,7 @@ export type Options<
 /**
  * Health check endpoint
  *
- * This endpoint does a check of the API process and the database connection.
+ * This endpoint does a check of the API process and the database connection. It also counts the active alerts; an active alert does not change the status code.
  */
 export const getHealth = <ThrowOnError extends boolean = true>(
   options?: Options<GetHealthData, ThrowOnError>

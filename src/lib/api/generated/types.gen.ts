@@ -442,7 +442,7 @@ export type StationInput = {
   max_stories_per_block: number
   /**
    * Pause time in seconds between messages in bulletin. Omitting the
-   * field applies the default of 2 seconds; an explicit 0 disables the
+   * field applies the default of 1 second; an explicit 0 disables the
    * pause.
    *
    */
@@ -1764,6 +1764,10 @@ export type GetHealthResponses = {
   200: {
     status?: string
     service?: string
+    /**
+     * The number of active alerts.
+     */
+    alerts?: number
   }
 }
 
@@ -1978,6 +1982,7 @@ export type GetAuthOauthData = {
   query?: {
     /**
      * Frontend URL to redirect to after successful authentication.
+     * Its origin must match the origin of BABBEL_FRONTEND_URL or an entry in BABBEL_ALLOWED_ORIGINS.
      * If not provided, uses BABBEL_FRONTEND_URL environment variable.
      *
      */
