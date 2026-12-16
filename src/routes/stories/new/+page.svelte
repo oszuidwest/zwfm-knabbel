@@ -114,7 +114,7 @@
       await goto(resolveInternalHref('/stories'))
     } catch (err) {
       errors = getFieldErrors(err)
-      notifyMutationError(err, 'Aanmaken mislukt')
+      notifyMutationError(err, 'Opslaan mislukt')
     } finally {
       submitting = false
       generating = false
