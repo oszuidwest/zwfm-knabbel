@@ -87,3 +87,45 @@ test('out-of-range pages redirect to the last remaining page', async () => {
   )
   assert.equal((await storiesQuery('?trashed=only', 0)).offset, '0')
 })
+
+test('forms and filters list every voice and station, not only the first page', async () => {
+  // Babbel's paging: 20 items by default, at most 100 per request. With a shift, each later page
+  // starts one item early, as after an insert while paging, and the total is too high.
+  const rows = Array.from({ length: 101 }, (_, i) => ({ id: i + 1, story_id: i + 1 }))
+  let asked
+  let shift
+  const fetch = async request => {
+    const url = new URL(request.url)
+    if (!/\/(voices|stations|station-voices|stories)$/.test(url.pathname))
+      return Response.json({ id: 1, data: [] })
+    assert.ok(!asked.has(url.href), `asked twice for ${url.href}`)
+    asked.add(url.href)
+    const offset = Number(url.searchParams.get('offset') ?? 0)
+    const limit = Number(url.searchParams.get('limit') ?? 20)
+    if (limit > 100) return Response.json({}, { status: 422 })
+    const start = offset && offset - shift
+    const data = rows.slice(start, start + limit)
+    return Response.json({ data, total: rows.length + 2 * shift })
+  }
+  const permissions = { stories: ['read', 'write'], bulletins: ['read', 'generate'] }
+  const user = { permissions: { ...permissions, voices: ['read'], stations: ['read'] } }
+  const lists = {
+    'stories/new': ['voices'],
+    'stories/[id=id]/edit': ['voices'],
+    'bulletins/new': ['stations'],
+    bulletins: ['stations'],
+    'voices/[id=id]/edit': ['stations', 'stationVoices'],
+    '': ['stationBulletins'],
+    'bulletins/[id=id]': ['stories'],
+  }
+  for (shift of [0, 1]) {
+    for (const [route, keys] of Object.entries(lists)) {
+      asked = new Set()
+      const { load } = await server.ssrLoadModule(`/src/routes/${route}/+page.ts`)
+      const url = new URL('https://example.test/')
+      const data = await load({ url, params: { id: '1' }, parent: async () => ({ user }), fetch })
+      for (const key of keys)
+        assert.equal((await data[key]).length, rows.length, `${route} ${key} shift ${shift}`)
+    }
+  }
+})

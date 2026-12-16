@@ -1,5 +1,5 @@
 import type { PageLoad } from './$types'
-import { ApiError } from '#lib/api/client.js'
+import { ApiError, getAllPages } from '#lib/api/client.js'
 import { requirePermission } from '#lib/auth/guard.js'
 import type { BulletinFilters } from '#lib/api/bulletins.js'
 import {
@@ -30,13 +30,16 @@ export const load: PageLoad = async ({ fetch, url, parent }) => {
   }
 
   const responseResult = settleLoad(
-    Promise.all([getBulletins({ query: params, fetch }), getStations({ fetch })])
+    Promise.all([
+      getBulletins({ query: params, fetch }),
+      getAllPages(query => getStations({ query, fetch })),
+    ])
   )
 
   const { user } = await parent()
   requirePermission(user, 'bulletins', 'read')
 
-  const [bulletinsRes, stationsRes] = unwrapLoadResult(await responseResult, loadErrors)
+  const [bulletinsRes, stations] = unwrapLoadResult(await responseResult, loadErrors)
 
   const bulletinsWithVoiceResult = await settleLoad(
     Promise.all(
@@ -69,7 +72,7 @@ export const load: PageLoad = async ({ fetch, url, parent }) => {
 
   return {
     bulletins: bulletinsWithVoice,
-    stations: stationsRes.data,
+    stations,
     pagination: getPaginationInfo(bulletinsRes.total, page, limit),
   }
 }
