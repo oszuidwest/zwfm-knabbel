@@ -24,9 +24,8 @@ export const load: PageLoad = async ({ params, fetch, parent }) => {
 
   const storiesResult = await settleLoad(
     Promise.all(
-      bulletinStories
-        .sort((a, b) => a.story_order - b.story_order)
-        .map(bs => getStoriesId({ path: { id: bs.story_id }, fetch }))
+      // Babbel returns them in bulletin order.
+      bulletinStories.map(bs => getStoriesId({ path: { id: bs.story_id }, fetch }))
     )
   )
 
