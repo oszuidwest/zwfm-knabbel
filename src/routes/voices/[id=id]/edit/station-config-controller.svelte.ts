@@ -1,4 +1,4 @@
-import type { Asset } from '#lib/assets/assets.js'
+import { assetApi, type Asset } from '#lib/assets/assets.js'
 import type { Station } from '#lib/types/index.js'
 import { notifyMutationError } from '#lib/api/client.js'
 import { toast } from '#lib/stores/toast.js'
@@ -26,6 +26,13 @@ export function createStationCard(
     try {
       let next = configFor(station)
       if (linked) {
+        // Babbel refuses to unlink while audio is left, so audio added since
+        // the question stays.
+        const list = config.assets
+        for (const { slot } of list?.assets ?? []) {
+          await assetApi.station_voice.remove({ path: { id: stationVoiceId, slot } })
+          if (list) list.assets = list.assets.filter(a => a.slot !== slot)
+        }
         await deleteStationVoicesId({ path: { id: stationVoiceId } })
       } else {
         const { id } = await postStationVoices({

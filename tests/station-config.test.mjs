@@ -234,6 +234,32 @@ test('unlinking names the stored audio and a chosen file, and keeps the link whe
   assert.deepEqual(calls, [])
 })
 
+test('unlinking removes the audio shown first; audio added since keeps the link', async t => {
+  globalThis.confirm = t.mock.fn(() => true)
+  t.after(() => delete globalThis.confirm)
+  const { config, calls } = setup(
+    request =>
+      request.url.endsWith('/station-voices/4')
+        ? Response.json({ code: 'stationvoice.has_dependencies' }, { status: 409 })
+        : new Response(null, { status: 204 }),
+    linkedCard([intro, jingle])
+  )
+
+  await config.toggle()
+
+  assert.deepEqual(routes(calls), [
+    'DELETE /api/v1/station-voices/4/assets/intro',
+    'DELETE /api/v1/station-voices/4/assets/jingle',
+    'DELETE /api/v1/station-voices/4',
+  ])
+  assert.equal(config.stationVoiceId, 4)
+  assert.deepEqual(config.assets.assets, [])
+  assert.equal(
+    lastToast().message,
+    'Radio: Er is intussen audio bij deze zender gekomen, herlaad de pagina en probeer opnieuw'
+  )
+})
+
 test('a failed link or unlink keeps the original station-voice', async () => {
   const unlink = setup(offline)
   await unlink.config.toggle()
