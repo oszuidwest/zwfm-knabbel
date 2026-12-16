@@ -23,7 +23,7 @@
   let audioFile = $state<File | null>(null)
   // A take still being recorded would be lost by saving now.
   let recording = $state(false)
-  // Set when the story was created but its audio upload failed; saving again updates it.
+  // Set once the story is created, so saving again after a failed upload updates it.
   let storyId: number | undefined
 
   const today = toLocalDateString()
@@ -54,7 +54,7 @@
   }
 
   async function createStory(generateAudio: boolean): Promise<void> {
-    if (!canWrite || submitting || generating) return
+    if (formDisabled) return
     if (recording) {
       toast.warning('Stop eerst de opname, dan kun je opslaan.')
       return
@@ -69,35 +69,34 @@
 
     errors = {}
 
-    if (generateAudio) {
-      generating = true
-    } else {
-      submitting = true
-    }
+    generating = generateAudio
+    submitting = !generateAudio
 
     try {
       const body = toStoryApiFormat(result.data)
       // As on the edit page, new audio carries its voice, so a retry leaves it out of the PUT.
       const { voice_id, ...rest } = body
-      const story = storyId
-        ? await putStoriesId({ path: { id: storyId }, body: audioFile ? rest : body })
-        : await postStories({ body })
+      if (storyId) {
+        await putStoriesId({ path: { id: storyId }, body: audioFile ? rest : body })
+      } else {
+        storyId = (await postStories({ body })).id
+      }
 
       if (generateAudio) {
         try {
-          await postStoriesIdTts({ path: { id: story.id } })
+          await postStoriesIdTts({ path: { id: storyId } })
           toast.success('Bericht en audio aangemaakt')
         } catch (err) {
           notifyMutationError(err, 'Bericht aangemaakt, maar audio genereren mislukt')
         }
-        await goto(resolveInternalHref(`/stories/${story.id}/edit`))
+        await goto(resolveInternalHref(`/stories/${storyId}/edit`))
         return
       }
 
       if (audioFile) {
         try {
           await postStoriesIdAudio({
-            path: { id: story.id },
+            path: { id: storyId },
             query: { voice_id: voice_id ?? undefined },
             body: { audio: audioFile },
           })
@@ -107,7 +106,6 @@
             toast.warning(`Bericht aangemaakt, maar audio upload mislukt: ${reason}`)
           }
           // Keep the form and its audio, so saving again retries the upload.
-          storyId = story.id
           return
         }
       }
