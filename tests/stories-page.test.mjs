@@ -107,7 +107,7 @@ test('forms and filters list every voice and station, not only the first page', 
   let shift
   const fetch = async request => {
     const url = new URL(request.url)
-    if (!/\/(voices|stations|station-voices)$/.test(url.pathname))
+    if (!/\/(voices|stations|station-voices|stories)$/.test(url.pathname))
       return Response.json({ id: 1, data: [] })
     assert.ok(!asked.has(url.href), `asked twice for ${url.href}`)
     asked.add(url.href)
@@ -116,7 +116,7 @@ test('forms and filters list every voice and station, not only the first page', 
     if (limit > 100) return Response.json({}, { status: 422 })
     const start = offset && offset - shift
     const ids = Array.from({ length: 101 }, (_, i) => i + 1).slice(start, start + limit)
-    return Response.json({ data: ids.map(id => ({ id })), total: 101 + 2 * shift })
+    return Response.json({ data: ids.map(id => ({ id, story_id: id })), total: 101 + 2 * shift })
   }
   const permissions = { stories: ['read', 'write'], bulletins: ['read', 'generate'] }
   const user = { permissions: { ...permissions, voices: ['read'], stations: ['read'] } }
@@ -127,6 +127,7 @@ test('forms and filters list every voice and station, not only the first page', 
     bulletins: ['stations'],
     'voices/[id=id]/edit': ['stations', 'stationVoices'],
     '': ['stationBulletins'],
+    'bulletins/[id=id]': ['stories'],
   }
   for (shift of [0, 1]) {
     for (const [route, keys] of Object.entries(lists)) {
