@@ -100,7 +100,7 @@
     {@const draft = list.draft}
     <div
       role="group"
-      aria-label={draft.replacing
+      aria-label={draft.replaces
         ? `${draft.slot} voor ${list.subject} vervangen`
         : `Audio toevoegen voor ${list.subject}`}
       class="space-y-3 rounded-xl border-2 border-warning bg-warning/10 p-3"
@@ -115,7 +115,7 @@
             placeholder="Bijv. opener"
             aria-invalid={list.errors.slot ? true : undefined}
             aria-describedby={list.errors.slot ? `${prefix}-slot-error` : undefined}
-            disabled={locked || draft.replacing}
+            disabled={locked || !!draft.replaces}
           />
           {@render error(`${prefix}-slot`, 'slot')}
         </label>
@@ -174,7 +174,7 @@
         <p class="text-xs text-base-content/70">
           Leeg laten mag. Een lus heeft een begin en een einde; uitfaden is de standaardduur als het
           formaat er geen noemt.
-          {#if draft.replacing}Cues veranderen kan alleen samen met een nieuw bestand.{/if}
+          {#if draft.replaces}Cues veranderen kan alleen samen met een nieuw bestand.{/if}
         </p>
       {/if}
 

@@ -1,15 +1,23 @@
-import { getFieldErrors, notifyMutationError } from '#lib/api/client.js'
+import { ApiError, expireSession, getFieldErrors, notifyMutationError } from '#lib/api/client.js'
 import { audioFileProblem } from '#lib/audio/upload.js'
 import { toast } from '#lib/stores/toast.js'
 import { deleteWithConfirm } from '#lib/utils/crud.js'
-import { CUES, SLOT_PATTERN, assetApi, type Asset, type AssetKind, type AssetScope } from './assets'
+import {
+  CUES,
+  SLOT_PATTERN,
+  assetApi,
+  listAssets,
+  type Asset,
+  type AssetKind,
+  type AssetScope,
+} from './assets'
 
 /** An upload being prepared: a new slot, or a replacement for an existing one. */
 export interface AssetDraft {
   slot: string
   kind: AssetKind
-  /** True when the slot already has audio, so the slot name is fixed. */
-  replacing: boolean
+  /** The updated_at of the audio this replaces, which fixes the slot name; null for a new slot. */
+  replaces: string | null
   file: File | null
   mix_point: number | null
   loop_start: number | null
@@ -41,7 +49,32 @@ export function createAssetList(
     selectFile,
     upload,
     remove,
+    refresh,
   })
+
+  /**
+   * Reloads the assets, so a write acts on what Babbel holds rather than on a
+   * stale page. Returns false when the reload fails or slot no longer has the
+   * audio shown, by default the audio the list shows.
+   */
+  async function refresh(
+    slot?: string,
+    shown = list.assets.find(a => a.slot === slot)?.updated_at ?? null
+  ): Promise<boolean> {
+    try {
+      list.assets = await listAssets(scope, ownerId)
+    } catch (err) {
+      // A GET does not end the session on 401 by itself; this one acts for a write.
+      if (err instanceof ApiError && err.status === 401) expireSession()
+      else notifyMutationError(err, `${subject}: audio laden mislukt`, subject)
+      return false
+    }
+    if ((list.assets.find(a => a.slot === slot)?.updated_at ?? null) === shown) return true
+    toast.warning(
+      `${slot} voor ${subject} is intussen gewijzigd. Bekijk de nieuwe stand en begin opnieuw.`
+    )
+    return false
+  }
 
   /** Opens the form for a new slot, or for replacing asset's audio. */
   function edit(asset?: Asset): void {
@@ -50,7 +83,7 @@ export function createAssetList(
       ? {
           slot: asset.slot,
           kind: asset.kind,
-          replacing: true,
+          replaces: asset.updated_at,
           file: null,
           mix_point: asset.mix_point,
           loop_start: asset.loop_start,
@@ -60,7 +93,7 @@ export function createAssetList(
       : {
           slot: '',
           kind: 'sound',
-          replacing: false,
+          replaces: null,
           file: null,
           mix_point: null,
           loop_start: null,
@@ -82,7 +115,7 @@ export function createAssetList(
     const errors: Record<string, string> = {}
     if (!SLOT_PATTERN.test(draft.slot)) {
       errors.slot = 'Kleine letters, cijfers en _, beginnend met een letter'
-    } else if (!draft.replacing && list.assets.some(a => a.slot === draft.slot)) {
+    } else if (!draft.replaces && list.assets.some(a => a.slot === draft.slot)) {
       errors.slot = 'Dit slot bestaat al, gebruik Vervang'
     }
     if (!draft.file) errors.audio = 'Kies een audiobestand'
@@ -103,6 +136,7 @@ export function createAssetList(
 
     list.saving = true
     try {
+      if (!(await refresh(draft.slot, draft.replaces))) return
       const stored = await assetApi[scope].upload({
         path: { id: ownerId, slot: draft.slot },
         body,
@@ -124,6 +158,7 @@ export function createAssetList(
     if (list.saving) return
     list.saving = true
     try {
+      if (!(await refresh(slot))) return
       await deleteWithConfirm({
         name: `${slot} voor ${subject}`,
         deleteFn: () => assetApi[scope].remove({ path: { id: ownerId, slot } }),

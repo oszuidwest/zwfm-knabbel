@@ -20,6 +20,7 @@ const { createStationCard } = await server.ssrLoadModule(
 const { shouldConfirmLeave } = await server.ssrLoadModule(`${edit}/station-config.ts`)
 const { audioFileProblem } = await server.ssrLoadModule('/src/lib/audio/upload.ts')
 const { client } = await server.ssrLoadModule('/src/lib/api/generated/client.gen.ts')
+const { onSessionExpired } = await server.ssrLoadModule('/src/lib/api/client.ts')
 const { toast } = await server.ssrLoadModule('/src/lib/stores/toast.ts')
 
 afterEach(() => {
@@ -99,11 +100,18 @@ const offline = () => Response.error()
 
 const wav = name => new File(['x'], name, { type: 'audio/wav' })
 
-function setup(respond = () => Response.json({ id: 9 }), config = linkedCard()) {
+/** Records the writes. An asset list reload gets stored, by default what the card shows, or its response. */
+function setup(
+  respond = () => Response.json({ id: 9 }),
+  config = linkedCard(),
+  stored = JSON.parse(JSON.stringify(config.assets?.assets ?? []))
+) {
   const calls = []
   client.setConfig({
     baseUrl: 'https://api.example.test',
     fetch: async request => {
+      if (request.method === 'GET')
+        return Array.isArray(stored) ? Response.json({ data: stored }) : stored()
       calls.push(request)
       return respond(request)
     },
@@ -234,7 +242,7 @@ test('unlinking names the stored audio and a chosen file, and keeps the link whe
   assert.deepEqual(calls, [])
 })
 
-test('a failed link or unlink keeps the original station-voice', async () => {
+test('a failed link, unlink or asset reload changes nothing; an expired session moves to the login page', async t => {
   const unlink = setup(offline)
   await unlink.config.toggle()
   assert.equal(unlink.config.stationVoiceId, 4)
@@ -242,6 +250,23 @@ test('a failed link or unlink keeps the original station-voice', async () => {
   const link = setup(offline, createStationCard(radio, 2))
   await link.config.toggle()
   assert.equal(link.config.stationVoiceId, null)
+
+  const reload = setup(undefined, linkedCard([intro]), offline)
+  await reload.config.assets.remove('intro')
+  assert.partialDeepStrictEqual(lastToast(), {
+    type: 'error',
+    message: 'Radio: audio laden mislukt',
+  })
+  await reload.config.toggle()
+  assert.deepEqual(reload.calls, [])
+  assert.equal(reload.config.stationVoiceId, 4)
+
+  const expired = t.mock.fn(async () => {})
+  onSessionExpired(expired)
+  const session = setup(undefined, linkedCard([intro]), () => Response.json({}, { status: 401 }))
+  await session.config.assets.remove('intro')
+  assert.equal(expired.mock.callCount(), 1)
+  assert.deepEqual(session.calls, [])
 })
 
 test('unlinking without audio clears the assets and linking again starts empty', async () => {
@@ -260,4 +285,56 @@ test('unlinking without audio clears the assets and linking again starts empty',
   assert.equal(config.stationVoiceId, 9)
   assert.equal(config.assets.ownerId, 9)
   assert.deepEqual(config.assets.assets, [])
+})
+
+test('a change made elsewhere since the card loaded stops a remove, replace or add', async t => {
+  const confirm = t.mock.fn(() => true)
+  globalThis.confirm = confirm
+  t.after(() => delete globalThis.confirm)
+  const newer = { ...intro, duration_seconds: 5, updated_at: '2026-12-15T11:00:00Z' }
+  const stored = [newer]
+  const { config, calls } = setup(undefined, linkedCard([intro]), stored)
+  const list = config.assets
+
+  await list.remove('intro')
+  assert.equal(confirm.mock.callCount(), 0)
+  assert.deepEqual(list.assets, [newer])
+  assert.partialDeepStrictEqual(lastToast(), {
+    type: 'warning',
+    message: 'intro voor Radio is intussen gewijzigd. Bekijk de nieuwe stand en begin opnieuw.',
+  })
+
+  // A replacement opened before the change, while the list now shows it.
+  list.edit(intro)
+  list.draft.file = wav('i.wav')
+  await list.upload()
+  assert.deepEqual(calls, [])
+
+  stored.push(asset('bed'))
+  list.edit()
+  Object.assign(list.draft, { slot: 'bed', file: wav('b.wav') })
+  await list.upload()
+  assert.equal(list.draft.file.name, 'b.wav')
+  assert.match(lastToast().message, /^bed voor Radio is intussen gewijzigd/)
+
+  // Removed elsewhere: replacing it does not add it back.
+  stored.splice(0)
+  list.edit(newer)
+  list.draft.file = wav('i.wav')
+  await list.upload()
+  assert.match(lastToast().message, /^intro voor Radio is intussen gewijzigd/)
+  assert.deepEqual(calls, [])
+})
+
+test('unlinking asks once about the audio Babbel holds, also when the card showed none', async t => {
+  const confirm = t.mock.fn(() => false)
+  globalThis.confirm = confirm
+  t.after(() => delete globalThis.confirm)
+  const { config, calls } = setup(undefined, linkedCard(), [jingle])
+
+  await Promise.all([config.toggle(), config.toggle()])
+
+  assert.equal(confirm.mock.callCount(), 1)
+  assert.match(confirm.mock.calls[0].arguments[0], /verloren: jingle\./)
+  assert.deepEqual(calls, [])
 })

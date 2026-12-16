@@ -55,6 +55,13 @@ export function onSessionExpired(handler: () => Promise<unknown>): void {
   sessionExpiredHandler = handler
 }
 
+/** Moves to the login page once, however many requests find the session gone. */
+export function expireSession(): void {
+  sessionExpiring ??= sessionExpiredHandler?.()
+    .catch((err: unknown) => console.error('[auth] moving to the login page failed', err))
+    .finally(() => (sessionExpiring = undefined))
+}
+
 // Registered by the root layout import before any SDK calls.
 client.interceptors.request.use(
   request =>
@@ -89,9 +96,7 @@ client.interceptors.error.use((error, response, request) => {
   ) {
     apiError.message = 'Je sessie is verlopen'
     apiError.notified = true
-    sessionExpiring ??= sessionExpiredHandler?.()
-      .catch((err: unknown) => console.error('[auth] moving to the login page failed', err))
-      .finally(() => (sessionExpiring = undefined))
+    expireSession()
   }
   if (response.status === 403 && request?.method !== 'GET') {
     toast.error('Geen rechten voor deze actie')

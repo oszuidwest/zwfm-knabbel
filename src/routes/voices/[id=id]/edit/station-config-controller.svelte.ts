@@ -19,6 +19,10 @@ export function createStationCard(
     const { stationVoiceId } = config
     const linked = stationVoiceId !== null
     if (config.saving || config.assets?.saving) return
+    config.saving = true
+    const fresh = !config.assets || (await config.assets.refresh())
+    config.saving = false
+    if (!fresh) return
     const question = linked && unlinkQuestion(config)
     if (question && !confirm(question)) return
 
