@@ -77,11 +77,13 @@
 
     try {
       const body = toStoryApiFormat(result.data)
+      // As on the edit page, new audio carries its voice, so a retry leaves it out of the PUT.
+      const { voice_id, ...rest } = body
       const story = storyId
-        ? await putStoriesId({ path: { id: storyId }, body })
+        ? await putStoriesId({ path: { id: storyId }, body: audioFile ? rest : body })
         : await postStories({ body })
 
-      if (generateAudio && story.id) {
+      if (generateAudio) {
         try {
           await postStoriesIdTts({ path: { id: story.id } })
           toast.success('Bericht en audio aangemaakt')
@@ -92,9 +94,13 @@
         return
       }
 
-      if (audioFile && story.id) {
+      if (audioFile) {
         try {
-          await postStoriesIdAudio({ path: { id: story.id }, body: { audio: audioFile } })
+          await postStoriesIdAudio({
+            path: { id: story.id },
+            query: { voice_id: voice_id ?? undefined },
+            body: { audio: audioFile },
+          })
         } catch (err) {
           const reason = getUploadFailure(err)
           if (reason) {
