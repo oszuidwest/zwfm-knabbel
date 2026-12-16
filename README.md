@@ -16,7 +16,7 @@ Three user roles: admin, editor, viewer. Login goes through Microsoft Entra ID (
 
 ## Requirements
 
-- Node.js 24 LTS (used in CI)
+- Node.js 26 LTS (used in CI)
 - Access to a running [Babbel API](https://github.com/oszuidwest/zwfm-babbel) instance (or use local development defaults)
 
 ## Installation
