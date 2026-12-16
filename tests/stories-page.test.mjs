@@ -101,9 +101,10 @@ test('out-of-range pages redirect to the last remaining page', async () => {
 })
 
 test('forms and filters list every voice and station, not only the first page', async () => {
-  // Babbel's paging: 20 items by default, at most 100 per request. Each later page starts one
-  // item early, as after an insert while paging, and the total counts one item more than exist.
+  // Babbel's paging: 20 items by default, at most 100 per request. With a shift, each later page
+  // starts one item early, as after an insert while paging, and the total is too high.
   let asked
+  let shift
   const fetch = async request => {
     const url = new URL(request.url)
     if (!/\/(voices|stations|station-voices)$/.test(url.pathname))
@@ -113,11 +114,9 @@ test('forms and filters list every voice and station, not only the first page', 
     const offset = Number(url.searchParams.get('offset') ?? 0)
     const limit = Number(url.searchParams.get('limit') ?? 20)
     if (limit > 100) return Response.json({}, { status: 422 })
-    const ids = Array.from({ length: 101 }, (_, i) => i + 1).slice(
-      offset && offset - 1,
-      offset + limit - 1
-    )
-    return Response.json({ data: ids.map(id => ({ id })), total: 103 })
+    const start = offset && offset - shift
+    const ids = Array.from({ length: 101 }, (_, i) => i + 1).slice(start, start + limit)
+    return Response.json({ data: ids.map(id => ({ id })), total: 101 + 2 * shift })
   }
   const permissions = { stories: ['read', 'write'], bulletins: ['read', 'generate'] }
   const user = { permissions: { ...permissions, voices: ['read'], stations: ['read'] } }
@@ -129,11 +128,14 @@ test('forms and filters list every voice and station, not only the first page', 
     'voices/[id=id]/edit': ['stations', 'stationVoices'],
     '': ['stationBulletins'],
   }
-  for (const [route, keys] of Object.entries(lists)) {
-    asked = new Set()
-    const { load } = await server.ssrLoadModule(`/src/routes/${route}/+page.ts`)
-    const url = new URL('https://example.test/')
-    const data = await load({ url, params: { id: '1' }, parent: async () => ({ user }), fetch })
-    for (const key of keys) assert.equal((await data[key]).length, 101, `${route} ${key}`)
+  for (shift of [0, 1]) {
+    for (const [route, keys] of Object.entries(lists)) {
+      asked = new Set()
+      const { load } = await server.ssrLoadModule(`/src/routes/${route}/+page.ts`)
+      const url = new URL('https://example.test/')
+      const data = await load({ url, params: { id: '1' }, parent: async () => ({ user }), fetch })
+      for (const key of keys)
+        assert.equal((await data[key]).length, 101, `${route} ${key} shift ${shift}`)
+    }
   }
 })
