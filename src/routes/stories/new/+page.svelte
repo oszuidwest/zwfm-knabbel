@@ -50,10 +50,10 @@
 
   async function handleSubmit(e: Event): Promise<void> {
     e.preventDefault()
-    await createStory(false)
+    await saveStory(false)
   }
 
-  async function createStory(generateAudio: boolean): Promise<void> {
+  async function saveStory(generateAudio: boolean): Promise<void> {
     if (formDisabled) return
     if (recording) {
       toast.warning('Stop eerst de opname, dan kun je opslaan.')
@@ -145,7 +145,7 @@
           mode="create"
           {generating}
           disabled={formDisabled}
-          ongenerate={() => createStory(true)}
+          ongenerate={() => saveStory(true)}
         />
 
         <FormActions
