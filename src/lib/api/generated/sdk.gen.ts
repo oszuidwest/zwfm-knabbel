@@ -1920,6 +1920,12 @@ export const getStationVoicesIdAssetsSlotAudio = <ThrowOnError extends boolean =
 
 /**
  * Delete station-voice relationship
+ *
+ * Deletes the station-voice and the asset slots named in `assets` in one
+ * transaction. A named slot that is already gone is skipped. While it has
+ * an asset that `assets` does not name, the station-voice is refused with
+ * 409 and nothing is deleted, so an unlink only takes audio the caller named.
+ *
  */
 export const deleteStationVoicesId = <ThrowOnError extends boolean = true>(
   options: Options<DeleteStationVoicesIdData, ThrowOnError>

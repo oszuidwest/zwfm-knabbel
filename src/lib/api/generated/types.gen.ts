@@ -6517,7 +6517,12 @@ export type DeleteStationVoicesIdData = {
      */
     id: number
   }
-  query?: never
+  query?: {
+    /**
+     * Comma-separated asset slots to delete with the station-voice. Empty is the same as omitted.
+     */
+    assets?: string
+  }
   url: '/api/v1/station-voices/{id}'
 }
 
@@ -6534,6 +6539,10 @@ export type DeleteStationVoicesIdErrors = {
    * The resource in the URL path does not exist
    */
   404: ProblemDetails
+  /**
+   * The station-voice has an asset that `assets` does not name (`stationvoice.has_dependencies`).
+   */
+  409: ConflictError
   /**
    * The request is well-formed, but the API rejects one or more values.
    * `errors[]` names each rejected body field, query parameter, path `id`

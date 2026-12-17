@@ -94,7 +94,10 @@ test('a file is accepted by audio type or extension, up to 100 MB', () => {
 
 const lastToast = () => get(toast).at(-1)
 
-const routes = calls => calls.map(r => `${r.method} ${new URL(r.url).pathname}`)
+const routes = calls =>
+  calls.map(
+    r => `${r.method} ${new URL(r.url).pathname}${decodeURIComponent(new URL(r.url).search)}`
+  )
 const offline = () => Response.error()
 
 const wav = name => new File(['x'], name, { type: 'audio/wav' })
@@ -234,26 +237,19 @@ test('unlinking names the stored audio and a chosen file, and keeps the link whe
   assert.deepEqual(calls, [])
 })
 
-test('unlinking removes the audio shown first; audio added since keeps the link', async t => {
+test('unlinking removes the link with the audio shown; audio added since keeps both', async t => {
   globalThis.confirm = t.mock.fn(() => true)
   t.after(() => delete globalThis.confirm)
   const { config, calls } = setup(
-    request =>
-      request.url.endsWith('/station-voices/4')
-        ? Response.json({ code: 'stationvoice.has_dependencies' }, { status: 409 })
-        : new Response(null, { status: 204 }),
+    () => Response.json({ code: 'stationvoice.has_dependencies' }, { status: 409 }),
     linkedCard([intro, jingle])
   )
 
   await config.toggle()
 
-  assert.deepEqual(routes(calls), [
-    'DELETE /api/v1/station-voices/4/assets/intro',
-    'DELETE /api/v1/station-voices/4/assets/jingle',
-    'DELETE /api/v1/station-voices/4',
-  ])
+  assert.deepEqual(routes(calls), ['DELETE /api/v1/station-voices/4?assets=intro,jingle'])
   assert.equal(config.stationVoiceId, 4)
-  assert.deepEqual(config.assets.assets, [])
+  assert.deepEqual(config.assets.assets, [intro, jingle])
   assert.equal(
     lastToast().message,
     'Radio: Er is intussen audio bij deze zender gekomen, herlaad de pagina en probeer opnieuw'
