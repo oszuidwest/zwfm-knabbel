@@ -42,8 +42,8 @@ import type {
   GetAuthConfigResponses,
   GetAuthOauthCallbackData,
   GetAuthOauthCallbackErrors,
-  GetAuthOauthData,
-  GetAuthOauthErrors,
+  PostAuthOauthData,
+  PostAuthOauthErrors,
   GetBulletinJobsIdData,
   GetBulletinJobsIdErrors,
   GetBulletinJobsIdResponses,
@@ -301,10 +301,10 @@ export const postSessions = <ThrowOnError extends boolean = true>(
  * For headless frontends, specify `frontend_url` parameter to control where users are redirected after login.
  *
  */
-export const getAuthOauth = <ThrowOnError extends boolean = true>(
-  options?: Options<GetAuthOauthData, ThrowOnError>
-): RequestResult<unknown, GetAuthOauthErrors, ThrowOnError, 'data'> =>
-  (options?.client ?? client).get<unknown, GetAuthOauthErrors, ThrowOnError, 'data'>({
+export const postAuthOauth = <ThrowOnError extends boolean = true>(
+  options?: Options<PostAuthOauthData, ThrowOnError>
+): RequestResult<unknown, PostAuthOauthErrors, ThrowOnError, 'data'> =>
+  (options?.client ?? client).post<unknown, PostAuthOauthErrors, ThrowOnError, 'data'>({
     responseStyle: 'data',
     url: '/api/v1/auth/oauth',
     ...options,
