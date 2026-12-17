@@ -2040,7 +2040,7 @@ export type PostSessionsResponses = {
 
 export type PostSessionsResponse = PostSessionsResponses[keyof PostSessionsResponses]
 
-export type GetAuthOauthData = {
+export type PostAuthOauthData = {
   body?: never
   path?: never
   query?: {
@@ -2055,7 +2055,11 @@ export type GetAuthOauthData = {
   url: '/api/v1/auth/oauth'
 }
 
-export type GetAuthOauthErrors = {
+export type PostAuthOauthErrors = {
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
   /**
    * OAuth authentication is disabled
    */
@@ -2073,7 +2077,7 @@ export type GetAuthOauthErrors = {
   500: ProblemDetails
 }
 
-export type GetAuthOauthError = GetAuthOauthErrors[keyof GetAuthOauthErrors]
+export type PostAuthOauthError = PostAuthOauthErrors[keyof PostAuthOauthErrors]
 
 export type GetAuthOauthCallbackData = {
   body?: never
