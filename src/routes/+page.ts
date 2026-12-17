@@ -1,5 +1,5 @@
 import type { PageLoad } from './$types'
-import { ApiError } from '#lib/api/client.js'
+import { ApiError, getAllPages } from '#lib/api/client.js'
 import { can } from '#lib/auth/policy.js'
 import type { StoryFilters } from '#lib/api/stories.js'
 import {
@@ -53,9 +53,9 @@ export const load: PageLoad = async ({ fetch, parent, url }) => {
 
   const stationBulletins: Promise<StationBulletin[]> =
     canStations && canBulletins
-      ? getStations({ fetch }).then(res =>
+      ? getAllPages(query => getStations({ query, fetch })).then(stations =>
           Promise.all(
-            res.data.map(async (station): Promise<StationBulletin> => {
+            stations.map(async (station): Promise<StationBulletin> => {
               try {
                 const bulletin = await getStationsIdBulletinsLatest({
                   path: { id: station.id },

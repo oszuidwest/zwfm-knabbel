@@ -1,23 +1,10 @@
 import assert from 'node:assert/strict'
-import { after, before, test } from 'node:test'
-import { createServer } from 'vite'
+import { test } from 'node:test'
+import { createTestServer } from './vite-server.mjs'
 
-let server
-let deleteWithConfirm
-let origin
-
-before(async () => {
-  server = await createServer({
-    server: { middlewareMode: true, watch: null, ws: false },
-    appType: 'custom',
-  })
-  ;({ deleteWithConfirm } = await server.ssrLoadModule('/src/lib/utils/crud.ts'))
-  origin = await server.ssrLoadModule('/src/lib/utils/story-origin.ts')
-})
-
-after(async () => {
-  await server?.close()
-})
+const server = await createTestServer()
+const { deleteWithConfirm } = await server.ssrLoadModule('/src/lib/utils/crud.ts')
+const origin = await server.ssrLoadModule('/src/lib/utils/story-origin.ts')
 
 test('a delete warning appears below the confirm question, and only when given', async t => {
   const answers = [true, false]

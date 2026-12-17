@@ -1,4 +1,5 @@
 import type { PageLoad } from './$types'
+import { getAllPages } from '#lib/api/client.js'
 import { requirePermission } from '#lib/auth/guard.js'
 import { getBulletinsId, getBulletinsIdStories, getStoriesId } from '#lib/api/generated/sdk.gen.js'
 import { settleLoad, unwrapLoadResult } from '#lib/utils/load-error.js'
@@ -12,7 +13,7 @@ export const load: PageLoad = async ({ params, fetch, parent }) => {
   const responseResult = settleLoad(
     Promise.all([
       getBulletinsId({ path: { id: bulletinId }, fetch }),
-      getBulletinsIdStories({ path: { id: bulletinId }, fetch }),
+      getAllPages(query => getBulletinsIdStories({ path: { id: bulletinId }, query, fetch })),
     ])
   )
 
@@ -23,9 +24,8 @@ export const load: PageLoad = async ({ params, fetch, parent }) => {
 
   const storiesResult = await settleLoad(
     Promise.all(
-      bulletinStories.data
-        .sort((a, b) => a.story_order - b.story_order)
-        .map(bs => getStoriesId({ path: { id: bs.story_id }, fetch }))
+      // Babbel returns them in bulletin order.
+      bulletinStories.map(bs => getStoriesId({ path: { id: bs.story_id }, fetch }))
     )
   )
 

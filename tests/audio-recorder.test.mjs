@@ -1,22 +1,10 @@
 import assert from 'node:assert/strict'
-import { after, before, test } from 'node:test'
+import { test } from 'node:test'
 import timers from 'node:timers/promises'
-import { createServer } from 'vite'
+import { createTestServer } from './vite-server.mjs'
 
-let server
-let Recorder
-
-before(async () => {
-  server = await createServer({
-    server: { middlewareMode: true, watch: null, ws: false },
-    appType: 'custom',
-  })
-  ;({ Recorder } = await server.ssrLoadModule('/src/lib/audio/recorder.ts'))
-})
-
-after(async () => {
-  await server?.close()
-})
+const server = await createTestServer()
+const { Recorder } = await server.ssrLoadModule('/src/lib/audio/recorder.ts')
 
 const never = () => new Promise(() => {})
 

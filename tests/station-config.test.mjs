@@ -1,13 +1,9 @@
 import assert from 'node:assert/strict'
-import { after, afterEach, test } from 'node:test'
+import { afterEach, test } from 'node:test'
 import { get } from 'svelte/store'
-import { createServer } from 'vite'
+import { createTestServer } from './vite-server.mjs'
 
-const server = await createServer({
-  server: { middlewareMode: true, watch: null, ws: false },
-  appType: 'custom',
-})
-after(() => server.close())
+const server = await createTestServer()
 
 const edit = '/src/routes/voices/[id=id]/edit'
 const { render } = await server.ssrLoadModule('svelte/server')
