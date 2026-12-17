@@ -42,24 +42,15 @@
 >
   {#snippet cardContent(station)}
     <h3 class="font-medium">{station.name}</h3>
-    <div class="flex flex-wrap gap-2 text-sm text-base-content/60">
-      <span>{station.max_stories_per_block} berichten</span>
-      <span>•</span>
-      <span>{station.pause_seconds}s pauze</span>
-    </div>
   {/snippet}
 
   {#snippet tableHeader()}
     <th>Naam</th>
-    <th>Max berichten</th>
-    <th>Pauze</th>
     <th class="w-24">Acties</th>
   {/snippet}
 
   {#snippet tableRow(station)}
     <td class="font-medium">{station.name}</td>
-    <td>{station.max_stories_per_block}</td>
-    <td>{station.pause_seconds}s</td>
     <td>
       <TableActions
         editHref="/stations/{station.id}/edit"

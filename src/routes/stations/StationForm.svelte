@@ -7,7 +7,7 @@
   import { toast } from '#lib/stores/toast.js'
   import { validateForm } from '#lib/utils/validation.js'
   import { resolveInternalHref } from '#lib/utils/routes.js'
-  import { TextInput, NumberInput, FormActions, PageHeader } from '#lib/components/ui/index.js'
+  import { TextInput, FormActions, PageHeader } from '#lib/components/ui/index.js'
   import type { Station } from '#lib/types/index.js'
 
   interface Props {
@@ -21,8 +21,6 @@
   function initialForm(): StationFormData {
     return {
       name: station?.name ?? '',
-      max_stories_per_block: station?.max_stories_per_block ?? 4,
-      pause_seconds: station?.pause_seconds ?? 1,
     }
   }
 
@@ -81,31 +79,6 @@
           placeholder={station ? 'Bijv. Radio ZuidWest FM' : 'Bijvoorbeeld: ZuidWest FM'}
           disabled={!canWrite}
         />
-
-        <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <NumberInput
-            id="max_stories_per_block"
-            label="Max berichten per blok"
-            bind:value={form.max_stories_per_block}
-            error={errors.max_stories_per_block}
-            min={1}
-            max={20}
-            hint="Hoeveel berichten maximaal in een bulletin"
-            disabled={!canWrite}
-          />
-
-          <NumberInput
-            id="pause_seconds"
-            label="Pauze tussen berichten (sec)"
-            bind:value={form.pause_seconds}
-            error={errors.pause_seconds}
-            min={0}
-            max={10}
-            step={0.5}
-            hint="Stilte tussen de berichten in het bulletin"
-            disabled={!canWrite}
-          />
-        </div>
 
         <FormActions
           cancelHref="/stations"

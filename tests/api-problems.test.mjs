@@ -80,7 +80,7 @@ test('conflict, gone and not-found codes use Dutch copy instead of the English d
 
   const duplicate = await rejection(
     sdk.postStations({
-      body: { name: 'Test FM', max_stories_per_block: 5 },
+      body: { name: 'Test FM' },
       fetch: problem(409, { code: 'station.duplicate', detail: "Station 'Test FM' exists" }),
     })
   )
@@ -114,6 +114,93 @@ test('conflict, gone and not-found codes use Dutch copy instead of the English d
     })
   )
   assert.match(rejectedKey.message, /API-sleutel/)
+})
+
+test('a shortage keeps its counts and a missing format says so, from a 409 or a failed job', async t => {
+  const shortage = await rejection(
+    sdk.postStationsIdBulletins({
+      path: { id: 1 },
+      fetch: problem(409, {
+        code: 'bulletin.insufficient_stories',
+        detail: '2 playable stories for 3 story blocks',
+      }),
+    })
+  )
+  assert.equal(shortage.message, 'Te weinig berichten: 2 met audio voor 3 berichtblokken')
+
+  const { generateBulletin } = await server.ssrLoadModule('/src/lib/api/bulletins.ts')
+  const job = { id: 5, status: 'failed', attempt: 1, bulletin_id: null, station_id: 1 }
+  for (const [failed, expected] of [
+    [
+      {
+        error_code: 'bulletin.insufficient_stories',
+        error_detail: '1 playable stories for 1 story blocks',
+      },
+      'Te weinig berichten: 1 met audio voor 1 berichtblok',
+    ],
+    [
+      { error_code: 'bulletin.insufficient_stories', error_detail: 'Anna: too few' },
+      'Te weinig berichten met audio voor alle berichtblokken (Anna: too few)',
+    ],
+    [{ error_code: 'bulletin.no_format' }, 'Nog geen formaat: deze zender maakt geen journaals'],
+    [
+      { error_code: 'bulletin.no_stories', error_detail: '0 playable stories for 3 story blocks' },
+      'Te weinig berichten: 0 met audio voor 3 berichtblokken',
+    ],
+    [
+      { error_code: 'bulletin.no_stories', error_detail: 'no stories' },
+      'Geen actieve berichten met audio voor deze zender',
+    ],
+    [
+      {
+        error_code: 'audio.processing_failed',
+        error_detail: 'Audio processing failed during bulletin generation',
+      },
+      'Audio processing failed during bulletin generation',
+    ],
+  ]) {
+    const fetch = t.mock.fn(async () => Response.json({ ...job, ...failed }, { status: 202 }))
+    const { client } = await server.ssrLoadModule('/src/lib/api/generated/client.gen.ts')
+    client.setConfig({ fetch })
+    const err = await rejection(generateBulletin(1))
+    client.setConfig({ fetch: globalThis.fetch })
+    assert.equal(err.message, expected)
+  }
+})
+
+test('a missing or wrong-kind format asset keeps the owner Babbel names', async () => {
+  const err = await rejection(
+    sdk.putStationsIdFormat({
+      path: { id: 1 },
+      body: { version: 1, elements: [] },
+      fetch: problem(422, {
+        errors: [
+          {
+            field: 'elements[0].slot',
+            code: 'not_found',
+            message: 'station-voice "Anna" has no "intro" asset',
+          },
+          {
+            field: 'elements[0].slot',
+            code: 'not_found',
+            message: 'station-voice "Bert" has no "intro" asset',
+          },
+          {
+            field: 'bed.slot',
+            code: 'invalid_choice',
+            message: 'the station has speech audio in "bed", this reference plays sound',
+          },
+          { field: 'bed.end', code: 'invalid_choice', message: 'must be cut, fade or backtime' },
+        ],
+      }),
+    })
+  )
+  assert.deepEqual(api.getFieldErrors(err), {
+    'elements[0].slot':
+      'station-voice "Anna" has no "intro" asset; station-voice "Bert" has no "intro" asset',
+    'bed.slot': 'the station has speech audio in "bed", this reference plays sound',
+    'bed.end': 'Ongeldige keuze',
+  })
 })
 
 test('silent story audio keeps its reason', async () => {
