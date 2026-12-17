@@ -12,8 +12,10 @@ export const UPLOAD_TIMEOUT_MESSAGE = 'Upload duurde te lang'
 // Localize problem and job codes; Babbel's detail text is English.
 const problemMessages: Record<string, string> = {
   'audio.processing_failed': 'Audio verwerken mislukt',
-  'stationvoice.pair_changed':
-    'Zender of stem van deze koppeling is tijdens de upload gewijzigd, upload opnieuw',
+  'stationvoice.has_dependencies':
+    'Er is intussen audio bij deze zender gekomen, herlaad de pagina en probeer opnieuw',
+  'station.has_dependencies':
+    'Een zender met journaalgeschiedenis kan niet worden verwijderd. Heeft deze zender geen journaals, verwijder dan eerst de zenderaudio en ontkoppel de stemmen',
   'bulletin.no_format': 'Nog geen formaat: deze zender maakt geen journaals',
   'bulletin.no_stories': 'Geen actieve berichten met audio voor deze zender',
   'internal.database_busy': 'De server was even bezet, herlaad de pagina en probeer het opnieuw',

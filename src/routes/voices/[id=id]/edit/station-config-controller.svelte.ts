@@ -26,7 +26,12 @@ export function createStationCard(
     try {
       let next = configFor(station)
       if (linked) {
-        await deleteStationVoicesId({ path: { id: stationVoiceId } })
+        // Name the slots the question showed: Babbel deletes them with the link in one
+        // transaction, or nothing (409) when a slot was added since.
+        await deleteStationVoicesId({
+          path: { id: stationVoiceId },
+          query: { assets: config.assets?.assets.map(a => a.slot).join(',') || undefined },
+        })
       } else {
         const { id } = await postStationVoices({
           body: { station_id: station.id, voice_id: voiceId },
