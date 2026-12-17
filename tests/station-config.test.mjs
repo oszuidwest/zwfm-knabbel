@@ -220,14 +220,19 @@ test('removing an asset asks first and removes it only when confirmed', async t 
   assert.match(confirm.mock.calls[0].arguments[0], /intro voor Radio/)
 })
 
-test('unlinking names the stored audio and a chosen file, and keeps the link when declined', async t => {
-  const confirm = t.mock.fn(() => false)
+test('unlinking asks about stored and chosen audio and keeps the link on decline or conflict', async t => {
+  const answers = [false, true]
+  const confirm = t.mock.fn(() => answers.shift())
   globalThis.confirm = confirm
   t.after(() => delete globalThis.confirm)
-
-  const { config, calls } = setup(undefined, linkedCard([intro, jingle]))
+  const { config, calls } = setup(
+    () => Response.json({ code: 'stationvoice.has_dependencies' }, { status: 409 }),
+    linkedCard([intro, jingle])
+  )
   config.assets.edit()
+  config.assets.draft.slot = 'outro'
   config.assets.selectFile(wav('o.wav'))
+
   await config.toggle()
   assert.equal(
     confirm.mock.calls[0].arguments[0],
@@ -235,19 +240,11 @@ test('unlinking names the stored audio and a chosen file, and keeps the link whe
   )
   assert.equal(config.stationVoiceId, 4)
   assert.deepEqual(calls, [])
-})
 
-test('unlinking names the shown audio; a slot added since asks for a reload', async t => {
-  globalThis.confirm = () => true
-  t.after(() => delete globalThis.confirm)
-  const { config, calls } = setup(
-    () => Response.json({ code: 'stationvoice.has_dependencies' }, { status: 409 }),
-    linkedCard([intro, jingle])
-  )
-
+  // Only stored slots are named; a slot added since makes Babbel refuse.
   await config.toggle()
-
   assert.deepEqual(routes(calls), ['DELETE /api/v1/station-voices/4?assets=intro,jingle'])
+  assert.equal(config.assets.draft.file.name, 'o.wav')
   assert.equal(
     lastToast().message,
     'Radio: Er is intussen audio bij deze zender gekomen, herlaad de pagina en probeer opnieuw'
