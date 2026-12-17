@@ -26,12 +26,11 @@ export function createStationCard(
     try {
       let next = configFor(station)
       if (linked) {
-        // Babbel removes the audio shown with the link in one transaction, or
-        // nothing while audio added since the question is left.
-        const assets = config.assets?.assets.map(a => a.slot).join(',')
+        // Name the slots the question showed: Babbel deletes them with the link in one
+        // transaction, or nothing (409) when a slot was added since.
         await deleteStationVoicesId({
           path: { id: stationVoiceId },
-          query: assets ? { assets } : undefined,
+          query: { assets: config.assets?.assets.map(a => a.slot).join(',') || undefined },
         })
       } else {
         const { id } = await postStationVoices({

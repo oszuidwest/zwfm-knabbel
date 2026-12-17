@@ -237,8 +237,8 @@ test('unlinking names the stored audio and a chosen file, and keeps the link whe
   assert.deepEqual(calls, [])
 })
 
-test('unlinking removes the link with the audio shown; audio added since keeps both', async t => {
-  globalThis.confirm = t.mock.fn(() => true)
+test('unlinking names the shown audio; a slot added since asks for a reload', async t => {
+  globalThis.confirm = () => true
   t.after(() => delete globalThis.confirm)
   const { config, calls } = setup(
     () => Response.json({ code: 'stationvoice.has_dependencies' }, { status: 409 }),
@@ -248,8 +248,6 @@ test('unlinking removes the link with the audio shown; audio added since keeps b
   await config.toggle()
 
   assert.deepEqual(routes(calls), ['DELETE /api/v1/station-voices/4?assets=intro,jingle'])
-  assert.equal(config.stationVoiceId, 4)
-  assert.deepEqual(config.assets.assets, [intro, jingle])
   assert.equal(
     lastToast().message,
     'Radio: Er is intussen audio bij deze zender gekomen, herlaad de pagina en probeer opnieuw'

@@ -15,7 +15,7 @@ const problemMessages: Record<string, string> = {
   'stationvoice.has_dependencies':
     'Er is intussen audio bij deze zender gekomen, herlaad de pagina en probeer opnieuw',
   'station.has_dependencies':
-    'Een zender met journaalgeschiedenis kan niet worden verwijderd. Heeft deze zender geen journaals, verwijder dan eerst de zenderaudio en ontkoppel de stemmen',
+    'Een zender met journaalgeschiedenis kan niet worden verwijderd. Heeft deze zender geen journaals, ontkoppel dan eerst de stemmen',
   'bulletin.no_format': 'Nog geen formaat: deze zender maakt geen journaals',
   'bulletin.no_stories': 'Geen actieve berichten met audio voor deze zender',
   'internal.database_busy': 'De server was even bezet, herlaad de pagina en probeer het opnieuw',
