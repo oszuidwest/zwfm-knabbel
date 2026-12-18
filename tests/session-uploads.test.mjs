@@ -210,6 +210,22 @@ test('a newer take of a story replaces its failed one, so a retry cannot overwri
   assert.equal((await store.list()).length, 0)
 })
 
+test("another voice's take of the same story leaves a failed one in place", async t => {
+  const store = await openTakeStore(idb)
+  const { pending, log, uploads } = pendingFirstUpload(t, store)
+  await uploads.add(take(3, { fileName: 'anna.wav' }))
+  pending.reject(new Error('Netwerkfout'))
+  await uploads.settled()
+  await uploads.add(take(3, { voiceId: 5, fileName: 'bram.wav' }))
+  await uploads.settled()
+  uploads.retryFailed()
+  await uploads.settled()
+  assert.deepEqual(log, [
+    'upload 3 voice 5 bram.wav audio/wav',
+    'upload 3 voice 4 anna.wav audio/wav',
+  ])
+})
+
 test('an adopted take belongs to this tab from then on', async () => {
   const store = await openTakeStore(idb)
   const pending = Promise.withResolvers()
