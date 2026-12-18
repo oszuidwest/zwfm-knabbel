@@ -14,6 +14,11 @@ export class AuthStore {
     this.user = user
   }
 
+  /** Whether Babbel links users to voices; releases before several voices per station leave voice_id out. */
+  get multiVoice(): boolean {
+    return !!this.user && 'voice_id' in this.user
+  }
+
   can<R extends Resource>(resource: R, action: Action<R>): boolean {
     return sessionCan(this.user, resource, action)
   }

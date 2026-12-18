@@ -1,24 +1,26 @@
+import { becomesStoryAudio, recordableVoices } from '#lib/session/queue.js'
 import type { Recording, Voice } from '#lib/types/index.js'
 
-export interface RecordingVoiceOption {
-  id: number
-  name: string
-  /** The voice has a recording already, which a new one replaces. */
-  replaces: boolean
-}
-
 /**
- * The voices a recording can be added for: people, not AI voices, and not the
- * story's own voice, whose recording is the story audio and is made with the
- * story form itself.
+ * The select options for adding a recording: people whose take Babbel keeps as
+ * their own recording. A take that would become the story audio (the story's
+ * own voice, or any voice while the story has no audio) is the story form's
+ * job. A voice that has a recording already says that it is replaced.
  */
 export function recordingVoiceOptions(
   voices: readonly Voice[],
-  recordings: readonly Recording[]
-): RecordingVoiceOption[] {
-  const storyVoice = recordings.find(recording => recording.is_story_voice)?.voice_id
+  recordings: readonly Recording[],
+  audioUrl: string | undefined
+): { value: string; label: string }[] {
+  const story = {
+    voice_id: recordings.find(recording => recording.is_story_voice)?.voice_id ?? null,
+    audio_file: audioUrl ?? '',
+  }
   const recorded = new Set(recordings.map(recording => recording.voice_id))
-  return voices
-    .filter(voice => !voice.elevenlabs_voice_id && voice.id !== storyVoice)
-    .map(voice => ({ id: voice.id, name: voice.name, replaces: recorded.has(voice.id) }))
+  return recordableVoices(voices)
+    .filter(voice => !becomesStoryAudio(story, voice.id))
+    .map(voice => ({
+      value: String(voice.id),
+      label: recorded.has(voice.id) ? `${voice.name} (vervangt opname)` : voice.name,
+    }))
 }

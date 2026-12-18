@@ -243,12 +243,14 @@
     </div>
   </div>
 
-  <StoryRecordings
-    storyId={story.id}
-    audioUrl={currentAudioUrl}
-    voices={data.voices}
-    {canWrite}
-  />
+  {#if auth.multiVoice}
+    <StoryRecordings
+      storyId={story.id}
+      audioUrl={currentAudioUrl}
+      voices={data.voices}
+      {canWrite}
+    />
+  {/if}
 
   <div class="card bg-base-100">
     <div class="card-body">

@@ -34,13 +34,8 @@ test('the queue reads breaking news first, then the own voice, then oldest start
     story(6, { start_date: '2026-12-13' }),
   ]
   assert.deepEqual(
-    queue.buildQueue(stories, 3, { otherVoices: true }).map(s => s.id),
+    queue.buildQueue(stories, 3).map(s => s.id),
     [3, 5, 2, 6, 1, 4]
-  )
-  assert.deepEqual(
-    queue.buildQueue(stories, 3, { otherVoices: false }).map(s => s.id),
-    [3, 2, 6, 1],
-    "without a station that reads in one voice, other voices' stories are left out"
   )
 })
 
@@ -50,6 +45,7 @@ test('a session reads with the account voice, never an AI voice', () => {
     { id: 2, name: 'Robot', elevenlabs_voice_id: 'abc' },
   ]
   assert.deepEqual(queue.sessionVoice({ voice_id: 1 }, voices), { voice: voices[0], problem: '' })
+  assert.equal(queue.sessionVoice({ voice_id: 2 }, voices).voice, undefined)
   assert.match(
     queue.sessionVoice({ voice_id: null }, voices).problem,
     /niet aan een stem gekoppeld/

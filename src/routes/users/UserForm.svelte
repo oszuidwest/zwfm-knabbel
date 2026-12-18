@@ -167,16 +167,18 @@
           />
         </div>
 
-        <SelectInput
-          id="voice_id"
-          label="Stem"
-          bind:value={form.voice_id}
-          options={voiceOptions}
-          emptyOption="Geen stem (spreekt niet in)"
-          error={errors.voice_id}
-          hint="De stem waarmee deze gebruiker berichten inspreekt."
-          disabled={!canWrite}
-        />
+        {#if auth.multiVoice}
+          <SelectInput
+            id="voice_id"
+            label="Stem"
+            bind:value={form.voice_id}
+            options={voiceOptions}
+            emptyOption="Geen stem (spreekt niet in)"
+            error={errors.voice_id}
+            hint="De stem waarmee deze gebruiker berichten inspreekt."
+            disabled={!canWrite}
+          />
+        {/if}
 
         {#if user}
           <div class="divider">Wachtwoord wijzigen (optioneel)</div>
