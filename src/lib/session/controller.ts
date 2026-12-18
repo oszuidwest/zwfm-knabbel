@@ -59,7 +59,7 @@ export class SessionController {
   }
 
   /** Handles a key press; returns whether it was a session key. */
-  handleKey(event: Parameters<typeof sessionAction>[0]): boolean {
+  handleKey(event: KeyboardEvent): boolean {
     const action = sessionAction(event)
     if (!action) return false
     this.run(action)

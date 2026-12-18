@@ -7,19 +7,14 @@ export type SessionAction = 'record' | 'retake' | 'next' | 'previous' | 'stop' |
  * dialog never counts. Enter records even with a button focused: the caller
  * prevents the default, so the button is not pressed as well.
  */
-export function sessionAction(event: {
-  key: string
-  target?: EventTarget | null
-  repeat?: boolean
-  altKey?: boolean
-  ctrlKey?: boolean
-  metaKey?: boolean
-}): SessionAction | null {
+export function sessionAction(event: KeyboardEvent): SessionAction | null {
   // A held key repeats; only the first press counts, or holding Enter would
   // start and stop takes, and holding an arrow would race through stories.
   if (event.repeat) return null
   if (event.altKey || event.ctrlKey || event.metaKey) return null
-  if (isTextEntry(event.target) || inDialog(event.target)) return null
+  const target = event.target as HTMLElement | null
+  // Leave dialogs on top of the session, such as the text editor, alone.
+  if (target?.closest?.('dialog:not([data-session])') || isTextEntry(target)) return null
 
   switch (event.key) {
     case 'Enter':
@@ -43,23 +38,11 @@ export function sessionAction(event: {
   }
 }
 
-function isTag(target: EventTarget | null | undefined, ...tags: string[]): boolean {
-  const tag = (target as { tagName?: string } | null | undefined)?.tagName
-  return !!tag && tags.includes(tag)
-}
-
-/** Inside a dialog on top of the session, such as the text editor; not the session itself. */
-function inDialog(target: EventTarget | null | undefined): boolean {
-  return !!(target as { closest?: (selector: string) => unknown } | null | undefined)?.closest?.(
-    'dialog:not([data-session])'
-  )
-}
-
-function isTextEntry(target: EventTarget | null | undefined): boolean {
-  if (isTag(target, 'TEXTAREA', 'SELECT')) return true
-  if (isTag(target, 'INPUT')) {
-    const type = (target as { type?: string }).type ?? 'text'
+function isTextEntry(target: HTMLElement | null): boolean {
+  if (target?.tagName === 'TEXTAREA' || target?.tagName === 'SELECT') return true
+  if (target?.tagName === 'INPUT') {
+    const { type } = target as HTMLInputElement
     return !['button', 'checkbox', 'radio', 'range', 'submit', 'reset'].includes(type)
   }
-  return !!(target as { isContentEditable?: boolean } | null | undefined)?.isContentEditable
+  return !!target?.isContentEditable
 }
