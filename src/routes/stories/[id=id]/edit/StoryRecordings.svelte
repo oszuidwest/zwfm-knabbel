@@ -29,6 +29,8 @@
   let revision = $state(0)
   let status = $state<'loading' | 'ready' | 'failed'>('loading')
   let voiceId = $state('')
+  // A take being recorded or waiting for its save keeps the voice it is for.
+  let pending = $state(false)
   let uploading = $state(false)
   let fileInput = $state<HTMLInputElement | null>(null)
 
@@ -157,10 +159,11 @@
           bind:value={voiceId}
           {options}
           placeholder="Kies een stem"
-          disabled={uploading}
+          disabled={uploading || pending}
         />
         {#if chosen}
           <AudioRecorder
+            bind:pending
             onsave={upload}
             saveLabel="Opslaan als opname van {chosen.name}"
             disabled={uploading}
@@ -169,7 +172,7 @@
               type="button"
               class="link text-sm disabled:pointer-events-none disabled:opacity-50"
               onclick={() => fileInput?.click()}
-              disabled={uploading}
+              disabled={uploading || pending}
             >
               Bestand uploaden
             </button>
