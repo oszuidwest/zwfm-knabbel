@@ -18,6 +18,7 @@
   import { showModal } from '#lib/utils/dialog.js'
   import { SessionController } from '#lib/session/controller.js'
   import { fitFontSize } from '#lib/session/fit.js'
+  import { becomesStoryAudio } from '#lib/session/queue.js'
   import type { UploadItem, UploadQueue } from '#lib/session/uploads.js'
   import { formatDuration } from '#lib/utils/format.js'
   import { tooLoudHint } from '#lib/utils/labels.js'
@@ -475,18 +476,21 @@
             class="h-4 w-4"
           />
         </button>
-        <button
-          type="button"
-          class="btn btn-success"
-          onclick={() => act(() => void controller.save(true))}
-          disabled={locked}
-        >
-          <Check
-            aria-hidden="true"
-            class="h-4 w-4"
-          />
-          Opslaan en activeren
-        </button>
+        <!-- Only a take that becomes the story audio puts the story on air. -->
+        {#if story && becomesStoryAudio(story, voiceId)}
+          <button
+            type="button"
+            class="btn btn-success"
+            onclick={() => act(() => void controller.save(true))}
+            disabled={locked}
+          >
+            <Check
+              aria-hidden="true"
+              class="h-4 w-4"
+            />
+            Opslaan en activeren
+          </button>
+        {/if}
       {:else}
         <button
           type="button"

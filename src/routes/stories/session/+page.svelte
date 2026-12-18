@@ -2,7 +2,7 @@
   module
   lang="ts"
 >
-  import { patchStoriesId, postStoriesIdAudio } from '#lib/api/generated/sdk.gen.js'
+  import { patchStoriesId, postStoriesIdRecordingsVoiceId } from '#lib/api/generated/sdk.gen.js'
   import { describeUploadFailure } from '#lib/session/failure.js'
   import { holdTabLock } from '#lib/session/tabs.js'
   import { openTakeStore, type TakeStore } from '#lib/session/take-store.js'
@@ -19,10 +19,10 @@
     return (tabUploads ??= openTakeStore().then(store => {
       holdTabLock()
       const queue = new UploadQueue(store, {
+        // Babbel makes the take the story audio or the voice's own recording.
         upload: (storyId, voiceId, file) =>
-          postStoriesIdAudio({
-            path: { id: storyId },
-            query: { voice_id: voiceId },
+          postStoriesIdRecordingsVoiceId({
+            path: { id: storyId, voice_id: voiceId },
             body: { audio: file },
           }),
         activate: storyId => patchStoriesId({ path: { id: storyId }, body: { status: 'active' } }),
@@ -35,25 +35,27 @@
 
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte'
-  import { getStories, getStoriesId } from '#lib/api/generated/sdk.gen.js'
+  import { getStories, getStoriesId, getStoriesIdRecordings } from '#lib/api/generated/sdk.gen.js'
   import { ApiError, getAllPages } from '#lib/api/client.js'
+  import { getAuthContext } from '#lib/stores/auth.svelte.js'
   import { toast } from '#lib/stores/toast.js'
   import { Mic, RefreshCw, Trash2, Upload } from '#lib/components/icons.js'
   import { PageHeader } from '#lib/components/ui/index.js'
   import { browserEnvironment, Recorder } from '#lib/audio/recorder.js'
   import { assessLeftover, leftoverTakes, type LeftoverAssessment } from '#lib/session/leftover.js'
-  import { buildQueue, recordableVoices } from '#lib/session/queue.js'
-  import { COUNTDOWN_KEY, DEVICE_KEY, VOICE_KEY, readPref, writePref } from '#lib/utils/prefs.js'
+  import { buildQueue, recordableVoices, sessionVoice } from '#lib/session/queue.js'
+  import { COUNTDOWN_KEY, DEVICE_KEY, readPref, writePref } from '#lib/utils/prefs.js'
   import { liveTabIds, TAB_ID } from '#lib/session/tabs.js'
   import type { PendingTake } from '#lib/session/take-store.js'
   import type { UploadItem } from '#lib/session/uploads.js'
   import { formatDateTime, toLocalDateString } from '#lib/utils/format.js'
   import { confirmLeave, resolveInternalHref } from '#lib/utils/routes.js'
-  import type { Story, Voice } from '#lib/types/index.js'
+  import type { Recording, Story, Voice } from '#lib/types/index.js'
   import MicCheck from './MicCheck.svelte'
   import SessionReader from './SessionReader.svelte'
 
   let { data } = $props()
+  const auth = getAuthContext()
 
   type Phase = 'voice' | 'check' | 'reading' | 'summary'
 
@@ -76,7 +78,9 @@
   let reader = $state<SessionReader | null>(null)
 
   const voices = $derived(recordableVoices(data.voices))
-  const rememberedVoiceId = Number(readPref(VOICE_KEY)) || undefined
+  // A newsreader reads with the voice of their account; an admin without one may pick one.
+  const own = $derived(sessionVoice(auth.user, data.voices))
+  const mayChoose = $derived(!!own.problem && auth.user?.role === 'admin')
 
   // Opened for the whole session, so a take starts the moment it is asked for
   // and the meter moves between takes.
@@ -103,6 +107,7 @@
       const live = await liveTabIds()
       leftover = leftoverTakes(await opened.list(), TAB_ID, live, id => queue.isQueued(id))
     })
+    newSession()
     return () => {
       disposed = true
       if (uploads?.onchange === syncUploads) uploads.onchange = () => {}
@@ -130,12 +135,16 @@
       assessments = await Promise.all(
         leftover.map(async take => {
           let story: Story | null = null
+          let recordings: Recording[] = []
           try {
             story = await getStoriesId({ path: { id: take.storyId } })
+            if (!story.deleted_at) {
+              recordings = (await getStoriesIdRecordings({ path: { id: take.storyId } })).data
+            }
           } catch (err) {
             if (!(err instanceof ApiError && err.status === 404)) throw err
           }
-          return assessLeftover(take, story)
+          return assessLeftover(take, story, recordings)
         })
       )
     } catch {
@@ -167,22 +176,35 @@
     }
   }
 
+  /** Back to the first screen, which loads the queue of the account's voice at once. */
+  function newSession(): void {
+    phase = 'voice'
+    voice = undefined
+    empty = false
+    if (own.voice && !own.problem) void chooseVoice(own.voice)
+  }
+
   async function chooseVoice(chosen: Voice): Promise<void> {
     voice = chosen
-    writePref(VOICE_KEY, String(chosen.id))
     loading = true
     empty = false
+    const today = toLocalDateString()
     try {
       const candidates = await getAllPages(page =>
         getStories({
           query: {
             ...page,
-            filter: { voice_id: chosen.id, has_audio: false },
+            filter: {
+              needs_recording_by: chosen.id,
+              status: { in: 'draft,active' },
+              start_date: { lte: today },
+              end_date: { gte: today },
+            },
             sort: 'start_date:asc,id:asc',
           },
         })
       )
-      stories = buildQueue(candidates, chosen.id, toLocalDateString())
+      stories = buildQueue(candidates, chosen.id, { otherVoices: data.otherVoices })
       empty = stories.length === 0
       if (!empty) phase = 'check'
     } catch {
@@ -305,18 +327,21 @@
 {#if phase === 'voice'}
   <section class="mt-6 flex max-w-xl flex-col gap-4">
     {@render uploadProblems()}
-    <h2 class="text-xl font-semibold">Wie ben je?</h2>
-    {#if voices.length === 0}
-      <p class="text-base-content/70">
-        Er zijn geen stemmen om voor op te nemen. Stemmen met een AI-stem krijgen hun audio
-        gegenereerd.
+    {#if own.problem}
+      <p
+        class="text-base-content/80"
+        role="status"
+      >
+        {own.problem}
       </p>
-    {:else}
+    {/if}
+    {#if mayChoose && voices.length > 0}
+      <h2 class="text-lg font-semibold">Voor welke stem neem je in deze sessie op?</h2>
       <div class="flex flex-wrap gap-2">
         {#each voices as option (option.id)}
           <button
             type="button"
-            class={['btn', option.id === rememberedVoiceId ? 'btn-primary' : 'btn-outline']}
+            class={['btn', option.id === voice?.id ? 'btn-primary' : 'btn-outline']}
             onclick={() => chooseVoice(option)}
             disabled={loading}
           >
@@ -332,8 +357,21 @@
         class="text-base-content/70"
         role="status"
       >
-        {voice?.name} heeft geen berichten zonder audio om in te spreken.
+        Er zijn geen berichten die {voice?.name} nog moet inspreken.
       </p>
+    {:else if voice}
+      <!-- Loading the queue failed. -->
+      <button
+        type="button"
+        class="btn w-fit btn-outline"
+        onclick={() => voice && chooseVoice(voice)}
+      >
+        <RefreshCw
+          aria-hidden="true"
+          class="h-4 w-4"
+        />
+        Opnieuw laden
+      </button>
     {/if}
   </section>
 {:else if phase === 'check'}
@@ -371,10 +409,7 @@
       <button
         type="button"
         class="btn btn-outline"
-        onclick={() => {
-          phase = 'voice'
-          voice = undefined
-        }}
+        onclick={newSession}
       >
         <Mic
           aria-hidden="true"

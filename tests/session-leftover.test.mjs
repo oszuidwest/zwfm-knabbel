@@ -58,6 +58,25 @@ test('a story that got another voice since needs a decision', () => {
   assert.match(result.reason, /andere stem/)
 })
 
+test("a take for another voice's story with audio becomes that voice's recording", () => {
+  const voiced = story({ voice_id: 5, audio_file: 'story_7.wav' })
+  assert.deepEqual(
+    { ...leftover.assessLeftover(take({ activate: false }), voiced), take: undefined },
+    { take: undefined, kind: 'safe', reason: '', activate: false }
+  )
+
+  const recorded = leftover.assessLeftover(take({ activate: false }), voiced, [
+    { voice_id: 5, is_story_voice: true },
+    { voice_id: 4, is_story_voice: false },
+  ])
+  assert.equal(recorded.kind, 'changed')
+  assert.match(recorded.reason, /al ingesproken/)
+
+  const activating = leftover.assessLeftover(take(), voiced)
+  assert.equal(activating.kind, 'changed')
+  assert.equal(activating.activate, false, "the story's audio is another voice's")
+})
+
 test('a deleted story can only be thrown away', () => {
   assert.equal(leftover.assessLeftover(take(), null).kind, 'gone')
   assert.equal(
