@@ -19,11 +19,10 @@ export function fitFontSize(
   if (measure(min) > available) return { size: min, fits: false }
   let low = min
   let high = max
-  // Half a pixel is finer than anyone can see.
-  while (high - low > 0.5) {
-    const mid = (low + high) / 2
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2)
     if (measure(mid) <= available) low = mid
-    else high = mid
+    else high = mid - 1
   }
-  return { size: Math.floor(low), fits: true }
+  return { size: low, fits: true }
 }

@@ -96,7 +96,7 @@ test('the text gets the largest size that fits', () => {
   // A text that takes 20 px of height per pixel of font size.
   const measure = size => size * 20
   assert.deepEqual(fit.fitFontSize(measure, 1000, 20, 80), { size: 50, fits: true })
-  assert.deepEqual(fit.fitFontSize(measure, 5000, 20, 80), { size: 79, fits: true })
+  assert.deepEqual(fit.fitFontSize(measure, 5000, 20, 80), { size: 80, fits: true })
 })
 
 test('a text too long for the smallest size falls back to scrolling', () => {

@@ -73,35 +73,27 @@ function setup(overrides = {}) {
 }
 
 test('a second "next" while a take is being stored is ignored', async () => {
-  let release
-  const { controller, recorder, uploads } = setup()
-  const slowUploads = []
-  const slow = new controller.constructor({
-    stories: stories(),
-    voiceId: 4,
-    recorder,
-    addUpload: take => {
-      slowUploads.push(take)
-      return new Promise(resolve => (release = resolve))
+  const stored = Promise.withResolvers()
+  let calls = 0
+  const { controller, recorder } = setup({
+    addUpload: () => {
+      calls++
+      return stored.promise
     },
-    confirm: () => true,
-    countdownSeconds: () => 0,
-    deviceId: () => undefined,
   })
 
-  slow.handleKey({ key: 'Enter' })
+  controller.handleKey({ key: 'Enter' })
   await recorder.stop()
-  const first = slow.save(false)
-  slow.handleKey({ key: 'ArrowRight' })
-  void slow.save(false)
-  slow.handleKey({ key: 'Enter' }) // would have thrown the new take away
-  assert.equal(slow.saving, true)
-  release()
+  const first = controller.save(false)
+  controller.handleKey({ key: 'ArrowRight' })
+  void controller.save(false)
+  controller.handleKey({ key: 'Enter' }) // would have thrown the new take away
+  assert.equal(controller.saving, true)
+  stored.resolve()
   await first
 
-  assert.equal(slowUploads.length, 1, 'stored once')
-  assert.equal(slow.index, 1, 'moved on by one story')
-  assert.equal(uploads.length, 0)
+  assert.equal(calls, 1, 'stored once')
+  assert.equal(controller.index, 1, 'moved on by one story')
 })
 
 test('a take is stored with the story as it was when recorded, then moves on', async () => {

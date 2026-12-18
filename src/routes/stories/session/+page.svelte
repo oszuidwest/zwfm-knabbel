@@ -1,23 +1,52 @@
+<script
+  module
+  lang="ts"
+>
+  import { patchStoriesId, postStoriesIdAudio } from '#lib/api/generated/sdk.gen.js'
+  import { describeUploadFailure } from '#lib/session/failure.js'
+  import { holdTabLock } from '#lib/session/tabs.js'
+  import { openTakeStore, type TakeStore } from '#lib/session/take-store.js'
+  import { UploadQueue } from '#lib/session/uploads.js'
+
+  let tabUploads: Promise<{ store: TakeStore; queue: UploadQueue }> | undefined
+
+  /**
+   * One upload queue per tab, kept across visits to this page: it goes on
+   * uploading after the page is left, and a later visit shows what it does and
+   * keeps the newest take of a story last.
+   */
+  function openTabUploads(): Promise<{ store: TakeStore; queue: UploadQueue }> {
+    return (tabUploads ??= openTakeStore().then(store => {
+      holdTabLock()
+      const queue = new UploadQueue(store, {
+        upload: (storyId, voiceId, file) =>
+          postStoriesIdAudio({
+            path: { id: storyId },
+            query: { voice_id: voiceId },
+            body: { audio: file },
+          }),
+        activate: storyId => patchStoriesId({ path: { id: storyId }, body: { status: 'active' } }),
+        describe: describeUploadFailure,
+      })
+      return { store, queue }
+    }))
+  }
+</script>
+
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte'
-  import {
-    getStories,
-    getStoriesId,
-    patchStoriesId,
-    postStoriesIdAudio,
-  } from '#lib/api/generated/sdk.gen.js'
+  import { getStories, getStoriesId } from '#lib/api/generated/sdk.gen.js'
   import { ApiError, getAllPages } from '#lib/api/client.js'
   import { toast } from '#lib/stores/toast.js'
   import { Mic, RefreshCw, Trash2, Upload } from '#lib/components/icons.js'
   import { PageHeader } from '#lib/components/ui/index.js'
   import { browserEnvironment, Recorder } from '#lib/audio/recorder.js'
-  import { describeUploadFailure } from '#lib/session/failure.js'
   import { assessLeftover, leftoverTakes, type LeftoverAssessment } from '#lib/session/leftover.js'
   import { buildQueue, recordableVoices } from '#lib/session/queue.js'
   import { COUNTDOWN_KEY, DEVICE_KEY, VOICE_KEY, readPref, writePref } from '#lib/utils/prefs.js'
-  import { holdTabLock, liveTabIds, TAB_ID } from '#lib/session/tabs.js'
-  import { openTakeStore, type PendingTake, type TakeStore } from '#lib/session/take-store.js'
-  import { isQueued, UploadQueue, type UploadItem } from '#lib/session/uploads.js'
+  import { liveTabIds, TAB_ID } from '#lib/session/tabs.js'
+  import type { PendingTake } from '#lib/session/take-store.js'
+  import type { UploadItem } from '#lib/session/uploads.js'
   import { formatDateTime, toLocalDateString } from '#lib/utils/format.js'
   import { confirmLeave, resolveInternalHref } from '#lib/utils/routes.js'
   import type { Story, Voice } from '#lib/types/index.js'
@@ -65,31 +94,20 @@
 
   onMount(() => {
     let disposed = false
-    holdTabLock()
-    void openTakeStore().then(async opened => {
+    void openTabUploads().then(async ({ store: opened, queue }) => {
       if (disposed) return
       store = opened
       persistent = opened.persistent
-      uploads = new UploadQueue(
-        opened,
-        {
-          upload: (storyId, voiceId, file) =>
-            postStoriesIdAudio({
-              path: { id: storyId },
-              query: { voice_id: voiceId },
-              body: { audio: file },
-            }),
-          activate: storyId =>
-            patchStoriesId({ path: { id: storyId }, body: { status: 'active' } }),
-          describe: describeUploadFailure,
-        },
-        syncUploads
-      )
+      uploads = queue
+      queue.onchange = syncUploads
+      syncUploads()
       // Takes of a tab that is still open are that tab's business.
-      leftover = leftoverTakes(await opened.list(), TAB_ID, await liveTabIds(), isQueued)
+      const live = await liveTabIds()
+      leftover = leftoverTakes(await opened.list(), TAB_ID, live, id => queue.isQueued(id))
     })
     return () => {
       disposed = true
+      if (uploads?.onchange === syncUploads) uploads.onchange = () => {}
     }
   })
 

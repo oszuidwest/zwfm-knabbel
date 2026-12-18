@@ -6,7 +6,7 @@ import { createTestServer } from './vite-server.mjs'
 
 const server = await createTestServer()
 const { openTakeStore } = await server.ssrLoadModule('/src/lib/session/take-store.ts')
-const { UploadQueue, isQueued } = await server.ssrLoadModule('/src/lib/session/uploads.ts')
+const { UploadQueue } = await server.ssrLoadModule('/src/lib/session/uploads.ts')
 const { TAB_ID } = await server.ssrLoadModule('/src/lib/session/tabs.ts')
 
 // A fresh database per test, as a fresh browser profile.
@@ -275,8 +275,49 @@ test('a queued take is no leftover until it fails', async () => {
   const uploads = new UploadQueue(store, s)
   await uploads.add(take(5))
   const [stored] = await store.list()
-  assert.equal(isQueued(stored.id), true)
+  assert.equal(uploads.isQueued(stored.id), true)
   reject(new Error('Netwerkfout'))
   await uploads.settled()
-  assert.equal(isQueued(stored.id), false, 'offered again on a next visit')
+  assert.equal(uploads.isQueued(stored.id), false, 'offered again on a next visit')
+})
+
+test('a newer adopted leftover drops an older one that failed, so a retry cannot undo it', async () => {
+  const store = await openTakeStore(idb)
+  const files = []
+  let fail = true
+  const { steps: s } = steps({
+    upload: async (id, voiceId, file) => {
+      if (fail) throw new Error('Netwerkfout')
+      files.push(file.name)
+    },
+  })
+  const uploads = new UploadQueue(store, s)
+  await uploads.adopt({ ...take(33, { fileName: 'oud.wav' }), id: 'a', createdAt: 1 })
+  await uploads.settled()
+  fail = false
+  await uploads.adopt({ ...take(33, { fileName: 'nieuw.wav' }), id: 'b', createdAt: 2 })
+  await uploads.settled()
+  uploads.retryFailed()
+  await uploads.settled()
+  assert.deepEqual(files, ['nieuw.wav'])
+})
+
+test('a take that failed on an earlier visit can be adopted again from the same queue', async () => {
+  const store = await openTakeStore(idb)
+  let fail = true
+  const { log, steps: s } = steps({
+    upload: async (id, voiceId, file) => {
+      if (fail) throw new Error('Netwerkfout')
+      log.push(file.name)
+    },
+  })
+  const uploads = new UploadQueue(store, s)
+  await uploads.add(take(7))
+  await uploads.settled()
+  fail = false
+  const [left] = await store.list()
+  await uploads.adopt(left)
+  await uploads.settled()
+  assert.deepEqual(log, ['opname-7.wav'])
+  assert.deepEqual(uploads.counts, { saved: 1, failed: 0, busy: 0 })
 })
