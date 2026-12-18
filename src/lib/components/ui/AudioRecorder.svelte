@@ -6,6 +6,7 @@
   import { browserEnvironment, Recorder, toDbfs, type RecorderState } from '#lib/audio/recorder.js'
   import { MeterBallistics, meterPercent } from '#lib/audio/meter.js'
   import { formatDuration } from '#lib/utils/format.js'
+  import { DEVICE_KEY, readPref, writePref } from '#lib/utils/prefs.js'
 
   interface Props {
     /** For forms that save later: gets each take as a WAV file when it stops, and null when it is thrown away. */
@@ -27,7 +28,6 @@
     children,
   }: Props = $props()
 
-  const DEVICE_KEY = 'knabbel.recorder.deviceId'
   const READOUT_MS = 500
   const COUNTDOWN_SECONDS = 5
   const METER_SCALE = [-60, -48, -24, -12, -6, 0]
@@ -44,7 +44,7 @@
   let saving = $state(false)
   let announcement = $state('')
   let microphones = $state.raw<MediaDeviceInfo[]>([])
-  let deviceId = $state(readDeviceId())
+  let deviceId = $state(readPref(DEVICE_KEY))
   let container = $state<HTMLDivElement | null>(null)
 
   const ballistics = new MeterBallistics()
@@ -143,19 +143,7 @@
   function chooseDevice(select: HTMLSelectElement): void {
     deviceId = select.value
     select.closest('details')?.removeAttribute('open')
-    try {
-      localStorage.setItem(DEVICE_KEY, deviceId)
-    } catch {
-      // Private windows and blocked storage simply forget the choice.
-    }
-  }
-
-  function readDeviceId(): string {
-    try {
-      return globalThis.localStorage?.getItem(DEVICE_KEY) ?? ''
-    } catch {
-      return ''
-    }
+    writePref(DEVICE_KEY, deviceId)
   }
 
   // Keeps an open microphone list current when one is plugged in or out.

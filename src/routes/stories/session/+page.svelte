@@ -14,7 +14,7 @@
   import { describeUploadFailure } from '#lib/session/failure.js'
   import { assessLeftover, leftoverTakes, type LeftoverAssessment } from '#lib/session/leftover.js'
   import { buildQueue, recordableVoices } from '#lib/session/queue.js'
-  import { COUNTDOWN_KEY, DEVICE_KEY, VOICE_KEY, readPref, writePref } from '#lib/session/prefs.js'
+  import { COUNTDOWN_KEY, DEVICE_KEY, VOICE_KEY, readPref, writePref } from '#lib/utils/prefs.js'
   import { holdTabLock, liveTabIds, TAB_ID } from '#lib/session/tabs.js'
   import { openTakeStore, type PendingTake, type TakeStore } from '#lib/session/take-store.js'
   import { UploadQueue, type UploadItem } from '#lib/session/uploads.js'

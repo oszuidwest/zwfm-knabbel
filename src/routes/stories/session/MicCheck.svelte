@@ -4,7 +4,7 @@
   import { Mic, Play, Square } from '#lib/components/icons.js'
   import { LevelMeter } from '#lib/components/ui/index.js'
   import { browserEnvironment, Recorder, toDbfs, type RecorderState } from '#lib/audio/recorder.js'
-  import { COUNTDOWN_KEY, DEVICE_KEY, writePref } from '#lib/session/prefs.js'
+  import { COUNTDOWN_KEY, DEVICE_KEY, writePref } from '#lib/utils/prefs.js'
 
   interface Props {
     deviceId: string

@@ -1,4 +1,4 @@
-/** Shared with the recorder, so a session and the forms use the same microphone. */
+/** The chosen microphone, the same on the story forms and in a session. */
 export const DEVICE_KEY = 'knabbel.recorder.deviceId'
 export const VOICE_KEY = 'knabbel.session.voiceId'
 export const COUNTDOWN_KEY = 'knabbel.session.countdown'

@@ -17,7 +17,7 @@
   import { showModal } from '#lib/utils/dialog.js'
   import { SessionController } from '#lib/session/controller.js'
   import { fitFontSize } from '#lib/session/fit.js'
-  import { COUNTDOWN_KEY, writePref } from '#lib/session/prefs.js'
+  import { COUNTDOWN_KEY, writePref } from '#lib/utils/prefs.js'
   import { saveStoryText } from '#lib/session/story-edit.js'
   import { TAB_ID } from '#lib/session/tabs.js'
   import type { UploadItem, UploadQueue } from '#lib/session/uploads.js'
