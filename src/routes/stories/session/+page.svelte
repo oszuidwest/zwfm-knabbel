@@ -17,7 +17,7 @@
   import { COUNTDOWN_KEY, DEVICE_KEY, VOICE_KEY, readPref, writePref } from '#lib/utils/prefs.js'
   import { holdTabLock, liveTabIds, TAB_ID } from '#lib/session/tabs.js'
   import { openTakeStore, type PendingTake, type TakeStore } from '#lib/session/take-store.js'
-  import { UploadQueue, type UploadItem } from '#lib/session/uploads.js'
+  import { isQueued, UploadQueue, type UploadItem } from '#lib/session/uploads.js'
   import { formatDateTime, toLocalDateString } from '#lib/utils/format.js'
   import { confirmLeave, resolveInternalHref } from '#lib/utils/routes.js'
   import type { Story, Voice } from '#lib/types/index.js'
@@ -86,7 +86,7 @@
         syncUploads
       )
       // Takes of a tab that is still open are that tab's business.
-      leftover = leftoverTakes(await opened.list(), TAB_ID, await liveTabIds())
+      leftover = leftoverTakes(await opened.list(), TAB_ID, await liveTabIds(), isQueued)
     })
     return () => {
       disposed = true

@@ -6,7 +6,7 @@ import { createTestServer } from './vite-server.mjs'
 
 const server = await createTestServer()
 const { openTakeStore } = await server.ssrLoadModule('/src/lib/session/take-store.ts')
-const { UploadQueue } = await server.ssrLoadModule('/src/lib/session/uploads.ts')
+const { UploadQueue, isQueued } = await server.ssrLoadModule('/src/lib/session/uploads.ts')
 const { TAB_ID } = await server.ssrLoadModule('/src/lib/session/tabs.ts')
 
 // A fresh database per test, as a fresh browser profile.
@@ -250,4 +250,33 @@ test('two overlapping adoptions of a take upload it once', async () => {
   await Promise.all([uploads.adopt(left), uploads.adopt(left)])
   await uploads.settled()
   assert.equal(log.length, 1)
+})
+
+test('a leftover older than a take of its story in this queue is not uploaded over it', async () => {
+  const store = await openTakeStore(idb)
+  const { log, steps: s } = steps()
+  const uploads = new UploadQueue(store, s)
+  await uploads.add(take(3, { fileName: 'nieuw.wav' }))
+  await uploads.settled()
+  const old = { ...take(3, { fileName: 'oud.wav' }), id: 'old', createdAt: 1 }
+  await store.put(old)
+  await uploads.adopt(old)
+  await uploads.settled()
+  assert.deepEqual(log, ['upload 3 voice 4 nieuw.wav audio/wav'])
+  assert.deepEqual(await store.list(), [], 'the old take is thrown away')
+})
+
+test('a queued take is no leftover until it fails', async () => {
+  const store = await openTakeStore(idb)
+  let reject
+  const { steps: s } = steps({
+    upload: () => new Promise((resolve, fail) => (reject = fail)),
+  })
+  const uploads = new UploadQueue(store, s)
+  await uploads.add(take(5))
+  const [stored] = await store.list()
+  assert.equal(isQueued(stored.id), true)
+  reject(new Error('Netwerkfout'))
+  await uploads.settled()
+  assert.equal(isQueued(stored.id), false, 'offered again on a next visit')
 })

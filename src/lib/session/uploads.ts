@@ -26,6 +26,15 @@ export interface UploadSteps {
 export type NewTake = Omit<PendingTake, 'id' | 'createdAt' | 'tabId'>
 
 /**
+ * Takes an upload queue in this tab is working on (or about to), across page
+ * visits: a queue keeps uploading after the page is left, so these are no
+ * leftovers. A failed take leaves the set and is offered again on a next visit.
+ */
+const queued = new Set<string>()
+
+export const isQueued = (id: string): boolean => queued.has(id)
+
+/**
  * Uploads takes one after another in the background, so the reader can go on
  * to the next story. Every take is stored before its upload starts and removed
  * only once the upload (and the activation, when asked) worked. A take the
@@ -40,8 +49,6 @@ export class UploadQueue {
   #onchange: () => void
   #working: Promise<void> | null = null
   #nextId = 0
-  /** Takes being adopted, so a second click does not queue one twice. */
-  #adopting = new Set<string>()
 
   constructor(store: TakeStore, steps: UploadSteps, onchange: () => void = () => {}) {
     this.#store = store
@@ -86,19 +93,26 @@ export class UploadQueue {
 
   /** Queues a take a previous session left in the store, as it was assessed. */
   async adopt(take: PendingTake): Promise<void> {
-    if (this.#adopting.has(take.id) || this.items.some(item => item.take.id === take.id)) return
-    this.#adopting.add(take.id)
+    if (queued.has(take.id) || this.items.some(item => item.take.id === take.id)) return
+    queued.add(take.id)
+    // The newest take of a story wins; an older leftover would overwrite it.
+    if (this.#hasNewer(take)) {
+      queued.delete(take.id)
+      return this.#store.delete(take.id).catch(() => {})
+    }
     // This tab uploads it now, so another open tab leaves it alone.
     const fresh = { ...take, tabId: TAB_ID, permanent: false, error: undefined }
     await this.#store.put(fresh).catch(() => {})
-    this.#adopting.delete(take.id)
     this.#queue({ take: fresh, status: 'pending' })
   }
 
   /** Retries what failed for a reason that may pass. */
   retryFailed(): void {
     for (const item of this.items) {
-      if (item.status === 'failed' && !item.take.permanent) item.status = 'pending'
+      if (item.status === 'failed' && !item.take.permanent) {
+        item.status = 'pending'
+        queued.add(item.take.id)
+      }
     }
     this.#onchange()
     this.#work()
@@ -119,6 +133,7 @@ export class UploadQueue {
   }
 
   #queue(item: UploadItem): void {
+    queued.add(item.take.id)
     this.items.push(item)
     this.#onchange()
     this.#work()
@@ -153,11 +168,13 @@ export class UploadQueue {
       if (take.activate) await this.#steps.activate(take.storyId)
       await this.#store.delete(take.id).catch(() => {})
       item.status = 'saved'
+      queued.delete(take.id)
       // The audio is on the server; a long session should not keep every take in memory.
       item.take = { ...take, file: new Blob() }
     } catch (err) {
       const failure = this.#steps.describe(err)
       item.status = 'failed'
+      queued.delete(take.id)
       take.permanent = failure.permanent
       take.error = take.uploaded
         ? `Audio opgeslagen, activeren mislukt: ${failure.reason}`
@@ -171,12 +188,15 @@ export class UploadQueue {
 
   /** A failed take is thrown away once a newer take of its story is queued: a retry would overwrite that. */
   async #dropIfSuperseded(item: UploadItem): Promise<void> {
-    const newer = this.items.some(
+    if (item.status === 'failed' && this.#hasNewer(item.take)) await this.discard(item.take.id)
+  }
+
+  #hasNewer(take: PendingTake): boolean {
+    return this.items.some(
       other =>
-        other !== item &&
-        other.take.storyId === item.take.storyId &&
-        other.take.createdAt >= item.take.createdAt
+        other.take.id !== take.id &&
+        other.take.storyId === take.storyId &&
+        other.take.createdAt >= take.createdAt
     )
-    if (item.status === 'failed' && newer) await this.discard(item.take.id)
   }
 }

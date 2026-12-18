@@ -54,11 +54,18 @@ export function assessLeftover(take: PendingTake, story: Story | null): Leftover
   return result('safe')
 }
 
-/** Takes of a previous session, without those of tabs that are still recording. */
+/**
+ * Takes of a previous session: not those an upload queue in this tab works on,
+ * nor those of another tab that is still open.
+ */
 export function leftoverTakes(
   takes: readonly PendingTake[],
   ownTabId: string,
-  liveTabs: ReadonlySet<string> | null
+  liveTabs: ReadonlySet<string> | null,
+  isQueued: (id: string) => boolean
 ): PendingTake[] {
-  return takes.filter(take => take.tabId !== ownTabId && !(take.tabId && liveTabs?.has(take.tabId)))
+  return takes.filter(
+    take =>
+      !isQueued(take.id) && (take.tabId === ownTabId || !(take.tabId && liveTabs?.has(take.tabId)))
+  )
 }

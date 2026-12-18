@@ -75,19 +75,22 @@ test('a take refused for good says why', () => {
   assert.equal(result.reason, 'Stil of te zacht')
 })
 
-test('takes of a tab that is still open are not offered', () => {
+test('takes of another open tab, or still queued in this one, are not offered', () => {
   const takes = [
     take({ id: 'a', tabId: 'me' }),
     take({ id: 'b', tabId: 'other-live' }),
     take({ id: 'c', tabId: 'closed' }),
+    take({ id: 'd', tabId: 'me' }),
   ]
+  const queued = id => id === 'd'
   assert.deepEqual(
-    leftover.leftoverTakes(takes, 'me', new Set(['me', 'other-live'])).map(t => t.id),
-    ['c']
+    leftover.leftoverTakes(takes, 'me', new Set(['me', 'other-live']), queued).map(t => t.id),
+    ['a', 'c'],
+    'a take of this tab that failed on an earlier visit is offered again'
   )
   assert.deepEqual(
-    leftover.leftoverTakes(takes, 'me', null).map(t => t.id),
-    ['b', 'c'],
+    leftover.leftoverTakes(takes, 'me', null, queued).map(t => t.id),
+    ['a', 'b', 'c'],
     'without the Web Locks API, other tabs cannot be told apart'
   )
 })
