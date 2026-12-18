@@ -1,6 +1,6 @@
-import { patchStoriesId, postStoriesIdAudio } from './generated/sdk.gen'
-import type { GetStoriesData, PostStoriesData } from './generated/types.gen'
-import { getUploadFailure } from './client'
+import { getStoriesId, patchStoriesId, postStoriesIdAudio, putStoriesId } from './generated/sdk.gen'
+import type { GetStoriesData, PostStoriesData, StoryUpdate } from './generated/types.gen'
+import { ApiError, getUploadFailure } from './client'
 import type { StoryFormData } from '#lib/schemas/story.js'
 import { toast } from '#lib/stores/toast.js'
 import { weekdaysToMask } from '#lib/types/index.js'
@@ -19,6 +19,47 @@ export const toStoryApiFormat = (data: StoryFormData): StoryCreateInput => ({
   weekdays: weekdaysToMask(data.weekdays),
   is_breaking: data.is_breaking,
 })
+
+// Babbel releases up to v1.4.0 have no story revision, so the generated Story type lacks it.
+export const revisionOf = (story: object): number | undefined =>
+  (story as { revision?: number }).revision
+
+/** Babbel answers 412 when the story changed since the revision a write sent. */
+export const isStoryModified = (err: unknown): boolean =>
+  err instanceof ApiError && err.status === 412
+
+/**
+ * Saves the story only while it still has revision, and returns its new revision.
+ * Without a revision, from a Babbel before story revisions, the write is unconditional.
+ */
+export async function updateStory(
+  id: number,
+  body: StoryUpdate,
+  revision: number | undefined
+): Promise<number | undefined> {
+  const headers = revision === undefined ? undefined : { 'If-Match': `"${revision}"` }
+  return revisionOf(await putStoriesId({ path: { id }, body, headers }))
+}
+
+/**
+ * Runs an audio upload or TTS, which raise the revision without returning it, and
+ * returns the revision to save with next. The new one is taken only when the story
+ * still had ours before the write, so a change made elsewhere still stops that save.
+ */
+export async function revisionAfter(
+  id: number,
+  revision: number | undefined,
+  write: () => Promise<unknown>
+): Promise<number | undefined> {
+  if (revision === undefined) {
+    await write()
+    return undefined
+  }
+  const read = () => getStoriesId({ path: { id } }).then(revisionOf, () => undefined)
+  const before = await read()
+  await write()
+  return before === revision ? ((await read()) ?? revision) : revision
+}
 
 /** Babbel restores and sets a draft status in one transaction, so a draft never airs. */
 export const restoreStory = (id: number, asDraft: boolean) =>
