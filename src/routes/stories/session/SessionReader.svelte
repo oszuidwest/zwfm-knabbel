@@ -287,6 +287,10 @@
       {index + 1} van {stories.length}
     </span>
     <h2 class="min-w-0 flex-1 truncate font-semibold">{story?.title}</h2>
+    <!-- Babbel gives a story without audio the voice of its first take. -->
+    {#if story && !story.audio_file && story.voice_id !== voiceId}
+      <span class="text-sm text-warning">Bij opslaan krijgt dit bericht jouw stem</span>
+    {/if}
     <span class="font-mono text-sm tabular-nums">
       <span class="text-white/60">~{formatDuration(estimate)}</span>
       {#if recorderState === 'recording'}
