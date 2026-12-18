@@ -37,7 +37,6 @@
   import { onDestroy, onMount } from 'svelte'
   import { getStories, getStoriesId, getStoriesIdRecordings } from '#lib/api/generated/sdk.gen.js'
   import { ApiError, getAllPages } from '#lib/api/client.js'
-  import { getAuthContext } from '#lib/stores/auth.svelte.js'
   import { toast } from '#lib/stores/toast.js'
   import { Mic, RefreshCw, Trash2, Upload } from '#lib/components/icons.js'
   import { PageHeader } from '#lib/components/ui/index.js'
@@ -60,7 +59,6 @@
   import SessionReader from './SessionReader.svelte'
 
   let { data } = $props()
-  const auth = getAuthContext()
 
   type Phase = 'voice' | 'check' | 'reading' | 'summary'
 
@@ -84,8 +82,8 @@
 
   const voices = $derived(recordableVoices(data.voices))
   // A newsreader reads with the voice of their account; an admin without one may pick one.
-  const own = $derived(sessionVoice(auth.user, data.voices))
-  const mayChoose = $derived(!own.voice && auth.user?.role === 'admin')
+  const own = $derived(sessionVoice(data.account, data.voices))
+  const mayChoose = $derived(!own.voice && data.account?.role === 'admin')
 
   // Opened for the whole session, so a take starts the moment it is asked for
   // and the meter moves between takes.
