@@ -100,7 +100,12 @@
     counts = uploads.counts
     unprotected = uploads.unprotected
     failedItems = uploads.items.filter(item => item.status === 'failed')
-    uploadStatus = new Map(uploads.items.map(item => [item.take.storyId, item.status]))
+    // Per story, for the voice reading now: another voice's take is another recording.
+    uploadStatus = new Map(
+      uploads.items
+        .filter(item => item.take.voiceId === voice?.id)
+        .map(item => [item.take.storyId, item.status])
+    )
   }
 
   onMount(() => {
@@ -199,6 +204,7 @@
 
   async function chooseVoice(chosen: Voice): Promise<void> {
     voice = chosen
+    syncUploads()
     loading = true
     empty = false
     const today = toLocalDateString()
