@@ -144,7 +144,7 @@
           try {
             story = await getStoriesId({ path: { id: take.storyId } })
             // Only a take that does not become the story audio is checked against the recordings.
-            if (!story.deleted_at && !becomesStoryAudio(story, take.voiceId)) {
+            if (!take.uploaded && !story.deleted_at && !becomesStoryAudio(story, take.voiceId)) {
               recordings = (await getStoriesIdRecordings({ path: { id: take.storyId } })).data
             }
           } catch (err) {

@@ -9,7 +9,7 @@ export interface LeftoverAssessment {
   kind: LeftoverKind
   /** Why it needs a look, in Dutch; empty when it is safe to upload. */
   reason: string
-  /** Whether to activate on upload: only when the story's status did not change. */
+  /** Whether to activate on upload: only when the story's status and voice did not change. */
   activate: boolean
 }
 
@@ -34,6 +34,14 @@ export function assessLeftover(
   if (!story || story.deleted_at) return result('gone', 'Het bericht bestaat niet meer.', false)
   // Its audio is in already; only the activation was left, unless the status changed since.
   if (take.uploaded) {
+    // Audio in another voice replaced the take since; activating would air that.
+    if (story.voice_id !== take.voiceId) {
+      return result(
+        'safe',
+        'De stem van het bericht is intussen gewijzigd; het wordt niet geactiveerd.',
+        false
+      )
+    }
     if (take.activate && !statusChanged && take.permanent) {
       return result('failed', take.error ?? 'Activeren is geweigerd.')
     }
