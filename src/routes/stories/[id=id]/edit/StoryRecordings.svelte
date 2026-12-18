@@ -25,6 +25,8 @@
   let { storyId, audioUrl, voices, canWrite }: Props = $props()
 
   let recordings = $state.raw<Recording[]>([])
+  // Babbel keeps a voice's audio URL when its recording is replaced.
+  let revision = $state(0)
   let status = $state<'loading' | 'ready' | 'failed'>('loading')
   let voiceId = $state('')
   let uploading = $state(false)
@@ -40,6 +42,7 @@
   async function load(): Promise<void> {
     try {
       recordings = (await getStoriesIdRecordings({ path: { id: storyId } })).data
+      revision++
       status = 'ready'
     } catch {
       status = 'failed'
@@ -120,7 +123,7 @@
         {#each recordings as recording (recording.voice_id)}
           <li class="flex flex-wrap items-center gap-3">
             <AudioPlayer
-              src={getMediaUrl(recording.audio_url)}
+              src={getMediaUrl(`${recording.audio_url}?v=${revision}`)}
               duration={recording.duration_seconds}
               label="Opname van {recording.voice_name}"
               size="sm"
