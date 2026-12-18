@@ -1,4 +1,5 @@
-import type { Story } from '#lib/types/index.js'
+import type { Recording, Story } from '#lib/types/index.js'
+import { becomesStoryAudio } from './queue'
 import type { PendingTake } from './take-store'
 
 export type LeftoverKind = 'safe' | 'changed' | 'gone' | 'failed'
@@ -14,10 +15,15 @@ export interface LeftoverAssessment {
 
 /**
  * Decides what to do with a take a previous session did not get uploaded,
- * against the story as it is now. A story that got audio or changed status
- * since needs the user's word; a story that is gone can only be thrown away.
+ * against the story and its recordings as they are now. Uploading over audio
+ * made since, or making it the audio of a story with another voice, needs
+ * the user's word; a story that is gone can only be thrown away.
  */
-export function assessLeftover(take: PendingTake, story: Story | null): LeftoverAssessment {
+export function assessLeftover(
+  take: PendingTake,
+  story: Story | null,
+  recordings: readonly Recording[] = []
+): LeftoverAssessment {
   const statusChanged = !!story && !!take.storyStatus && story.status !== take.storyStatus
   const result = (kind: LeftoverKind, reason = '', activate = take.activate && !statusChanged) => ({
     take,
@@ -38,14 +44,32 @@ export function assessLeftover(take: PendingTake, story: Story | null): Leftover
         : 'De audio staat er al; alleen activeren is nog nodig.'
     )
   }
-  if (story.audio_file) {
-    return result('changed', 'Het bericht heeft inmiddels al audio. Uploaden vervangt die.')
-  }
-  if (story.voice_id !== take.voiceId) {
-    return result(
-      'changed',
-      'Het bericht heeft intussen een andere stem. Uploaden zet de stem terug naar die van de opname.'
-    )
+  if (becomesStoryAudio(story, take.voiceId)) {
+    if (story.audio_file) {
+      return result('changed', 'Het bericht heeft inmiddels al audio. Uploaden vervangt die.')
+    }
+    if (story.voice_id !== take.voiceId) {
+      return result(
+        'changed',
+        'Het bericht heeft een andere stem. Uploaden maakt deze opname de audio van het bericht, in de stem van de opname.'
+      )
+    }
+  } else {
+    // The take becomes this voice's own recording; activating would air the story's audio instead.
+    if (recordings.some(recording => recording.voice_id === take.voiceId)) {
+      return result(
+        'changed',
+        'Deze stem heeft het bericht inmiddels al ingesproken. Uploaden vervangt die opname.',
+        false
+      )
+    }
+    if (take.activate) {
+      return result(
+        'changed',
+        'Het bericht heeft intussen audio; het wordt niet geactiveerd.',
+        false
+      )
+    }
   }
   if (take.permanent) return result('failed', take.error ?? 'De upload is geweigerd.')
   if (take.activate && statusChanged) {
