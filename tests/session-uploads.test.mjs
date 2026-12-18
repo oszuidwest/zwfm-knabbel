@@ -7,6 +7,8 @@ import { createTestServer } from './vite-server.mjs'
 const server = await createTestServer()
 const { openTakeStore } = await server.ssrLoadModule('/src/lib/session/take-store.ts')
 const { UploadQueue } = await server.ssrLoadModule('/src/lib/session/uploads.ts')
+const { ApiError } = await server.ssrLoadModule('/src/lib/api/client.ts')
+const { describeUploadFailure } = await server.ssrLoadModule('/src/lib/session/failure.ts')
 const { TAB_ID } = await server.ssrLoadModule('/src/lib/session/tabs.ts')
 
 // A fresh database per test, as a fresh browser profile.
@@ -33,7 +35,7 @@ function steps(overrides = {}) {
       upload: async (id, voiceId, file) =>
         log.push(`upload ${id} voice ${voiceId} ${file.name} ${file.type}`),
       activate: async id => log.push(`activate ${id}`),
-      describe: err => ({ reason: err.message, permanent: err.permanent ?? false }),
+      describe: describeUploadFailure,
       ...overrides,
     },
   }
@@ -96,7 +98,7 @@ test('a failed upload keeps the take, survives a reload, and can be adopted agai
   const store = await openTakeStore(idb)
   const failing = steps({
     upload: async () => {
-      throw new Error('Netwerkfout')
+      throw new ApiError(0, 'Netwerkfout')
     },
   })
   const first = new UploadQueue(store, failing.steps)
@@ -123,7 +125,7 @@ test('a take refused for good is not retried and can be thrown away', async () =
   const { steps: s } = steps({
     upload: async () => {
       attempts++
-      throw Object.assign(new Error('Stil of te zacht'), { permanent: true })
+      throw new ApiError(422, 'Stil of te zacht')
     },
   })
   const uploads = new UploadQueue(store, s)
@@ -170,14 +172,17 @@ test('retrying a failed activation does not upload the audio again', async () =>
   const { log, steps: s } = steps({
     activate: async id => {
       log.push(`activate ${id}`)
-      if (activations++ === 0) throw new Error('403')
+      if (activations++ === 0) throw new ApiError(503, 'Tijdelijk niet beschikbaar')
     },
   })
   const uploads = new UploadQueue(store, s)
 
   await uploads.add(take(5, { activate: true }))
   await uploads.settled()
-  assert.match(uploads.items[0].take.error, /Audio opgeslagen, activeren mislukt: 403/)
+  assert.match(
+    uploads.items[0].take.error,
+    /Audio opgeslagen, activeren mislukt: Tijdelijk niet beschikbaar/
+  )
   const [left] = await store.list()
   assert.equal(left.uploaded, true)
   assert.equal(left.file.size, 0)
@@ -303,7 +308,7 @@ test('a new visit forgets what is settled; a failure kept in the store becomes a
   let attempts = 0
   const { steps: s } = steps({
     upload: async () => {
-      if (++attempts === 1) throw new Error('Netwerkfout')
+      if (++attempts === 1) throw new ApiError(0, 'Netwerkfout')
     },
   })
   const uploads = new UploadQueue(store, s)
