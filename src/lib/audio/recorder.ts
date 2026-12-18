@@ -98,14 +98,10 @@ export class Recorder {
    */
   async start(deviceId?: string, countdown = 0): Promise<void> {
     if (this.busy) return
-    // An open microphone starts the take at once, countdown included.
-    if (this.isOpen) {
-      this.#clearTake()
-      return this.#begin(this.#context!, ++this.#attempt, countdown)
-    }
-    this.#reset()
+    this.#clearTake()
     const attempt = ++this.#attempt
-    const context = await this.#connect(deviceId)
+    // With an open microphone there is nothing to await: the take starts at once.
+    const context = this.#context ?? (await this.#connect(deviceId))
     if (context) await this.#begin(context, attempt, countdown)
   }
 
@@ -248,8 +244,8 @@ export class Recorder {
   /** Throws the take or the attempt away; frees the microphone unless it is kept open. */
   discard(): void {
     this.#attempt++
-    if (this.#keepOpen && this.isOpen) this.#clearTake()
-    else this.#reset()
+    if (!this.#keepOpen || !this.isOpen) this.#release()
+    this.#clearTake()
     this.#set('idle')
   }
 
@@ -295,11 +291,6 @@ export class Recorder {
       }
       throw err
     }
-  }
-
-  #reset(): void {
-    this.#release()
-    this.#clearTake()
   }
 
   #clearTake(): void {

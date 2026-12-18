@@ -308,6 +308,16 @@ test('an open microphone starts a take at once and moves the meter in between', 
   assert.equal(calls.contexts, 1, 'no second connection')
   assert.equal(recorder.isOpen, true, 'still open for the next take')
   assert.equal(calls.stoppedTracks, 0)
+
+  const retake = recorder.start()
+  assert.equal(recorder.state, 'recording')
+  assert.equal(recorder.take, null)
+  assert.equal(recorder.elapsedSeconds, 0)
+  assert.equal(recorder.peakLevel, 0)
+  await retake
+  send([0.2])
+  await recorder.stop()
+  assert.equal(calls.contexts, 1)
   recorder.discard()
   assert.equal(recorder.isOpen, true)
   assert.equal(recorder.take, null)
