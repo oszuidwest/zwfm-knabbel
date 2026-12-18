@@ -72,7 +72,7 @@
   let elapsed = $state(0)
   let countdownLeft = $state(0)
   let takeUrl = $state<string | undefined>()
-  let notice = $state('')
+  let lastEditedId = $state<number>()
   let editing = $state(false)
   let editText = $state('')
   let editError = $state('')
@@ -177,7 +177,7 @@
       await putStoriesId({ path: { id: edited.id }, body: { text } })
       controller.textEdited({ ...edited, text })
       closeEditor()
-      notice = 'Tekst opgeslagen.'
+      lastEditedId = edited.id
     } catch (err) {
       // Toasts sit behind the session dialog, so the reason shows here.
       editError =
@@ -397,8 +397,8 @@
         <span class={storyUpload === 'failed' ? 'text-error' : 'text-white/60'}>
           {uploadLabels[storyUpload]}
         </span>
-      {:else if notice}
-        <span class="text-white/70">{notice}</span>
+      {:else if story && lastEditedId === story.id}
+        <span class="text-white/70">Tekst opgeslagen.</span>
       {/if}
     </div>
     <div class="flex flex-wrap items-center gap-2">

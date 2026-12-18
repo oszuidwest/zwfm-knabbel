@@ -171,7 +171,10 @@ test('retrying a failed activation does not upload the audio again', async () =>
   await uploads.add(take(5, { activate: true }))
   await uploads.settled()
   assert.match(uploads.items[0].take.error, /Audio opgeslagen, activeren mislukt: 403/)
-  assert.equal((await store.list())[0].uploaded, true)
+  const [left] = await store.list()
+  assert.equal(left.uploaded, true)
+  assert.equal(left.file.size, 0)
+  assert.equal(uploads.items[0].take.file.size, 0)
 
   uploads.retryFailed()
   await uploads.settled()
@@ -267,21 +270,26 @@ test('a leftover older than a take of its story in this queue is not uploaded ov
   assert.deepEqual(await store.list(), [], 'the old take is thrown away')
 })
 
-test('a queued take that fails stays in the queue until the next visit', async () => {
+test('a failed take stays queued until the next visit, when it can be adopted again', async t => {
   const store = await openTakeStore(idb)
-  let reject
-  const { steps: s } = steps({
-    upload: () => new Promise((resolve, fail) => (reject = fail)),
-  })
+  const pending = Promise.withResolvers()
+  const { log, steps: s } = steps()
+  t.mock.method(s, 'upload', () => pending.promise, { times: 1 })
   const uploads = new UploadQueue(store, s)
   await uploads.add(take(5))
   const [stored] = await store.list()
   assert.equal(uploads.isQueued(stored.id), true)
-  reject(new Error('Netwerkfout'))
+  pending.reject(new Error('Netwerkfout'))
   await uploads.settled()
   assert.equal(uploads.isQueued(stored.id), true)
+
   uploads.forgetSettled()
-  assert.equal(uploads.isQueued(stored.id), false, 'offered again on a next visit')
+  const [left] = await store.list()
+  assert.equal(uploads.isQueued(left.id), false, 'offered again on a next visit')
+  await uploads.adopt(left)
+  await uploads.settled()
+  assert.deepEqual(log, ['upload 5 voice 4 opname-5.wav audio/wav'])
+  assert.deepEqual(uploads.counts, { saved: 1, failed: 0, busy: 0 })
 })
 
 test('a newer adopted leftover drops an older one that failed, so a retry cannot undo it', async () => {
@@ -303,27 +311,6 @@ test('a newer adopted leftover drops an older one that failed, so a retry cannot
   uploads.retryFailed()
   await uploads.settled()
   assert.deepEqual(files, ['nieuw.wav'])
-})
-
-test('a take that failed on an earlier visit can be adopted again from the same queue', async () => {
-  const store = await openTakeStore(idb)
-  let fail = true
-  const { log, steps: s } = steps({
-    upload: async (id, voiceId, file) => {
-      if (fail) throw new Error('Netwerkfout')
-      log.push(file.name)
-    },
-  })
-  const uploads = new UploadQueue(store, s)
-  await uploads.add(take(7))
-  await uploads.settled()
-  fail = false
-  uploads.forgetSettled()
-  const [left] = await store.list()
-  await uploads.adopt(left)
-  await uploads.settled()
-  assert.deepEqual(log, ['opname-7.wav'])
-  assert.deepEqual(uploads.counts, { saved: 1, failed: 0, busy: 0 })
 })
 
 test('a new visit forgets what is settled; a failure kept in the store becomes a leftover', async () => {

@@ -174,13 +174,13 @@ export class UploadQueue {
         const file = new File([take.file], take.fileName, { type: 'audio/wav' })
         await this.#steps.upload(take.storyId, take.voiceId, file)
         take.uploaded = true
+        // The audio is on the server; neither memory nor the store needs a copy any more.
+        take.file = new Blob()
         if (take.activate) await this.#store.put(take).catch(() => {})
       }
       if (take.activate) await this.#steps.activate(take.storyId)
       await this.#store.delete(take.id).catch(() => {})
       item.status = 'saved'
-      // The audio is on the server; a long session should not keep every take in memory.
-      item.take = { ...take, file: new Blob() }
     } catch (err) {
       const failure = this.#steps.describe(err)
       item.status = 'failed'
