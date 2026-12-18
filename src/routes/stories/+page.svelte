@@ -484,7 +484,7 @@
     </a>
     <a
       href={resolveInternalHref('/stories/new')}
-      class="btn btn-primary"
+      class="btn btn-primary max-md:hidden"
     >
       <Plus
         aria-hidden="true"

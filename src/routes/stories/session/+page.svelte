@@ -304,6 +304,7 @@
 
 {#if phase === 'voice'}
   <section class="mt-6 flex max-w-xl flex-col gap-4">
+    {@render uploadProblems()}
     <h2 class="text-xl font-semibold">Wie ben je?</h2>
     {#if voices.length === 0}
       <p class="text-base-content/70">
@@ -365,51 +366,7 @@
     <p class="text-lg">
       {counts.saved} opgeslagen, {counts.failed} mislukt{#if counts.busy > 0}, {counts.busy} nog bezig{/if}
     </p>
-    {#if failedItems.length > 0}
-      <ul class="flex flex-col gap-2 text-sm">
-        {#each failedItems as item (item.take.id)}
-          <li class="flex flex-wrap items-center gap-2">
-            <span class="min-w-0 flex-1">
-              <strong>{item.take.storyTitle}</strong>: {item.take.error}
-              {#if item.take.permanent}<span class="text-base-content/60">
-                  (opnieuw proberen helpt niet)
-                </span>{/if}
-            </span>
-            <button
-              type="button"
-              class="btn btn-ghost btn-xs"
-              onclick={() => uploads?.discard(item.take.id)}
-            >
-              <Trash2
-                aria-hidden="true"
-                class="h-3 w-3"
-              />
-              Weggooien
-            </button>
-          </li>
-        {/each}
-      </ul>
-      {#if failedItems.some(item => !item.take.permanent)}
-        <button
-          type="button"
-          class="btn w-fit btn-warning"
-          onclick={() => uploads?.retryFailed()}
-        >
-          <RefreshCw
-            aria-hidden="true"
-            class="h-4 w-4"
-          />
-          Mislukte opnieuw proberen
-        </button>
-      {/if}
-    {/if}
-    {#if unprotected > 0}
-      <p class="text-sm text-warning">
-        {unprotected}
-        {unprotected === 1 ? 'opname staat' : 'opnames staan'} alleen in dit venster. Sluit het niet voordat
-        {unprotected === 1 ? 'hij is' : 'ze zijn'} geüpload.
-      </p>
-    {/if}
+    {@render uploadProblems()}
     <div class="flex flex-wrap gap-2">
       <button
         type="button"
@@ -434,3 +391,51 @@
     </div>
   </section>
 {/if}
+
+{#snippet uploadProblems()}
+  {#if failedItems.length > 0}
+    <ul class="flex flex-col gap-2 text-sm">
+      {#each failedItems as item (item.take.id)}
+        <li class="flex flex-wrap items-center gap-2">
+          <span class="min-w-0 flex-1">
+            <strong>{item.take.storyTitle}</strong>: {item.take.error}
+            {#if item.take.permanent}<span class="text-base-content/60">
+                (opnieuw proberen helpt niet)
+              </span>{/if}
+          </span>
+          <button
+            type="button"
+            class="btn btn-ghost btn-xs"
+            onclick={() => uploads?.discard(item.take.id)}
+          >
+            <Trash2
+              aria-hidden="true"
+              class="h-3 w-3"
+            />
+            Weggooien
+          </button>
+        </li>
+      {/each}
+    </ul>
+    {#if failedItems.some(item => !item.take.permanent)}
+      <button
+        type="button"
+        class="btn w-fit btn-warning"
+        onclick={() => uploads?.retryFailed()}
+      >
+        <RefreshCw
+          aria-hidden="true"
+          class="h-4 w-4"
+        />
+        Mislukte opnieuw proberen
+      </button>
+    {/if}
+  {/if}
+  {#if unprotected > 0}
+    <p class="text-sm text-warning">
+      {unprotected}
+      {unprotected === 1 ? 'opname staat' : 'opnames staan'} alleen in dit venster. Sluit het niet voordat
+      {unprotected === 1 ? 'hij is' : 'ze zijn'} geüpload.
+    </p>
+  {/if}
+{/snippet}
