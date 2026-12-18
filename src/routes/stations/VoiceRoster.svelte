@@ -6,10 +6,9 @@
     putStationsIdVoiceRoster,
   } from '#lib/api/generated/sdk.gen.js'
   import { getAllPages, notifyMutationError } from '#lib/api/client.js'
-  import { toast } from '#lib/stores/toast.js'
   import { CalendarDays } from '#lib/components/icons.js'
   import { ROSTER_WEEKDAYS, rosterSelection, rosterUpdate } from '#lib/utils/roster.js'
-  import type { StationVoice } from '#lib/types/index.js'
+  import type { StationRoster, StationVoice } from '#lib/types/index.js'
 
   interface Props {
     stationId: number
@@ -21,6 +20,7 @@
   // Only voices linked to the station can read its bulletins.
   let links = $state.raw<StationVoice[]>([])
   let selection = $state<Record<number, string>>({})
+  let saved: StationRoster = { weekdays: [] }
   let loading = $state(true)
   let loadFailed = $state(false)
   let saving = $state(false)
@@ -34,6 +34,7 @@
         ),
       ])
       links = linked
+      saved = roster
       selection = rosterSelection(roster)
     } catch {
       loadFailed = true
@@ -42,18 +43,18 @@
     }
   })
 
+  /** Saves every change at once, as the station cards of a voice do; a failure shows the saved roster again. */
   async function save(): Promise<void> {
     saving = true
     try {
-      const roster = await putStationsIdVoiceRoster({
+      saved = await putStationsIdVoiceRoster({
         path: { id: stationId },
         body: rosterUpdate(selection),
       })
-      selection = rosterSelection(roster)
-      toast.success('Rooster opgeslagen')
     } catch (err) {
       notifyMutationError(err, 'Rooster opslaan mislukt')
     } finally {
+      selection = rosterSelection(saved)
       saving = false
     }
   }
@@ -90,6 +91,7 @@
             <select
               class="select flex-1 select-sm"
               bind:value={selection[day.weekday]}
+              onchange={save}
               disabled={!canWrite || saving}
             >
               <option value="">Geen vaste stem</option>
@@ -100,17 +102,6 @@
           </label>
         {/each}
       </div>
-      {#if canWrite}
-        <button
-          type="button"
-          class="btn w-fit btn-primary"
-          onclick={save}
-          disabled={saving}
-        >
-          {#if saving}<span class="loading loading-sm loading-spinner"></span>{/if}
-          Rooster opslaan
-        </button>
-      {/if}
     {/if}
   </div>
 </div>
