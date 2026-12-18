@@ -65,11 +65,11 @@ test('a take is stored before its upload, and removed once it is in', async () =
 test('uploads run in the background, one after another', async () => {
   const store = await openTakeStore(idb)
   const order = []
-  let release
+  const pending = Promise.withResolvers()
   const { steps: s } = steps({
     upload: id => {
       order.push(`start ${id}`)
-      return id === 1 ? new Promise(resolve => (release = resolve)) : Promise.resolve()
+      return id === 1 ? pending.promise : Promise.resolve()
     },
   })
   const uploads = new UploadQueue(store, s)
@@ -79,7 +79,7 @@ test('uploads run in the background, one after another', async () => {
   assert.deepEqual(order, ['start 1'], 'the second waits, but adding did not')
   assert.equal(uploads.counts.busy, 2)
 
-  release()
+  pending.resolve()
   await uploads.settled()
   assert.deepEqual(order, ['start 1', 'start 2'])
   assert.equal(uploads.counts.saved, 2)
@@ -139,18 +139,17 @@ test('a take the browser will not store is still uploaded, from memory', async (
   store.put = async () => {
     throw new Error('QuotaExceededError')
   }
-  let release
+  const pending = Promise.withResolvers()
   const { log, steps: s } = steps({
     upload: async (id, voiceId, file) => {
-      await new Promise(resolve => (release = resolve))
+      await pending.promise
       log.push(`upload ${id} voice ${voiceId} ${file.name} ${file.type}`)
     },
   })
   const uploads = new UploadQueue(store, s)
   await uploads.add(take(9))
   assert.equal(uploads.unprotected, 1, 'would be lost on closing')
-  await new Promise(r => setTimeout(r, 0))
-  release()
+  pending.resolve()
   await uploads.settled()
   assert.deepEqual(log, ['upload 9 voice 4 opname-9.wav audio/wav'])
   assert.equal(uploads.unprotected, 0)
@@ -212,12 +211,12 @@ test('a newer take of a story replaces its failed one, so a retry cannot overwri
 
 test('an adopted take belongs to this tab from then on', async () => {
   const store = await openTakeStore(idb)
-  let release
-  const { steps: s } = steps({ upload: () => new Promise(resolve => (release = resolve)) })
+  const pending = Promise.withResolvers()
+  const { steps: s } = steps({ upload: () => pending.promise })
   const uploads = new UploadQueue(store, s)
   await uploads.adopt({ ...take(2), id: 'old', createdAt: 1, tabId: 'closed-tab' })
   assert.equal((await store.list())[0].tabId, TAB_ID)
-  release()
+  pending.resolve()
   await uploads.settled()
 })
 
@@ -320,4 +319,29 @@ test('a take that failed on an earlier visit can be adopted again from the same 
   await uploads.settled()
   assert.deepEqual(log, ['opname-7.wav'])
   assert.deepEqual(uploads.counts, { saved: 1, failed: 0, busy: 0 })
+})
+
+test('a new visit forgets what is settled; a failure kept in the store becomes a leftover', async () => {
+  const store = await openTakeStore(idb)
+  let attempts = 0
+  const { steps: s } = steps({
+    upload: async () => {
+      if (++attempts === 1) throw new Error('Netwerkfout')
+    },
+  })
+  const uploads = new UploadQueue(store, s)
+  await uploads.add(take(1))
+  await uploads.add(take(2))
+  await uploads.settled()
+  assert.deepEqual(uploads.counts, { saved: 1, failed: 1, busy: 0 })
+
+  uploads.forgetSettled()
+  assert.deepEqual(uploads.counts, { saved: 0, failed: 0, busy: 0 })
+  const [left] = await store.list()
+  assert.equal(uploads.isQueued(left.id), false, 'offered as a leftover')
+  await uploads.discard(left.id)
+  uploads.retryFailed()
+  await uploads.settled()
+  assert.equal(attempts, 2, 'a discarded leftover is not retried')
+  assert.deepEqual(await store.list(), [])
 })

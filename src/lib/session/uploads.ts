@@ -110,6 +110,16 @@ export class UploadQueue {
     )
   }
 
+  /**
+   * Forgets what a previous visit to the page finished: saved takes, and
+   * failures the store keeps, which the next visit offers as leftovers.
+   */
+  forgetSettled(): void {
+    this.items = this.items.filter(
+      item => item.status === 'pending' || item.status === 'uploading' || item.volatile
+    )
+  }
+
   /** Retries what failed for a reason that may pass. */
   retryFailed(): void {
     for (const item of this.items) {
@@ -135,7 +145,9 @@ export class UploadQueue {
 
   async #queue(item: UploadItem): Promise<void> {
     this.items.push(item)
-    for (const other of this.items) await this.#dropIfSuperseded(other)
+    for (const other of this.items) {
+      if (other.take.storyId === item.take.storyId) await this.#dropIfSuperseded(other)
+    }
     this.onchange()
     this.#work()
   }

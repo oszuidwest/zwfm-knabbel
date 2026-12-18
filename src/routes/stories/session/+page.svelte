@@ -75,8 +75,6 @@
   let assessing = $state(false)
   let reader = $state<SessionReader | null>(null)
 
-  let store: TakeStore | null = null
-
   const voices = $derived(recordableVoices(data.voices))
   const rememberedVoiceId = Number(readPref(VOICE_KEY)) || undefined
 
@@ -96,9 +94,9 @@
     let disposed = false
     void openTabUploads().then(async ({ store: opened, queue }) => {
       if (disposed) return
-      store = opened
       persistent = opened.persistent
       uploads = queue
+      queue.forgetSettled()
       queue.onchange = syncUploads
       syncUploads()
       // Takes of a tab that is still open are that tab's business.
@@ -159,7 +157,7 @@
   }
 
   async function discardLeftover(take: PendingTake): Promise<void> {
-    await store?.delete(take.id).catch(() => {})
+    await uploads?.discard(take.id)
     settleLeftover(take)
   }
 

@@ -13,6 +13,7 @@ function fakeBrowser({ secure = true, sampleRate = 48000, context = {}, flushSam
   const calls = { constraints: [], stoppedTracks: 0, closedContexts: 0, contexts: 0, flushes: 0 }
   let port = null
 
+  let latestTrack
   const makeStream = () => {
     const track = {
       onended: null,
@@ -20,6 +21,7 @@ function fakeBrowser({ secure = true, sampleRate = 48000, context = {}, flushSam
         calls.stoppedTracks++
       },
     }
+    latestTrack = track
     return { getTracks: () => [track], getAudioTracks: () => [track] }
   }
   const node = () => ({ connect: next => next })
@@ -69,7 +71,7 @@ function fakeBrowser({ secure = true, sampleRate = 48000, context = {}, flushSam
   const send = (samples, peak = 0.5) =>
     port.onmessage?.({ data: { type: 'samples', samples: new Float32Array(samples), peak } })
 
-  return { env, calls, send, makeStream }
+  return { env, calls, send, makeStream, unplug: () => latestTrack.onended() }
 }
 
 test('records with the browser voice processing off and makes a WAV take', async t => {
@@ -343,7 +345,6 @@ test('with an open microphone the countdown runs at once and keeps nothing befor
 
 test('calling off a countdown on an open microphone keeps it open', async () => {
   const { env } = fakeBrowser()
-  env.delay = ms => (ms === 1000 ? new Promise(() => {}) : never())
   const recorder = new Recorder(env)
   await recorder.open()
 
@@ -355,21 +356,13 @@ test('calling off a countdown on an open microphone keeps it open', async () => 
 })
 
 test('an unplugged microphone keeps the take and closes the microphone', async () => {
-  const { env, calls, send } = fakeBrowser({ sampleRate: 1000 })
-  let track
-  const getUserMedia = env.mediaDevices.getUserMedia
-  env.mediaDevices.getUserMedia = async c => {
-    const stream = await getUserMedia(c)
-    track = stream.getAudioTracks()[0]
-    return stream
-  }
+  const { env, calls, send, unplug } = fakeBrowser({ sampleRate: 1000 })
   const recorder = new Recorder(env)
   await recorder.open()
   await recorder.start()
   send(new Array(100).fill(0.2))
 
-  track.onended()
-  await timers.setImmediate()
+  unplug()
   await timers.setImmediate()
   assert.equal(recorder.state, 'recorded')
   assert.equal(recorder.isOpen, false)
