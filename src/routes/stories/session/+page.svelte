@@ -85,6 +85,12 @@
   const own = $derived(sessionVoice(data.account, data.voices))
   const mayChoose = $derived(!own.voice && data.account?.role === 'admin')
 
+  /** Takes of earlier sessions may be another newsreader's on a shared computer. */
+  function takeLabel(take: PendingTake): string {
+    const name = data.voices.find(candidate => candidate.id === take.voiceId)?.name
+    return `${take.storyTitle} (${name ?? 'onbekende stem'})`
+  }
+
   // Opened for the whole session, so a take starts the moment it is asked for
   // and the meter moves between takes.
   const recorder = new Recorder(browserEnvironment(), peak => reader?.sync(peak))
@@ -287,7 +293,7 @@
             class="flex flex-wrap items-center gap-2 rounded-box bg-base-100 p-2 text-base-content"
           >
             <div class="min-w-0 flex-1">
-              <strong>{assessment.take.storyTitle}</strong>
+              <strong>{takeLabel(assessment.take)}</strong>
               <span class="text-sm text-base-content/60">
                 · opgenomen {formatDateTime(new Date(assessment.take.createdAt).toISOString())}
                 · {kindLabels[assessment.kind]}
@@ -446,7 +452,7 @@
       {#each failedItems as item (item.take.id)}
         <li class="flex flex-wrap items-center gap-2">
           <span class="min-w-0 flex-1">
-            <strong>{item.take.storyTitle}</strong>: {item.take.error}
+            <strong>{takeLabel(item.take)}</strong>: {item.take.error}
             {#if item.take.permanent}<span class="text-base-content/60">
                 (opnieuw proberen helpt niet)
               </span>{/if}
