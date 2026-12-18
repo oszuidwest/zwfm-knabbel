@@ -6,7 +6,7 @@
     patchStoriesId,
     postStoriesIdAudio,
   } from '#lib/api/generated/sdk.gen.js'
-  import { ApiError } from '#lib/api/client.js'
+  import { ApiError, getAllPages } from '#lib/api/client.js'
   import { toast } from '#lib/stores/toast.js'
   import { Mic, RefreshCw, Trash2, Upload } from '#lib/components/icons.js'
   import { PageHeader } from '#lib/components/ui/index.js'
@@ -162,14 +162,16 @@
     loading = true
     empty = false
     try {
-      const response = await getStories({
-        query: {
-          filter: { voice_id: chosen.id, has_audio: false },
-          sort: 'start_date:asc,id:asc',
-          limit: 100,
-        },
-      })
-      stories = buildQueue(response.data, chosen.id, toLocalDateString())
+      const candidates = await getAllPages(page =>
+        getStories({
+          query: {
+            ...page,
+            filter: { voice_id: chosen.id, has_audio: false },
+            sort: 'start_date:asc,id:asc',
+          },
+        })
+      )
+      stories = buildQueue(candidates, chosen.id, toLocalDateString())
       empty = stories.length === 0
       if (!empty) phase = 'check'
     } catch {
