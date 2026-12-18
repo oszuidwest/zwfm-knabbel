@@ -140,6 +140,16 @@ test("the voice roster's conflicts read in Dutch", async () => {
   assert.match(rostered.message, /stemrooster/)
 })
 
+test("the story audio cannot be deleted as a voice's recording", async () => {
+  const err = await rejection(
+    sdk.deleteStoriesIdRecordingsVoiceId({
+      path: { id: 1, voice_id: 4 },
+      fetch: problem(409, { code: 'story.voice_recording', detail: 'story audio' }),
+    })
+  )
+  assert.match(err.message, /audio van het bericht/)
+})
+
 test('silent story audio keeps its reason', async () => {
   const err = await rejection(
     sdk.postStoriesIdAudio({
