@@ -156,3 +156,12 @@ test('a permanently refused activation stays out of bulk retries', () => {
   assert.equal(result.kind, 'failed')
   assert.equal(result.reason, error)
 })
+
+test("a pending activation does not put another voice's audio on air", () => {
+  const result = leftover.assessLeftover(
+    take({ uploaded: true }),
+    story({ voice_id: 5, audio_file: 'story_7.wav' })
+  )
+  assert.equal(result.kind, 'safe')
+  assert.equal(result.activate, false)
+})
