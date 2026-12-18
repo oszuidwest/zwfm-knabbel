@@ -267,7 +267,7 @@ export class Recorder {
   #receive(message: WorkletMessage): void {
     if (message.type === 'flushed') return this.#flushed?.()
     const { samples, peak } = message
-    // Only the take is kept; #release() detaches this handler before idle, recorded or error.
+    // Only the take is kept; between takes an open microphone only feeds the meter.
     if (this.state === 'recording' || this.state === 'stopping') {
       this.#chunks.push(Int16Array.from(samples, toInt16))
       this.#sampleCount += samples.length
