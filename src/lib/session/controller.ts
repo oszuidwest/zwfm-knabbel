@@ -67,12 +67,11 @@ export class SessionController {
   }
 
   run(action: SessionAction): void {
-    if (this.saving && action !== 'play') return
     switch (action) {
       case 'record':
         return this.toggleRecording()
       case 'retake':
-        return this.retake()
+        return this.startTake()
       case 'next':
         return void this.save(false)
       case 'previous':
@@ -86,13 +85,13 @@ export class SessionController {
 
   toggleRecording(): void {
     const recorder = this.#o.recorder
-    if (this.saving || recorder.state === 'starting' || recorder.state === 'stopping') return
+    if (this.saving) return
     // Stopping during the countdown calls the take off.
     if (recorder.state === 'countdown' || recorder.state === 'recording') {
       void this.#stop()
       return
     }
-    this.#startTake()
+    this.startTake()
   }
 
   #stop(): Promise<void> {
@@ -100,9 +99,10 @@ export class SessionController {
     return this.#stopping
   }
 
-  retake(): void {
-    if (this.saving || this.#o.recorder.busy) return
-    this.#startTake()
+  startTake(): void {
+    const recorder = this.#o.recorder
+    if (this.saving || recorder.busy || !this.story) return
+    void recorder.start(this.#o.deviceId(), this.#o.countdownSeconds())
   }
 
   /** Saves the take and moves on; without a take it skips the story. */
@@ -183,14 +183,6 @@ export class SessionController {
     if (index < 0) return
     this.#o.stories[index] = story
     if (index === this.index && this.#o.recorder.take) this.#o.recorder.discard()
-    this.#changed()
-  }
-
-  #startTake(): void {
-    const recorder = this.#o.recorder
-    if (!this.story) return
-    if (recorder.take) recorder.discard()
-    void recorder.start(this.#o.deviceId(), this.#o.countdownSeconds())
     this.#changed()
   }
 

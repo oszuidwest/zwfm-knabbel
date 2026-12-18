@@ -439,7 +439,7 @@
       <button
         type="button"
         class="btn btn-ghost text-white"
-        onclick={() => act(() => controller.retake())}
+        onclick={() => act(() => controller.startTake())}
         disabled={!takeUrl || busy || saving}
       >
         <RefreshCw
