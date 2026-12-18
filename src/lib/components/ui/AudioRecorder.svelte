@@ -20,6 +20,8 @@
     ontakechange?: (file: File | null) => void
     /** Offers a save button for the take; a rejection keeps the take for another try. */
     onsave?: (file: File) => Promise<void>
+    /** The save button's text. */
+    saveLabel?: string
     /** Leaving now would lose a recording or a take still awaiting a save. */
     pending?: boolean
     disabled?: boolean
@@ -30,6 +32,7 @@
   let {
     ontakechange,
     onsave,
+    saveLabel = 'Opslaan bij dit bericht',
     pending = $bindable(false),
     disabled = false,
     children,
@@ -334,7 +337,7 @@
               class="h-4 w-4"
             />
           {/if}
-          Opslaan bij dit bericht
+          {saveLabel}
         </button>
       {/if}
       <button

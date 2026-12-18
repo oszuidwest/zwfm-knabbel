@@ -4,6 +4,7 @@ export type {
   PronunciationRule,
   PronunciationRulesList,
   PronunciationRulesUpdate,
+  Recording,
   Station,
   StationRoster,
   StationRosterInput,
