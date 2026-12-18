@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, tick, untrack } from 'svelte'
+  import { onDestroy, onMount, tick, untrack } from 'svelte'
   import {
     ArrowLeft,
     ArrowRight,
@@ -128,6 +128,9 @@
       warnings = controller.warnings()
     }
   }
+
+  // Opening the microphone can report a state before the reader mounts.
+  onMount(() => sync())
 
   function play(): void {
     if (!player) return

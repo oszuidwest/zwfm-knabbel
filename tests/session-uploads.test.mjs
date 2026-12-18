@@ -39,6 +39,13 @@ function steps(overrides = {}) {
   }
 }
 
+function pendingFirstUpload(t) {
+  const pending = Promise.withResolvers()
+  const { log, steps: s } = steps()
+  t.mock.method(s, 'upload', () => pending.promise, { times: 1 })
+  return { pending, log, steps: s }
+}
+
 test('a take is stored before its upload, and removed once it is in', async () => {
   const store = await openTakeStore(idb)
   assert.equal(store.persistent, true)
@@ -192,24 +199,18 @@ test('without IndexedDB takes live in memory, and say so', async () => {
   assert.equal(uploads.counts.saved, 1)
 })
 
-test('a newer take of a story replaces its failed one, so a retry cannot overwrite it', async () => {
+test('a newer take of a story replaces its failed one, so a retry cannot overwrite it', async t => {
   const store = await openTakeStore(idb)
-  let fail = true
-  const { log, steps: s } = steps({
-    upload: async (id, voiceId, file) => {
-      if (fail) throw new Error('Netwerkfout')
-      log.push(`upload ${id} ${file.name}`)
-    },
-  })
+  const { pending, log, steps: s } = pendingFirstUpload(t)
   const uploads = new UploadQueue(store, s)
   await uploads.add(take(3, { fileName: 'oud.wav' }))
+  pending.reject(new Error('Netwerkfout'))
   await uploads.settled()
-  fail = false
   await uploads.add(take(3, { fileName: 'nieuw.wav' }))
   await uploads.settled()
   uploads.retryFailed()
   await uploads.settled()
-  assert.deepEqual(log, ['upload 3 nieuw.wav'])
+  assert.deepEqual(log, ['upload 3 voice 4 nieuw.wav audio/wav'])
   assert.deepEqual(uploads.counts, { saved: 1, failed: 0, busy: 0 })
   assert.equal((await store.list()).length, 0)
 })
@@ -225,24 +226,17 @@ test('an adopted take belongs to this tab from then on', async () => {
   await uploads.settled()
 })
 
-test('a take that fails after a newer one of its story was queued is not retried', async () => {
+test('a take that fails after a newer one of its story was queued is not retried', async t => {
   const store = await openTakeStore(idb)
-  let rejectOld
-  const files = []
-  const { steps: s } = steps({
-    upload: async (id, voiceId, file) => {
-      if (!rejectOld) await new Promise((resolve, reject) => (rejectOld = reject))
-      files.push(file.name)
-    },
-  })
+  const { pending, log, steps: s } = pendingFirstUpload(t)
   const uploads = new UploadQueue(store, s)
   await uploads.add(take(3, { fileName: 'oud.wav' }))
   await uploads.add(take(3, { fileName: 'nieuw.wav' }))
-  rejectOld(new Error('Netwerkfout'))
+  pending.reject(new Error('Netwerkfout'))
   await uploads.settled()
   uploads.retryFailed()
   await uploads.settled()
-  assert.deepEqual(files, ['nieuw.wav'])
+  assert.deepEqual(log, ['upload 3 voice 4 nieuw.wav audio/wav'])
   assert.deepEqual(await store.list(), [])
 })
 
@@ -272,9 +266,7 @@ test('a leftover older than a take of its story in this queue is not uploaded ov
 
 test('a failed take stays queued until the next visit, when it can be adopted again', async t => {
   const store = await openTakeStore(idb)
-  const pending = Promise.withResolvers()
-  const { log, steps: s } = steps()
-  t.mock.method(s, 'upload', () => pending.promise, { times: 1 })
+  const { pending, log, steps: s } = pendingFirstUpload(t)
   const uploads = new UploadQueue(store, s)
   await uploads.add(take(5))
   const [stored] = await store.list()
@@ -292,25 +284,18 @@ test('a failed take stays queued until the next visit, when it can be adopted ag
   assert.deepEqual(uploads.counts, { saved: 1, failed: 0, busy: 0 })
 })
 
-test('a newer adopted leftover drops an older one that failed, so a retry cannot undo it', async () => {
+test('a newer adopted leftover drops an older one that failed, so a retry cannot undo it', async t => {
   const store = await openTakeStore(idb)
-  const files = []
-  let fail = true
-  const { steps: s } = steps({
-    upload: async (id, voiceId, file) => {
-      if (fail) throw new Error('Netwerkfout')
-      files.push(file.name)
-    },
-  })
+  const { pending, log, steps: s } = pendingFirstUpload(t)
   const uploads = new UploadQueue(store, s)
   await uploads.adopt({ ...take(33, { fileName: 'oud.wav' }), id: 'a', createdAt: 1 })
+  pending.reject(new Error('Netwerkfout'))
   await uploads.settled()
-  fail = false
   await uploads.adopt({ ...take(33, { fileName: 'nieuw.wav' }), id: 'b', createdAt: 2 })
   await uploads.settled()
   uploads.retryFailed()
   await uploads.settled()
-  assert.deepEqual(files, ['nieuw.wav'])
+  assert.deepEqual(log, ['upload 33 voice 4 nieuw.wav audio/wav'])
 })
 
 test('a new visit forgets what is settled; a failure kept in the store becomes a leftover', async () => {

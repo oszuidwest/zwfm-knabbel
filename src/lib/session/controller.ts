@@ -1,3 +1,4 @@
+import type { Recorder } from '#lib/audio/recorder.js'
 import type { Story } from '#lib/types/index.js'
 import { estimateReadingSeconds } from '#lib/utils/reading.js'
 import { takeWarnings } from './checks'
@@ -5,17 +6,12 @@ import { sessionAction, type SessionAction } from './keys'
 import type { NewTake } from './uploads'
 
 /** The part of the recorder a session drives. */
-export interface SessionRecorder {
-  readonly state: string
-  readonly busy: boolean
-  readonly take: File | null
-  /** The length of the take once it is made. */
-  readonly elapsedSeconds: number
-  readonly peakLevel: number
-  start(deviceId?: string, countdown?: number): Promise<void>
-  stop(): Promise<void>
-  discard(): void
-}
+type SessionRecorder = Readonly<
+  Pick<
+    Recorder,
+    'state' | 'busy' | 'take' | 'elapsedSeconds' | 'peakLevel' | 'start' | 'stop' | 'discard'
+  >
+>
 
 export interface SessionControllerOptions {
   stories: Story[]
