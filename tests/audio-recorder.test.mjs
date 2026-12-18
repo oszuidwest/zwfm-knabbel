@@ -327,22 +327,20 @@ test('an open microphone starts a take at once and moves the meter in between', 
   assert.equal(calls.stoppedTracks, 1)
 })
 
-test('with an open microphone the countdown runs at once and keeps nothing before zero', async () => {
-  const ticks = []
+test('the countdown starts at once and can be cancelled with the microphone still open', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   const { env, send } = fakeBrowser({ sampleRate: 1000 })
-  env.delay = ms => (ms === 1000 ? new Promise(resolve => ticks.push(resolve)) : never())
+  env.delay = timers.setTimeout
   let meter
   const recorder = new Recorder(env, peak => (meter = peak))
   await recorder.open()
 
-  const starting = recorder.start(undefined, 2)
+  const starting = recorder.start(undefined, 1)
   assert.equal(recorder.state, 'countdown')
-  assert.equal(recorder.countdownSeconds, 2)
+  assert.equal(recorder.countdownSeconds, 1)
   send(new Array(500).fill(0.4), 0.4)
   assert.equal(meter, 0.4, 'the meter moves during the countdown')
-  ticks.shift()()
-  await timers.setImmediate()
-  ticks.shift()()
+  t.mock.timers.tick(1000)
   await starting
   assert.equal(recorder.state, 'recording')
   assert.equal(recorder.elapsedSeconds, 0)
@@ -351,16 +349,12 @@ test('with an open microphone the countdown runs at once and keeps nothing befor
   await recorder.stop()
   assert.equal(recorder.take.size, 44 + 300 * 2)
   assert.equal(recorder.isOpen, true)
-})
 
-test('calling off a countdown on an open microphone keeps it open', async () => {
-  const { env } = fakeBrowser()
-  const recorder = new Recorder(env)
-  await recorder.open()
-
-  void recorder.start(undefined, 3)
+  const again = recorder.start(undefined, 1)
   assert.equal(recorder.state, 'countdown')
   await recorder.stop()
+  t.mock.timers.tick(1000)
+  await again
   assert.equal(recorder.state, 'idle')
   assert.equal(recorder.isOpen, true)
 })
