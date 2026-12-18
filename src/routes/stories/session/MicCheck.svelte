@@ -23,7 +23,7 @@
   let recording = $state(false)
   let busy = $state(false)
   let error = $state('')
-  let level = $state(0)
+  let meter = $state<LevelMeter | null>(null)
   let peakDb = $state(-60)
   let testUrl = $state<string | undefined>()
   let player = $state<HTMLAudioElement | null>(null)
@@ -35,7 +35,7 @@
       recording = recorder.state === 'recording'
       busy = recorder.busy
       error = recorder.error
-      level = peak
+      meter?.update(peak)
       peakDb = toDbfs(recorder.peakLevel)
       const file = recorder.take
       if (file && !testUrl) testUrl = URL.createObjectURL(file)
@@ -95,7 +95,7 @@
   <div class="flex flex-col gap-2">
     <!-- A fresh meter once the test take is over, so it does not stand still at the last level. -->
     {#key busy}
-      <LevelMeter {level} />
+      <LevelMeter bind:this={meter} />
     {/key}
     <div class="flex flex-wrap items-center gap-2">
       <button

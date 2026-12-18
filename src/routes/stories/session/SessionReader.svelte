@@ -67,8 +67,7 @@
   let busy = $state(false)
   let micOpen = $state(false)
   let error = $state('')
-  let level = $state(0)
-  let clipping = $state(false)
+  let meter = $state<LevelMeter | null>(null)
   let elapsed = $state(0)
   let countdownLeft = $state(0)
   let takeUrl = $state<string | undefined>()
@@ -119,7 +118,7 @@
     error = recorder.error
     elapsed = recorder.elapsedSeconds
     countdownLeft = recorder.state === 'countdown' ? recorder.countdownSeconds : 0
-    level = peak
+    meter?.update(peak)
     const file = recorder.take
     if (file !== shownTake) {
       if (takeUrl) URL.revokeObjectURL(takeUrl)
@@ -306,8 +305,7 @@
       {#key micOpen}
         <LevelMeter
           compact
-          {level}
-          bind:clipping
+          bind:this={meter}
         />
       {/key}
     </div>
@@ -390,7 +388,7 @@
         <span class="text-error">{error}</span>
       {:else if warnings.length > 0}
         <span class="text-warning">{warnings.join(' ')}</span>
-      {:else if clipping}
+      {:else if meter?.isClipping()}
         <span class="text-error">{tooLoudHint}</span>
       {:else if unprotected > 0}
         <span class="text-warning">

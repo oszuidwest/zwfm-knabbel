@@ -2,28 +2,26 @@
   import { toDbfs } from '#lib/audio/recorder.js'
   import { MeterBallistics, meterPercent } from '#lib/audio/meter.js'
 
-  interface Props {
-    /** Peak level of the latest batch, 0..1. */
-    level: number
-    /** Whether the input reached full scale a moment ago; set by the meter. */
-    clipping?: boolean
-    compact?: boolean
-  }
-
-  let { level, clipping = $bindable(false), compact = false }: Props = $props()
+  let { compact = false }: { compact?: boolean } = $props()
 
   // The same ballistics as the meter on the story form, so a level reads the same.
   const ballistics = new MeterBallistics()
   let bar = $state(-60)
   let peak = $state(-60)
+  let clipping = $state(false)
 
-  $effect(() => {
+  export function isClipping(): boolean {
+    return clipping
+  }
+
+  // Every batch advances the meter, even consecutive batches of silence.
+  export function update(level: number): void {
     const now = performance.now()
     ballistics.update(toDbfs(level), now)
     bar = ballistics.bar
     peak = ballistics.peak
     clipping = ballistics.clipping(now)
-  })
+  }
 </script>
 
 <div
