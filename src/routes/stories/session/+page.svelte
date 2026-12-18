@@ -336,14 +336,6 @@
 {#if phase === 'voice'}
   <section class="mt-6 flex max-w-xl flex-col gap-4">
     {@render uploadProblems()}
-    {#if own.problem}
-      <p
-        class="text-base-content/80"
-        role="status"
-      >
-        {own.problem}
-      </p>
-    {/if}
     {#if mayChoose && voices.length > 0}
       <h2 class="text-lg font-semibold">Voor welke stem neem je in deze sessie op?</h2>
       <div class="flex flex-wrap gap-2">
@@ -358,6 +350,15 @@
           </button>
         {/each}
       </div>
+    {:else if own.problem}
+      <p
+        class="text-base-content/80"
+        role="status"
+      >
+        {mayChoose
+          ? 'Er is nog geen stem zonder AI om mee in te spreken. Voeg die eerst toe bij Stemmen.'
+          : own.problem}
+      </p>
     {/if}
     {#if loading}
       <span class="loading loading-spinner"></span>
