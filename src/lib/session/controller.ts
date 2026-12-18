@@ -111,6 +111,8 @@ export class SessionController {
     // A take that stops by itself at its maximum length is not ready yet either.
     const stoppingByItself = recorder.state === 'stopping' && !this.#stopping
     if (this.saving || recorder.state === 'starting' || stoppingByItself) return
+    // A recording that ends up empty stays on this story; only a plain "next" skips it.
+    const savingRecording = recorder.state === 'recording' || recorder.state === 'stopping'
     this.saving = true
     this.#changed()
     try {
@@ -118,6 +120,7 @@ export class SessionController {
       if (this.#stopping) await this.#stopping
       else if (recorder.state === 'countdown' || recorder.state === 'recording') await this.#stop()
       const take = recorder.take
+      if (savingRecording && !take) return
       const story = this.story
       if (!take || !story) {
         this.#goTo(this.index + 1)

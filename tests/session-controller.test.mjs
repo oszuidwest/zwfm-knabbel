@@ -235,3 +235,15 @@ test('a text saved after moving on updates that story and keeps the new take', (
   assert.equal(controller.story.title, 'Twee')
   assert.ok(recorder.take, 'the take of the story on screen stays')
 })
+
+test('saving a recording that got no samples stays on the story for another try', async () => {
+  const { controller, recorder } = setup()
+  recorder.stop = async () => {
+    recorder.state = 'error'
+  }
+  controller.toggleRecording()
+  await controller.save(false)
+  assert.equal(controller.index, 0)
+  await controller.save(false)
+  assert.equal(controller.index, 1, 'an explicit skip still works')
+})
