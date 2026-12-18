@@ -384,8 +384,10 @@
       </button>
     {/if}
   </section>
-{:else if phase === 'check'}
+{:else if phase === 'check' && voice}
   <div class="fixed inset-0 z-40 overflow-y-auto bg-black px-5 py-10 text-white">
+    <!-- The voice is no longer chosen on screen, so say which one the takes are for. -->
+    <p class="mx-auto mb-2 max-w-xl text-white/70">Je spreekt in als {voice.name}.</p>
     <MicCheck
       bind:deviceId
       bind:countdown
