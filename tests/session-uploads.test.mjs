@@ -27,38 +27,35 @@ const take = (storyId, extra = {}) => ({
   ...extra,
 })
 
-function steps(overrides = {}) {
+function setup(store, overrides = {}) {
   const log = []
-  return {
-    log,
-    steps: {
-      upload: async (id, voiceId, file) =>
-        log.push(`upload ${id} voice ${voiceId} ${file.name} ${file.type}`),
-      activate: async id => log.push(`activate ${id}`),
-      describe: describeUploadFailure,
-      ...overrides,
-    },
+  const steps = {
+    upload: async (id, voiceId, file) =>
+      log.push(`upload ${id} voice ${voiceId} ${file.name} ${file.type}`),
+    activate: async id => log.push(`activate ${id}`),
+    describe: describeUploadFailure,
+    ...overrides,
   }
+  return { uploads: new UploadQueue(store, steps), log, steps }
 }
 
-function pendingFirstUpload(t) {
+function pendingFirstUpload(t, store) {
   const pending = Promise.withResolvers()
-  const { log, steps: s } = steps()
-  t.mock.method(s, 'upload', () => pending.promise, { times: 1 })
-  return { pending, log, steps: s }
+  const { uploads, log, steps } = setup(store)
+  t.mock.method(steps, 'upload', () => pending.promise, { times: 1 })
+  return { pending, log, uploads }
 }
 
 test('a take is stored before its upload, and removed once it is in', async () => {
   const store = await openTakeStore(idb)
   assert.equal(store.persistent, true)
   let storedDuringUpload
-  const { log, steps: s } = steps({
+  const { log, uploads } = setup(store, {
     upload: async (id, voiceId, file) => {
       storedDuringUpload = (await store.list()).length
       log.push(`upload ${id} voice ${voiceId} ${file.name} ${file.type}`)
     },
   })
-  const uploads = new UploadQueue(store, s)
 
   await uploads.add(take(1))
   await uploads.settled()
@@ -75,13 +72,12 @@ test('uploads run in the background, one after another', async () => {
   const store = await openTakeStore(idb)
   const order = []
   const pending = Promise.withResolvers()
-  const { steps: s } = steps({
+  const { uploads } = setup(store, {
     upload: id => {
       order.push(`start ${id}`)
       return id === 1 ? pending.promise : Promise.resolve()
     },
   })
-  const uploads = new UploadQueue(store, s)
 
   await uploads.add(take(1))
   await uploads.add(take(2))
@@ -96,12 +92,11 @@ test('uploads run in the background, one after another', async () => {
 
 test('a failed upload keeps the take, survives a reload, and can be adopted again', async () => {
   const store = await openTakeStore(idb)
-  const failing = steps({
+  const { uploads: first } = setup(store, {
     upload: async () => {
       throw new ApiError(0, 'Netwerkfout')
     },
   })
-  const first = new UploadQueue(store, failing.steps)
   await first.add(take(4))
   await first.settled()
   assert.deepEqual(first.counts, { saved: 0, failed: 1, busy: 0 })
@@ -111,24 +106,22 @@ test('a failed upload keeps the take, survives a reload, and can be adopted agai
   const reopened = await openTakeStore(idb)
   const [left] = await reopened.list()
   assert.equal(left.error, 'Netwerkfout', 'the failure is remembered with the take')
-  const working = steps()
-  const second = new UploadQueue(reopened, working.steps)
+  const { uploads: second, log } = setup(reopened)
   await second.adopt(left)
   await second.settled()
-  assert.deepEqual(working.log, ['upload 4 voice 4 opname-4.wav audio/wav'])
+  assert.deepEqual(log, ['upload 4 voice 4 opname-4.wav audio/wav'])
   assert.equal((await reopened.list()).length, 0)
 })
 
 test('a take refused for good is not retried and can be thrown away', async () => {
   const store = await openTakeStore(idb)
   let attempts = 0
-  const { steps: s } = steps({
+  const { uploads } = setup(store, {
     upload: async () => {
       attempts++
       throw new ApiError(422, 'Stil of te zacht')
     },
   })
-  const uploads = new UploadQueue(store, s)
   await uploads.add(take(8))
   await uploads.settled()
   assert.equal(uploads.items[0].take.permanent, true)
@@ -149,13 +142,12 @@ test('a take the browser will not store is still uploaded, from memory', async (
     throw new Error('QuotaExceededError')
   }
   const pending = Promise.withResolvers()
-  const { log, steps: s } = steps({
+  const { log, uploads } = setup(store, {
     upload: async (id, voiceId, file) => {
       await pending.promise
       log.push(`upload ${id} voice ${voiceId} ${file.name} ${file.type}`)
     },
   })
-  const uploads = new UploadQueue(store, s)
   await uploads.add(take(9))
   assert.equal(uploads.unprotected, 1, 'would be lost on closing')
   pending.resolve()
@@ -169,13 +161,12 @@ test('a take the browser will not store is still uploaded, from memory', async (
 test('retrying a failed activation does not upload the audio again', async () => {
   const store = await openTakeStore(idb)
   let activations = 0
-  const { log, steps: s } = steps({
+  const { log, uploads } = setup(store, {
     activate: async id => {
       log.push(`activate ${id}`)
       if (activations++ === 0) throw new ApiError(503, 'Tijdelijk niet beschikbaar')
     },
   })
-  const uploads = new UploadQueue(store, s)
 
   await uploads.add(take(5, { activate: true }))
   await uploads.settled()
@@ -198,7 +189,7 @@ test('retrying a failed activation does not upload the audio again', async () =>
 test('without IndexedDB takes live in memory, and say so', async () => {
   const store = await openTakeStore(null)
   assert.equal(store.persistent, false)
-  const uploads = new UploadQueue(store, steps().steps)
+  const { uploads } = setup(store)
   await uploads.add(take(6))
   await uploads.settled()
   assert.equal(uploads.counts.saved, 1)
@@ -206,8 +197,7 @@ test('without IndexedDB takes live in memory, and say so', async () => {
 
 test('a newer take of a story replaces its failed one, so a retry cannot overwrite it', async t => {
   const store = await openTakeStore(idb)
-  const { pending, log, steps: s } = pendingFirstUpload(t)
-  const uploads = new UploadQueue(store, s)
+  const { pending, log, uploads } = pendingFirstUpload(t, store)
   await uploads.add(take(3, { fileName: 'oud.wav' }))
   pending.reject(new Error('Netwerkfout'))
   await uploads.settled()
@@ -223,8 +213,7 @@ test('a newer take of a story replaces its failed one, so a retry cannot overwri
 test('an adopted take belongs to this tab from then on', async () => {
   const store = await openTakeStore(idb)
   const pending = Promise.withResolvers()
-  const { steps: s } = steps({ upload: () => pending.promise })
-  const uploads = new UploadQueue(store, s)
+  const { uploads } = setup(store, { upload: () => pending.promise })
   await uploads.adopt({ ...take(2), id: 'old', createdAt: 1, tabId: 'closed-tab' })
   assert.equal((await store.list())[0].tabId, TAB_ID)
   pending.resolve()
@@ -233,8 +222,7 @@ test('an adopted take belongs to this tab from then on', async () => {
 
 test('a take that fails after a newer one of its story was queued is not retried', async t => {
   const store = await openTakeStore(idb)
-  const { pending, log, steps: s } = pendingFirstUpload(t)
-  const uploads = new UploadQueue(store, s)
+  const { pending, log, uploads } = pendingFirstUpload(t, store)
   await uploads.add(take(3, { fileName: 'oud.wav' }))
   await uploads.add(take(3, { fileName: 'nieuw.wav' }))
   pending.reject(new Error('Netwerkfout'))
@@ -247,8 +235,7 @@ test('a take that fails after a newer one of its story was queued is not retried
 
 test('two overlapping adoptions of a take upload it once', async () => {
   const store = await openTakeStore(idb)
-  const { log, steps: s } = steps()
-  const uploads = new UploadQueue(store, s)
+  const { log, uploads } = setup(store)
   const left = { ...take(3), id: 'old', createdAt: 1 }
   await Promise.all([uploads.adopt(left), uploads.adopt(left)])
   await uploads.settled()
@@ -257,8 +244,7 @@ test('two overlapping adoptions of a take upload it once', async () => {
 
 test('a leftover older than a take of its story in this queue is not uploaded over it', async () => {
   const store = await openTakeStore(idb)
-  const { log, steps: s } = steps()
-  const uploads = new UploadQueue(store, s)
+  const { log, uploads } = setup(store)
   await uploads.add(take(3, { fileName: 'nieuw.wav' }))
   await uploads.settled()
   const old = { ...take(3, { fileName: 'oud.wav' }), id: 'old', createdAt: 1 }
@@ -271,8 +257,7 @@ test('a leftover older than a take of its story in this queue is not uploaded ov
 
 test('a failed take stays queued until the next visit, when it can be adopted again', async t => {
   const store = await openTakeStore(idb)
-  const { pending, log, steps: s } = pendingFirstUpload(t)
-  const uploads = new UploadQueue(store, s)
+  const { pending, log, uploads } = pendingFirstUpload(t, store)
   await uploads.add(take(5))
   const [stored] = await store.list()
   assert.equal(uploads.isQueued(stored.id), true)
@@ -291,8 +276,7 @@ test('a failed take stays queued until the next visit, when it can be adopted ag
 
 test('a newer adopted leftover drops an older one that failed, so a retry cannot undo it', async t => {
   const store = await openTakeStore(idb)
-  const { pending, log, steps: s } = pendingFirstUpload(t)
-  const uploads = new UploadQueue(store, s)
+  const { pending, log, uploads } = pendingFirstUpload(t, store)
   await uploads.adopt({ ...take(33, { fileName: 'oud.wav' }), id: 'a', createdAt: 1 })
   pending.reject(new Error('Netwerkfout'))
   await uploads.settled()
@@ -306,12 +290,11 @@ test('a newer adopted leftover drops an older one that failed, so a retry cannot
 test('a new visit forgets what is settled; a failure kept in the store becomes a leftover', async () => {
   const store = await openTakeStore(idb)
   let attempts = 0
-  const { steps: s } = steps({
+  const { uploads } = setup(store, {
     upload: async () => {
       if (++attempts === 1) throw new ApiError(0, 'Netwerkfout')
     },
   })
-  const uploads = new UploadQueue(store, s)
   await uploads.add(take(1))
   await uploads.add(take(2))
   await uploads.settled()
@@ -330,14 +313,11 @@ test('a new visit forgets what is settled; a failure kept in the store becomes a
 
 test('a failed take kept in memory stays protected by the queue on a new visit', async () => {
   const store = await openTakeStore(null)
-  const uploads = new UploadQueue(
-    store,
-    steps({
-      upload: async () => {
-        throw new Error('Offline')
-      },
-    }).steps
-  )
+  const { uploads } = setup(store, {
+    upload: async () => {
+      throw new Error('Offline')
+    },
+  })
   await uploads.add(take(1))
   await uploads.settled()
   uploads.forgetSettled()
