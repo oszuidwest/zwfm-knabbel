@@ -12,6 +12,8 @@ export const UPLOAD_TIMEOUT_MESSAGE = 'Upload duurde te lang'
 // Localize problem and job codes; Babbel's detail text is English.
 const problemMessages: Record<string, string> = {
   'audio.processing_failed': 'Audio verwerken mislukt',
+  'stationvoice.has_dependencies':
+    'Deze koppeling is nog in gebruik, bijvoorbeeld in het stemrooster van de zender',
   'stationvoice.pair_changed':
     'Zender of stem van deze koppeling is tijdens de upload gewijzigd, upload opnieuw',
   'bulletin.no_stories': 'Geen actieve berichten met audio voor deze zender',
@@ -130,6 +132,10 @@ export function describeFieldError(error: ProblemFieldError): string | undefined
   if (error.field === 'password' && error.code === 'invalid_format') {
     // The password policy is server configuration; its message names the missing class.
     return `Voldoet niet aan het wachtwoordbeleid${error.message ? ` (${error.message})` : ''}`
+  }
+  // Only a station's voice roster refers to other records under weekdays.
+  if (error.field === 'weekdays' && error.code === 'not_found') {
+    return 'Een stem in het stemrooster is niet (meer) aan de zender gekoppeld'
   }
   return fieldErrorMessages[error.code as FieldError['code']] ?? error.message
 }

@@ -7,6 +7,7 @@ export const stationSchema = z.object({
     .number()
     .min(0, 'Pauze kan niet negatief zijn')
     .max(10, 'Maximaal 10 seconden pauze'),
+  mix_voices: z.boolean(),
 })
 
 export type StationFormData = z.infer<typeof stationSchema>
