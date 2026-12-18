@@ -96,7 +96,7 @@ test('takes of another open tab, or still queued in this one, are not offered', 
 })
 
 test('failures a retry will not fix are told apart from passing ones', () => {
-  for (const status of [400, 404, 409, 410, 413, 422]) {
+  for (const status of [400, 403, 404, 409, 410, 413, 422]) {
     assert.equal(
       failure.describeUploadFailure(new ApiError(status, 'nee')).permanent,
       true,
@@ -126,4 +126,14 @@ test('a take whose audio is in only needs its activation', () => {
     story({ audio_file: 'story_7.wav', status: 'draft' })
   )
   assert.equal(changed.activate, false)
+})
+
+test('a permanently refused activation stays out of bulk retries', () => {
+  const error = 'Audio opgeslagen, activeren mislukt: Geen rechten'
+  const result = leftover.assessLeftover(
+    take({ uploaded: true, permanent: true, error }),
+    story({ audio_file: 'story_7.wav' })
+  )
+  assert.equal(result.kind, 'failed')
+  assert.equal(result.reason, error)
 })

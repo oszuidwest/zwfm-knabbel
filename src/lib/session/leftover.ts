@@ -28,6 +28,9 @@ export function assessLeftover(take: PendingTake, story: Story | null): Leftover
   if (!story || story.deleted_at) return result('gone', 'Het bericht bestaat niet meer.', false)
   // Its audio is in already; only the activation was left, unless the status changed since.
   if (take.uploaded) {
+    if (take.activate && !statusChanged && take.permanent) {
+      return result('failed', take.error ?? 'Activeren is geweigerd.')
+    }
     return result(
       'safe',
       statusChanged
