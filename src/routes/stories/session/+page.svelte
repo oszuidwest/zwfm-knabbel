@@ -111,8 +111,8 @@
       // Takes of a tab that is still open are that tab's business.
       const live = await liveTabIds()
       leftover = leftoverTakes(await opened.list(), TAB_ID, live, id => queue.isQueued(id))
+      newSession()
     })
-    newSession()
     return () => {
       disposed = true
       if (uploads?.onchange === syncUploads) uploads.onchange = () => {}
@@ -182,11 +182,15 @@
     }
   }
 
-  /** Back to the first screen, which loads the queue of the account's voice at once. */
+  /**
+   * Back to the first screen. It loads the queue of the account's voice at
+   * once, unless takes of an earlier session need a look first: the
+   * microphone check would cover them.
+   */
   function newSession(): void {
     phase = 'voice'
-    voice = undefined
-    if (own.voice) void chooseVoice(own.voice)
+    voice = own.voice
+    if (voice && !leftover.length && !counts.failed) void chooseVoice(voice)
   }
 
   async function chooseVoice(chosen: Voice): Promise<void> {
@@ -367,7 +371,7 @@
         Er zijn geen berichten die {voice?.name} nog moet inspreken.
       </p>
     {:else if voice}
-      <!-- Loading the queue failed. -->
+      <!-- Left for the reader when there are leftovers, or when loading failed. -->
       <button
         type="button"
         class="btn w-fit btn-outline"
@@ -377,7 +381,7 @@
           aria-hidden="true"
           class="h-4 w-4"
         />
-        Opnieuw laden
+        Berichten laden
       </button>
     {/if}
   </section>
