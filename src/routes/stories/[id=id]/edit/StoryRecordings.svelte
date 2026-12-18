@@ -32,7 +32,7 @@
   let uploading = $state(false)
   let fileInput = $state<HTMLInputElement | null>(null)
 
-  const options = $derived(recordingVoiceOptions(voices, recordings, audioUrl))
+  const options = $derived(recordingVoiceOptions(voices, recordings))
   const chosen = $derived(
     options.some(option => option.value === voiceId)
       ? voices.find(voice => String(voice.id) === voiceId)
