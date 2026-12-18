@@ -56,6 +56,7 @@ function setup(overrides = {}) {
   let finished = 0
   const controller = new SessionController({
     stories: stories(),
+    voiceId: 4,
     recorder,
     addUpload: async take => {
       uploads.push(take)
@@ -80,6 +81,7 @@ test('a second "next" while a take is being stored is ignored', async () => {
   const slowUploads = []
   const slow = new controller.constructor({
     stories: stories(),
+    voiceId: 4,
     recorder,
     addUpload: take => {
       slowUploads.push(take)
@@ -120,6 +122,7 @@ test('a take is stored with the story as it was when recorded, then moves on', a
     {
       storyId: 1,
       storyTitle: 'Een',
+      voiceId: 4,
       storyUpdatedAt: 'u1',
       storyStatus: 'draft',
       tabId: 'tab-1',

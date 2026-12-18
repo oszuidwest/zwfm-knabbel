@@ -83,8 +83,12 @@
       uploads = new UploadQueue(
         opened,
         {
-          upload: (storyId, file) =>
-            postStoriesIdAudio({ path: { id: storyId }, body: { audio: file } }),
+          upload: (storyId, voiceId, file) =>
+            postStoriesIdAudio({
+              path: { id: storyId },
+              query: { voice_id: voiceId },
+              body: { audio: file },
+            }),
           activate: storyId =>
             patchStoriesId({ path: { id: storyId }, body: { status: 'active' } }),
           describe: describeUploadFailure,
@@ -326,13 +330,14 @@
       onstart={startReading}
     />
   </div>
-{:else if phase === 'reading' && uploads}
+{:else if phase === 'reading' && uploads && voice}
   <SessionReader
     bind:this={reader}
     bind:stories
     bind:countdown
     {uploads}
     {recorder}
+    voiceId={voice.id}
     {uploadStatus}
     {deviceId}
     onfinish={endSession}

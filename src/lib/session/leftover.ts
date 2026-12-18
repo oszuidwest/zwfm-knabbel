@@ -31,6 +31,15 @@ export function assessLeftover(take: PendingTake, story: Story | null): Leftover
       activate,
     }
   }
+  if (story.voice_id !== take.voiceId) {
+    return {
+      take,
+      kind: 'changed',
+      reason:
+        'Het bericht heeft intussen een andere stem. Uploaden zet de stem terug naar die van de opname.',
+      activate,
+    }
+  }
   if (take.permanent) {
     return { take, kind: 'failed', reason: take.error ?? 'De upload is geweigerd.', activate }
   }

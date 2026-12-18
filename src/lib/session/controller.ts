@@ -19,6 +19,8 @@ export interface SessionRecorder {
 
 export interface SessionControllerOptions {
   stories: Story[]
+  /** The voice reading in this session. */
+  voiceId: number
   recorder: SessionRecorder
   addUpload: (take: NewTake) => Promise<{ persisted: boolean }>
   confirm: (message: string) => boolean
@@ -148,6 +150,7 @@ export class SessionController {
       const { persisted } = await this.#o.addUpload({
         storyId: story.id,
         storyTitle: story.title,
+        voiceId: this.#o.voiceId,
         storyUpdatedAt: story.updated_at,
         storyStatus: story.status,
         tabId: this.#o.tabId,

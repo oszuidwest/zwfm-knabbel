@@ -11,6 +11,7 @@ const take = (extra = {}) => ({
   id: 't1',
   storyId: 7,
   storyTitle: 'Brand',
+  voiceId: 4,
   activate: true,
   storyStatus: 'draft',
   storyUpdatedAt: '2026-12-13T10:00:00Z',
@@ -23,6 +24,7 @@ const take = (extra = {}) => ({
 const story = (extra = {}) => ({
   id: 7,
   title: 'Brand',
+  voice_id: 4,
   audio_file: '',
   status: 'draft',
   deleted_at: null,
@@ -49,6 +51,12 @@ test('a story set back to draft or otherwise changed status is not activated aga
   )
   assert.equal(result.kind, 'changed')
   assert.equal(result.activate, false)
+})
+
+test('a story that got another voice since needs a decision', () => {
+  const result = leftover.assessLeftover(take(), story({ voice_id: 5 }))
+  assert.equal(result.kind, 'changed')
+  assert.match(result.reason, /andere stem/)
 })
 
 test('a deleted story can only be thrown away', () => {

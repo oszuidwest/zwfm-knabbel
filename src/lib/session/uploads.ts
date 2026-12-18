@@ -19,7 +19,7 @@ export interface UploadFailure {
 }
 
 export interface UploadSteps {
-  upload: (storyId: number, file: File) => Promise<unknown>
+  upload: (storyId: number, voiceId: number, file: File) => Promise<unknown>
   activate: (storyId: number) => Promise<unknown>
   describe: (error: unknown) => UploadFailure
 }
@@ -145,7 +145,7 @@ export class UploadQueue {
     try {
       if (!take.uploaded) {
         const file = new File([take.file], take.fileName, { type: 'audio/wav' })
-        await this.#steps.upload(take.storyId, file)
+        await this.#steps.upload(take.storyId, take.voiceId, file)
         take.uploaded = true
         if (take.activate) await this.#store.put(take).catch(() => {})
       }

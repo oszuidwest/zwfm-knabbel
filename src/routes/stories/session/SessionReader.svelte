@@ -26,6 +26,8 @@
 
   interface Props {
     stories: Story[]
+    /** The voice reading in this session, sent with every take. */
+    voiceId: number
     uploads: UploadQueue
     /** The session's recorder, opened from the click that started the session. */
     recorder: Recorder
@@ -39,6 +41,7 @@
 
   let {
     stories = $bindable(),
+    voiceId,
     uploads,
     recorder,
     uploadStatus,
@@ -80,6 +83,7 @@
   // One controller per session, on the stories and recorder it started with.
   const controller = new SessionController({
     stories: untrack(() => stories),
+    voiceId: untrack(() => voiceId),
     recorder: untrack(() => recorder),
     addUpload: take => uploads.add(take),
     confirm: message => confirm(message),

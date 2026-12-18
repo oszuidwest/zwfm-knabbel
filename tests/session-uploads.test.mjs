@@ -17,6 +17,7 @@ beforeEach(() => {
 const take = (storyId, extra = {}) => ({
   storyId,
   storyTitle: `Bericht ${storyId}`,
+  voiceId: 4,
   activate: false,
   file: new Blob([new Uint8Array(46)], { type: 'audio/wav' }),
   fileName: `opname-${storyId}.wav`,
@@ -28,7 +29,8 @@ function steps(overrides = {}) {
   return {
     log,
     steps: {
-      upload: async (id, file) => log.push(`upload ${id} ${file.name} ${file.type}`),
+      upload: async (id, voiceId, file) =>
+        log.push(`upload ${id} voice ${voiceId} ${file.name} ${file.type}`),
       activate: async id => log.push(`activate ${id}`),
       describe: err => ({ reason: err.message, permanent: err.permanent ?? false }),
       ...overrides,
@@ -41,9 +43,9 @@ test('a take is stored before its upload, and removed once it is in', async () =
   assert.equal(store.persistent, true)
   let storedDuringUpload
   const { log, steps: s } = steps({
-    upload: async (id, file) => {
+    upload: async (id, voiceId, file) => {
       storedDuringUpload = (await store.list()).length
-      log.push(`upload ${id} ${file.name} ${file.type}`)
+      log.push(`upload ${id} voice ${voiceId} ${file.name} ${file.type}`)
     },
   })
   const uploads = new UploadQueue(store, s)
@@ -52,7 +54,7 @@ test('a take is stored before its upload, and removed once it is in', async () =
   await uploads.settled()
 
   assert.equal(storedDuringUpload, 1)
-  assert.deepEqual(log, ['upload 1 opname-1.wav audio/wav'])
+  assert.deepEqual(log, ['upload 1 voice 4 opname-1.wav audio/wav'])
   assert.deepEqual(uploads.counts, { saved: 1, failed: 0, busy: 0 })
   assert.equal((await store.list()).length, 0)
 })
@@ -101,7 +103,7 @@ test('a failed upload keeps the take, survives a reload, and can be adopted agai
   const second = new UploadQueue(reopened, working.steps)
   await second.adopt(left)
   await second.settled()
-  assert.deepEqual(working.log, ['upload 4 opname-4.wav audio/wav'])
+  assert.deepEqual(working.log, ['upload 4 voice 4 opname-4.wav audio/wav'])
   assert.equal((await reopened.list()).length, 0)
 })
 
@@ -136,9 +138,9 @@ test('a take the browser will not store is still uploaded, from memory', async (
   }
   let release
   const { log, steps: s } = steps({
-    upload: async (id, file) => {
+    upload: async (id, voiceId, file) => {
       await new Promise(resolve => (release = resolve))
-      log.push(`upload ${id} ${file.name} ${file.type}`)
+      log.push(`upload ${id} voice ${voiceId} ${file.name} ${file.type}`)
     },
   })
   const uploads = new UploadQueue(store, s)
@@ -147,7 +149,7 @@ test('a take the browser will not store is still uploaded, from memory', async (
   await new Promise(r => setTimeout(r, 0))
   release()
   await uploads.settled()
-  assert.deepEqual(log, ['upload 9 opname-9.wav audio/wav'])
+  assert.deepEqual(log, ['upload 9 voice 4 opname-9.wav audio/wav'])
   assert.equal(uploads.unprotected, 0)
 })
 
@@ -169,7 +171,7 @@ test('retrying a failed activation does not upload the audio again', async () =>
 
   uploads.retryFailed()
   await uploads.settled()
-  assert.deepEqual(log, ['upload 5 opname-5.wav audio/wav', 'activate 5', 'activate 5'])
+  assert.deepEqual(log, ['upload 5 voice 4 opname-5.wav audio/wav', 'activate 5', 'activate 5'])
   assert.equal(uploads.counts.saved, 1)
   assert.equal((await store.list()).length, 0)
 })

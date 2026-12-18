@@ -3,6 +3,8 @@ export interface PendingTake {
   id: string
   storyId: number
   storyTitle: string
+  /** The voice heard in the take; the upload sends it, so Babbel files the audio under it. */
+  voiceId: number
   /** Set the story active once its audio is in. */
   activate: boolean
   /** The audio is in; only activating is left. */
