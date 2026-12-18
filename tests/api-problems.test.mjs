@@ -116,6 +116,30 @@ test('conflict, gone and not-found codes use Dutch copy instead of the English d
   assert.match(rejectedKey.message, /API-sleutel/)
 })
 
+test("the voice roster's conflicts read in Dutch", async () => {
+  const unlinked = await rejection(
+    sdk.putStationsIdVoiceRoster({
+      path: { id: 1 },
+      body: { weekdays: [{ weekday: 1, voice_id: 9 }] },
+      fetch: problem(422, {
+        errors: [{ field: 'weekdays', code: 'not_found', message: 'voice 9 is not linked' }],
+      }),
+    })
+  )
+  assert.equal(
+    unlinked.message,
+    'Een stem in het stemrooster is niet (meer) aan de zender gekoppeld'
+  )
+
+  const rostered = await rejection(
+    sdk.deleteStationVoicesId({
+      path: { id: 3 },
+      fetch: problem(409, { code: 'stationvoice.has_dependencies', detail: 'in use' }),
+    })
+  )
+  assert.match(rostered.message, /stemrooster/)
+})
+
 test('silent story audio keeps its reason', async () => {
   const err = await rejection(
     sdk.postStoriesIdAudio({

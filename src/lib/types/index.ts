@@ -5,6 +5,8 @@ export type {
   PronunciationRulesList,
   PronunciationRulesUpdate,
   Station,
+  StationRoster,
+  StationRosterInput,
   StationVoice,
   Story,
   TTSSettings,

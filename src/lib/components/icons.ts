@@ -9,6 +9,7 @@ export {
   AudioLines,
   AudioWaveform,
   BookOpen,
+  CalendarDays,
   CassetteTape,
   Check,
   CircleCheckBig,
