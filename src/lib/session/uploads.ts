@@ -88,8 +88,6 @@ export class UploadQueue {
   async adopt(take: PendingTake): Promise<void> {
     if (this.isQueued(take.id)) return
     this.#adopting.add(take.id)
-    // A take that failed on an earlier visit comes back as a leftover; it is queued afresh.
-    this.items = this.items.filter(item => item.take.id !== take.id)
     // This tab uploads it now, so another open tab leaves it alone.
     const fresh = { ...take, tabId: TAB_ID, permanent: false, error: undefined }
     await this.#store.put(fresh).catch(() => {})
@@ -102,12 +100,9 @@ export class UploadQueue {
     await this.#queue({ take: fresh, status: 'pending' })
   }
 
-  /** Whether this queue is uploading the take, or will; a failed one is not. */
+  /** Takes this queue still owns are not leftovers. */
   isQueued(id: string): boolean {
-    return (
-      this.#adopting.has(id) ||
-      this.items.some(item => item.take.id === id && item.status !== 'failed')
-    )
+    return this.#adopting.has(id) || this.items.some(item => item.take.id === id)
   }
 
   /**
@@ -116,7 +111,10 @@ export class UploadQueue {
    */
   forgetSettled(): void {
     this.items = this.items.filter(
-      item => item.status === 'pending' || item.status === 'uploading' || item.volatile
+      item =>
+        item.status === 'pending' ||
+        item.status === 'uploading' ||
+        (item.status === 'failed' && item.volatile)
     )
   }
 

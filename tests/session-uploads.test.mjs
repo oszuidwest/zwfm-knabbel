@@ -153,6 +153,8 @@ test('a take the browser will not store is still uploaded, from memory', async (
   await uploads.settled()
   assert.deepEqual(log, ['upload 9 voice 4 opname-9.wav audio/wav'])
   assert.equal(uploads.unprotected, 0)
+  uploads.forgetSettled()
+  assert.equal(uploads.counts.saved, 0)
 })
 
 test('retrying a failed activation does not upload the audio again', async () => {
@@ -265,7 +267,7 @@ test('a leftover older than a take of its story in this queue is not uploaded ov
   assert.deepEqual(await store.list(), [], 'the old take is thrown away')
 })
 
-test('a queued take is no leftover until it fails', async () => {
+test('a queued take that fails stays in the queue until the next visit', async () => {
   const store = await openTakeStore(idb)
   let reject
   const { steps: s } = steps({
@@ -277,6 +279,8 @@ test('a queued take is no leftover until it fails', async () => {
   assert.equal(uploads.isQueued(stored.id), true)
   reject(new Error('Netwerkfout'))
   await uploads.settled()
+  assert.equal(uploads.isQueued(stored.id), true)
+  uploads.forgetSettled()
   assert.equal(uploads.isQueued(stored.id), false, 'offered again on a next visit')
 })
 
@@ -314,6 +318,7 @@ test('a take that failed on an earlier visit can be adopted again from the same 
   await uploads.add(take(7))
   await uploads.settled()
   fail = false
+  uploads.forgetSettled()
   const [left] = await store.list()
   await uploads.adopt(left)
   await uploads.settled()
@@ -344,4 +349,34 @@ test('a new visit forgets what is settled; a failure kept in the store becomes a
   await uploads.settled()
   assert.equal(attempts, 2, 'a discarded leftover is not retried')
   assert.deepEqual(await store.list(), [])
+})
+
+test('a failed take kept in memory stays protected by the queue on a new visit', async () => {
+  const store = await openTakeStore(null)
+  const uploads = new UploadQueue(
+    store,
+    steps({
+      upload: async () => {
+        throw new Error('Offline')
+      },
+    }).steps
+  )
+  await uploads.add(take(1))
+  await uploads.settled()
+  uploads.forgetSettled()
+  const [left] = await store.list()
+  assert.equal(uploads.isQueued(left.id), true)
+  assert.equal(uploads.unprotected, 1)
+})
+
+test('blocked access to indexedDB falls back to memory', async t => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB')
+  t.after(() => Object.defineProperty(globalThis, 'indexedDB', original))
+  Object.defineProperty(globalThis, 'indexedDB', {
+    configurable: true,
+    get() {
+      throw new DOMException('Blocked', 'SecurityError')
+    },
+  })
+  assert.equal((await openTakeStore()).persistent, false)
 })

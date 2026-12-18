@@ -38,13 +38,10 @@ const STORE = 'takes'
  * browser does not lose a recording. Falls back to memory where IndexedDB is
  * unavailable, as in some private windows.
  */
-export async function openTakeStore(
-  factory: IDBFactory | null = globalThis.indexedDB ?? null
-): Promise<TakeStore> {
-  if (!factory) return memoryTakeStore()
+export async function openTakeStore(factory?: IDBFactory | null): Promise<TakeStore> {
   try {
-    const db = await open(factory)
-    return idbTakeStore(db)
+    const source = factory === undefined ? globalThis.indexedDB : factory
+    return source ? idbTakeStore(await open(source)) : memoryTakeStore()
   } catch {
     return memoryTakeStore()
   }
