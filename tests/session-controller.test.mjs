@@ -11,10 +11,9 @@ const stories = () => [
     title: 'Een',
     text: 'Een korte tekst van een paar woorden.',
     status: 'draft',
-    updated_at: 'u1',
   },
-  { id: 2, title: 'Twee', text: 'Nog een tekst.', status: 'draft', updated_at: 'u2' },
-  { id: 3, title: 'Drie', text: 'De laatste.', status: 'active', updated_at: 'u3' },
+  { id: 2, title: 'Twee', text: 'Nog een tekst.', status: 'draft' },
+  { id: 3, title: 'Drie', text: 'De laatste.', status: 'active' },
 ]
 
 function fakeRecorder() {
@@ -60,13 +59,11 @@ function setup(overrides = {}) {
     recorder,
     addUpload: async take => {
       uploads.push(take)
-      return { persisted: true }
     },
     confirm: message => {
       asked.push(message)
       return true
     },
-    tabId: 'tab-1',
     countdownSeconds: () => 0,
     deviceId: () => 'mic-1',
     onfinish: () => finished++,
@@ -85,10 +82,9 @@ test('a second "next" while a take is being stored is ignored', async () => {
     recorder,
     addUpload: take => {
       slowUploads.push(take)
-      return new Promise(resolve => (release = () => resolve({ persisted: true })))
+      return new Promise(resolve => (release = resolve))
     },
     confirm: () => true,
-    tabId: 'tab-1',
     countdownSeconds: () => 0,
     deviceId: () => undefined,
   })
@@ -123,9 +119,7 @@ test('a take is stored with the story as it was when recorded, then moves on', a
       storyId: 1,
       storyTitle: 'Een',
       voiceId: 4,
-      storyUpdatedAt: 'u1',
       storyStatus: 'draft',
-      tabId: 'tab-1',
       activate: true,
       file: undefined,
       fileName: 'opname.wav',
@@ -163,16 +157,13 @@ test('a short take asks before saving, and a no keeps it', async () => {
   assert.ok(s.recorder.take, 'the take stays')
 })
 
-test('editing the text after a take warns that it no longer matches', async () => {
+test('saving an edited text throws a take of the old text away', () => {
   const { controller, recorder } = setup()
   recorder.state = 'recorded'
   recorder.setTake(10)
   controller.textEdited({ ...controller.story, text: 'Aangepast.' })
-  assert.match(controller.warnings().join(), /tekst is na deze opname aangepast/)
   assert.equal(controller.story.text, 'Aangepast.')
-
-  controller.retake()
-  assert.doesNotMatch(controller.warnings().join(), /aangepast/)
+  assert.equal(recorder.take, null)
 })
 
 test('going back or stopping with an unsaved take asks first', () => {
@@ -202,19 +193,6 @@ test('recording again during the countdown calls the take off', async () => {
   assert.equal(recorder.starts.length, 0)
 })
 
-test('a take only kept in memory is reported', async () => {
-  let reported = 0
-  const s = setup({
-    addUpload: async () => ({ persisted: false }),
-    onvolatile: () => reported++,
-  })
-  s.recorder.state = 'recorded'
-  s.recorder.setTake(10)
-  await s.controller.save(false)
-  assert.equal(reported, 1)
-  assert.equal(s.controller.index, 1)
-})
-
 test('"next" right after stopping waits for the take instead of dropping it', async () => {
   const s = setup()
   let finishStop
@@ -235,4 +213,33 @@ test('"next" right after stopping waits for the take instead of dropping it', as
   await saving
   assert.equal(s.uploads.length, 1)
   assert.equal(s.controller.index, 1)
+})
+
+test('ending the session throws an unsaved take away, so the next session starts clean', () => {
+  const s = setup()
+  s.recorder.state = 'recorded'
+  s.recorder.setTake(3)
+  s.controller.finish()
+  assert.equal(s.finished(), 1)
+  assert.equal(s.recorder.take, null)
+})
+
+test('"next" while a take stops by itself at its maximum is ignored', async () => {
+  const s = setup()
+  s.recorder.state = 'stopping'
+  await s.controller.save(false)
+  assert.equal(s.controller.index, 0, 'not skipped')
+  assert.equal(s.uploads.length, 0)
+})
+
+test('a text saved after moving on updates that story and keeps the new take', () => {
+  const list = stories()
+  const { controller, recorder } = setup({ stories: list })
+  controller.index = 1
+  recorder.state = 'recorded'
+  recorder.setTake(10)
+  controller.textEdited({ ...list[0], text: 'Aangepast.' })
+  assert.equal(list[0].text, 'Aangepast.')
+  assert.equal(controller.story.title, 'Twee')
+  assert.ok(recorder.take, 'the take of the story on screen stays')
 })

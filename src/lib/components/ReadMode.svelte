@@ -3,6 +3,7 @@
   import AudioRecorder from './ui/AudioRecorder.svelte'
   import { showModal } from '#lib/utils/dialog.js'
   import { formatDuration } from '#lib/utils/format.js'
+  import { keepScreenOn } from '#lib/utils/wake-lock.js'
   import { countWords, estimateReadingSeconds } from '#lib/utils/reading.js'
 
   interface RecordOptions {
@@ -42,45 +43,7 @@
   let scrollContainer = $state<HTMLDivElement | null>(null)
   let scrollProgress = $state(0)
 
-  let wakeLock: WakeLockSentinel | null = null
-
-  $effect(() => {
-    let disposed = false
-
-    async function requestWakeLock(): Promise<void> {
-      if ('wakeLock' in navigator) {
-        try {
-          const sentinel = await navigator.wakeLock.request('screen')
-          // The overlay may have closed while the request was pending.
-          if (disposed) {
-            sentinel.release()
-            return
-          }
-          wakeLock?.release()
-          wakeLock = sentinel
-        } catch {
-          // Some browsers deny wake lock while hidden, low on power, or unsupported.
-        }
-      }
-    }
-
-    requestWakeLock()
-
-    function handleVisibilityChange(): void {
-      if (document.visibilityState === 'visible') {
-        requestWakeLock()
-      }
-    }
-
-    document.addEventListener('visibilitychange', handleVisibilityChange)
-
-    return () => {
-      disposed = true
-      document.removeEventListener('visibilitychange', handleVisibilityChange)
-      wakeLock?.release()
-      wakeLock = null
-    }
-  })
+  $effect(keepScreenOn)
 
   function handleScroll(): void {
     if (!scrollContainer) return

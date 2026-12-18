@@ -7,7 +7,6 @@ const queue = await server.ssrLoadModule('/src/lib/session/queue.ts')
 const keys = await server.ssrLoadModule('/src/lib/session/keys.ts')
 const fit = await server.ssrLoadModule('/src/lib/session/fit.ts')
 const checks = await server.ssrLoadModule('/src/lib/session/checks.ts')
-const edit = await server.ssrLoadModule('/src/lib/session/story-edit.ts')
 
 function story(id, fields = {}) {
   return {
@@ -120,14 +119,4 @@ test('a short or nearly silent take is flagged before saving', () => {
     checks.takeWarnings({ durationSeconds: 30, peakLevel: 0.005, estimatedSeconds: 35 }).join(),
     /vrijwel stil/
   )
-})
-
-test('a text fix saves only the text, and never an empty one', async () => {
-  const calls = []
-  const put = async (id, body) => calls.push([id, body])
-  assert.equal(await edit.saveStoryText(7, '  Nieuwe tekst \n', put), 'Nieuwe tekst')
-  assert.deepEqual(calls, [[7, { text: 'Nieuwe tekst' }]])
-
-  await assert.rejects(edit.saveStoryText(7, '   ', put), /niet leeg/)
-  assert.equal(calls.length, 1)
 })

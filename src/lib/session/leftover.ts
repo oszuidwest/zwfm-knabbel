@@ -18,40 +18,40 @@ export interface LeftoverAssessment {
  * since needs the user's word; a story that is gone can only be thrown away.
  */
 export function assessLeftover(take: PendingTake, story: Story | null): LeftoverAssessment {
-  if (!story || story.deleted_at) {
-    return { take, kind: 'gone', reason: 'Het bericht bestaat niet meer.', activate: false }
+  const statusChanged = !!story && !!take.storyStatus && story.status !== take.storyStatus
+  const result = (kind: LeftoverKind, reason = '', activate = take.activate && !statusChanged) => ({
+    take,
+    kind,
+    reason,
+    activate,
+  })
+  if (!story || story.deleted_at) return result('gone', 'Het bericht bestaat niet meer.', false)
+  // Its audio is in already; only the activation was left, unless the status changed since.
+  if (take.uploaded) {
+    return result(
+      'safe',
+      statusChanged
+        ? 'De audio staat er al en de status is gewijzigd; het wordt niet geactiveerd.'
+        : 'De audio staat er al; alleen activeren is nog nodig.'
+    )
   }
-  const statusChanged = !!take.storyStatus && story.status !== take.storyStatus
-  const activate = take.activate && !statusChanged
   if (story.audio_file) {
-    return {
-      take,
-      kind: 'changed',
-      reason: 'Het bericht heeft inmiddels al audio. Uploaden vervangt die.',
-      activate,
-    }
+    return result('changed', 'Het bericht heeft inmiddels al audio. Uploaden vervangt die.')
   }
   if (story.voice_id !== take.voiceId) {
-    return {
-      take,
-      kind: 'changed',
-      reason:
-        'Het bericht heeft intussen een andere stem. Uploaden zet de stem terug naar die van de opname.',
-      activate,
-    }
+    return result(
+      'changed',
+      'Het bericht heeft intussen een andere stem. Uploaden zet de stem terug naar die van de opname.'
+    )
   }
-  if (take.permanent) {
-    return { take, kind: 'failed', reason: take.error ?? 'De upload is geweigerd.', activate }
-  }
+  if (take.permanent) return result('failed', take.error ?? 'De upload is geweigerd.')
   if (take.activate && statusChanged) {
-    return {
-      take,
-      kind: 'changed',
-      reason: 'De status van het bericht is intussen gewijzigd; het wordt niet geactiveerd.',
-      activate: false,
-    }
+    return result(
+      'changed',
+      'De status van het bericht is intussen gewijzigd; het wordt niet geactiveerd.'
+    )
   }
-  return { take, kind: 'safe', reason: '', activate }
+  return result('safe')
 }
 
 /** Takes of a previous session, without those of tabs that are still recording. */

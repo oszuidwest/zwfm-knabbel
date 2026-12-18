@@ -14,14 +14,15 @@
   import { LevelMeter, Modal } from '#lib/components/ui/index.js'
   import type { Recorder, RecorderState } from '#lib/audio/recorder.js'
   import { putStoriesId } from '#lib/api/generated/sdk.gen.js'
+  import { getFieldErrors } from '#lib/api/client.js'
   import { showModal } from '#lib/utils/dialog.js'
   import { SessionController } from '#lib/session/controller.js'
   import { fitFontSize } from '#lib/session/fit.js'
-  import { COUNTDOWN_KEY, writePref } from '#lib/utils/prefs.js'
-  import { saveStoryText } from '#lib/session/story-edit.js'
-  import { TAB_ID } from '#lib/session/tabs.js'
   import type { UploadItem, UploadQueue } from '#lib/session/uploads.js'
   import { formatDuration } from '#lib/utils/format.js'
+  import { tooLoudHint } from '#lib/utils/labels.js'
+  import { estimateReadingSeconds } from '#lib/utils/reading.js'
+  import { keepScreenOn } from '#lib/utils/wake-lock.js'
   import type { Story } from '#lib/types/index.js'
 
   interface Props {
@@ -33,6 +34,8 @@
     recorder: Recorder
     /** Upload state per story id, kept current by the page. */
     uploadStatus: Map<number, UploadItem['status']>
+    /** Takes only in memory, lost when the window closes. */
+    unprotected: number
     deviceId: string
     countdown: boolean
     /** Called when the session ends; uploads carry on in the background. */
@@ -45,6 +48,7 @@
     uploads,
     recorder,
     uploadStatus,
+    unprotected,
     deviceId,
     countdown = $bindable(),
     onfinish,
@@ -58,15 +62,16 @@
 
   let index = $state(0)
   let saving = $state(false)
-  let warnings = $state<string[]>([])
+  let warnings = $state.raw<string[]>([])
   let recorderState = $state<RecorderState>('idle')
+  let busy = $state(false)
+  let micOpen = $state(false)
   let error = $state('')
   let level = $state(0)
   let clipping = $state(false)
   let elapsed = $state(0)
   let countdownLeft = $state(0)
   let takeUrl = $state<string | undefined>()
-  let takeSeconds = $state(0)
   let notice = $state('')
   let editing = $state(false)
   let editText = $state('')
@@ -87,26 +92,20 @@
     recorder: untrack(() => recorder),
     addUpload: take => uploads.add(take),
     confirm: message => confirm(message),
-    tabId: TAB_ID,
     countdownSeconds: () => (countdown ? COUNTDOWN_SECONDS : 0),
     deviceId: () => deviceId || undefined,
     onchange: sync,
-    onfinish: finish,
+    onfinish: () => onfinish(),
     onplay: play,
-    onvolatile: () =>
-      (notice =
-        'Deze browser kon de opname niet bewaren. Laat het venster open tot alles is geüpload.'),
   })
 
   const story = $derived(stories[index])
-  const estimate = $derived(controller.estimate)
+  const estimate = $derived(estimateReadingSeconds(story?.text))
   const live = $derived(recorderState === 'recording')
-  const busy = $derived(
-    recorderState === 'starting' ||
-      recorderState === 'countdown' ||
-      recorderState === 'recording' ||
-      recorderState === 'stopping'
-  )
+  // A take is on its way: the record button stops it.
+  const armed = $derived(recorderState === 'countdown' || recorderState === 'recording')
+  // The recorder or a save is between states; buttons that act on the take wait.
+  const locked = $derived(recorderState === 'starting' || recorderState === 'stopping' || saving)
   const storyUpload = $derived(story ? uploadStatus.get(story.id) : undefined)
   const hasTake = $derived(!!takeUrl || recorderState === 'recording')
 
@@ -114,7 +113,9 @@
   export function sync(peak = 0): void {
     index = controller.index
     saving = controller.saving
-    recorderState = recorder.state as RecorderState
+    recorderState = recorder.state
+    busy = recorder.busy
+    micOpen = recorder.isOpen
     error = recorder.error
     elapsed = recorder.elapsedSeconds
     countdownLeft = recorder.state === 'countdown' ? recorder.countdownSeconds : 0
@@ -124,9 +125,8 @@
       if (takeUrl) URL.revokeObjectURL(takeUrl)
       shownTake = file
       takeUrl = file ? URL.createObjectURL(file) : undefined
-      takeSeconds = file ? recorder.elapsedSeconds : 0
+      warnings = controller.warnings()
     }
-    warnings = controller.warnings()
   }
 
   function play(): void {
@@ -135,19 +135,10 @@
     void player.play()
   }
 
-  function finish(): void {
-    onfinish()
-  }
-
   /** Runs a button's action and gives the keyboard back to the text. */
   function act(action: () => void): void {
     action()
     textBox?.focus()
-  }
-
-  function toggleCountdown(): void {
-    countdown = !countdown
-    writePref(COUNTDOWN_KEY, countdown ? '1' : '')
   }
 
   function openEditor(): void {
@@ -155,7 +146,7 @@
     if (
       recorder.take &&
       !confirm(
-        'Er is al een opname van deze tekst. Na het aanpassen klopt die niet meer. Doorgaan?'
+        'Er is al een opname van deze tekst. Die wordt weggegooid als je de tekst opslaat. Doorgaan?'
       )
     ) {
       return
@@ -171,19 +162,26 @@
   }
 
   async function saveText(): Promise<void> {
-    if (!story) return
+    // Only the text: a quick typo fix must not touch dates, voice or status.
+    const text = editText.trim()
+    // The story being edited, also when the reader moves on while it is saved.
+    const edited = story
+    if (!edited) return
+    if (!text) {
+      editError = 'De tekst mag niet leeg zijn.'
+      return
+    }
     savingText = true
     editError = ''
     try {
-      const text = await saveStoryText(story.id, editText, (id, body) =>
-        putStoriesId({ path: { id }, body })
-      )
-      controller.textEdited({ ...story, text })
-      stories = controller.stories
+      await putStoriesId({ path: { id: edited.id }, body: { text } })
+      controller.textEdited({ ...edited, text })
       closeEditor()
       notice = 'Tekst opgeslagen.'
     } catch (err) {
-      editError = err instanceof Error && err.message ? err.message : 'Tekst opslaan mislukt'
+      // Toasts sit behind the session dialog, so the reason shows here.
+      editError =
+        getFieldErrors(err).text || (err instanceof Error && err.message) || 'Tekst opslaan mislukt'
     } finally {
       savingText = false
     }
@@ -221,11 +219,13 @@
   $effect(() => {
     void story?.text
     if (!textBox) return
-    void tick().then(fit)
+    // Also fires once on observe, which fits the new text.
     const observer = new ResizeObserver(fit)
     observer.observe(textBox)
     return () => observer.disconnect()
   })
+
+  $effect(keepScreenOn)
 
   // A new story starts at the top, with the keyboard on the text.
   $effect(() => {
@@ -289,7 +289,7 @@
       {#if recorderState === 'recording'}
         <span class="ml-2 text-error">● {formatDuration(elapsed)}</span>
       {:else if takeUrl}
-        <span class="ml-2">{formatDuration(takeSeconds)}</span>
+        <span class="ml-2">{formatDuration(elapsed)}</span>
       {/if}
     </span>
     <!-- Grey during the countdown, as on the story form: nothing is recorded yet. -->
@@ -299,18 +299,21 @@
         recorderState === 'countdown' && 'opacity-40 grayscale',
       ]}
     >
-      <LevelMeter
-        compact
-        {level}
-        bind:clipping
-      />
+      <!-- A fresh meter when the microphone opens or closes, so it never stands still. -->
+      {#key micOpen}
+        <LevelMeter
+          compact
+          {level}
+          bind:clipping
+        />
+      {/key}
     </div>
     <label class="flex items-center gap-2 text-sm text-white/70">
       <input
         type="checkbox"
         class="toggle toggle-xs"
         checked={countdown}
-        onchange={() => act(toggleCountdown)}
+        onchange={() => act(() => (countdown = !countdown))}
       />
       3-2-1
     </label>
@@ -329,7 +332,7 @@
     <button
       type="button"
       class="btn btn-ghost text-white btn-sm"
-      onclick={() => act(() => controller.finish(true))}
+      onclick={() => act(() => controller.finish())}
       aria-label="Sessie stoppen (Escape)"
     >
       <X
@@ -385,7 +388,11 @@
       {:else if warnings.length > 0}
         <span class="text-warning">{warnings.join(' ')}</span>
       {:else if clipping}
-        <span class="text-error">Te hard: ga iets verder van de microfoon af.</span>
+        <span class="text-error">{tooLoudHint}</span>
+      {:else if unprotected > 0}
+        <span class="text-warning">
+          Deze browser kon niet elke opname bewaren. Laat het venster open tot alles is geüpload.
+        </span>
       {:else if storyUpload}
         <span class={storyUpload === 'failed' ? 'text-error' : 'text-white/60'}>
           {uploadLabels[storyUpload]}
@@ -409,16 +416,11 @@
       </button>
       <button
         type="button"
-        class={[
-          'btn',
-          recorderState === 'countdown' || recorderState === 'recording'
-            ? 'btn-error'
-            : 'btn-outline text-white',
-        ]}
+        class={['btn', armed ? 'btn-error' : 'btn-outline text-white']}
         onclick={() => act(() => controller.toggleRecording())}
-        disabled={recorderState === 'starting' || recorderState === 'stopping' || saving}
+        disabled={locked}
       >
-        {#if recorderState === 'countdown' || recorderState === 'recording'}
+        {#if armed}
           <Square
             aria-hidden="true"
             class="h-4 w-4 fill-current"
@@ -463,7 +465,7 @@
           type="button"
           class="btn btn-primary"
           onclick={() => act(() => void controller.save(false))}
-          disabled={recorderState === 'starting' || recorderState === 'stopping' || saving}
+          disabled={locked}
         >
           {#if saving}<span class="loading loading-sm loading-spinner"></span>{/if}
           Opslaan
@@ -476,7 +478,7 @@
           type="button"
           class="btn btn-success"
           onclick={() => act(() => void controller.save(true))}
-          disabled={recorderState === 'starting' || recorderState === 'stopping' || saving}
+          disabled={locked}
         >
           <Check
             aria-hidden="true"

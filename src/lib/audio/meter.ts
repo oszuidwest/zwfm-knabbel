@@ -4,8 +4,8 @@ const DECAY_DB_PER_SECOND = 20 / 1.7
 const BAR_HOLD_MS = 500
 const PEAK_HOLD_MS = 1500
 const CLIP_HOLD_MS = 1500
-// A peak at 0.99 of full scale counts as clipping.
-const CLIP_DB = 20 * Math.log10(0.99)
+/** A peak at 0.99 of full scale counts as clipping. */
+export const CLIP_DB = 20 * Math.log10(0.99)
 
 /** The bar and peak marker of a level meter in dBFS: instant attack, then hold and fall. */
 export class MeterBallistics {

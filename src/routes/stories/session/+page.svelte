@@ -45,24 +45,15 @@
   let assessments = $state.raw<LeftoverAssessment[] | null>(null)
   let assessing = $state(false)
   let reader = $state<SessionReader | null>(null)
-  let recorderUnsaved = $state(false)
 
   let store: TakeStore | null = null
 
   const voices = $derived(recordableVoices(data.voices))
   const rememberedVoiceId = Number(readPref(VOICE_KEY)) || undefined
 
-  // Kept open for the whole session, so a take starts the moment it is asked
-  // for and the meter moves between takes.
-  const recorder = new Recorder(
-    browserEnvironment(),
-    peak => {
-      // Sound kept so far; a countdown keeps none yet.
-      recorderUnsaved = ['recording', 'stopping', 'recorded'].includes(recorder.state)
-      reader?.sync(peak)
-    },
-    { keepOpen: true }
-  )
+  // Opened for the whole session, so a take starts the moment it is asked for
+  // and the meter moves between takes.
+  const recorder = new Recorder(browserEnvironment(), peak => reader?.sync(peak))
 
   function syncUploads(): void {
     if (!uploads) return
@@ -70,7 +61,6 @@
     unprotected = uploads.unprotected
     failedItems = uploads.items.filter(item => item.status === 'failed')
     uploadStatus = new Map(uploads.items.map(item => [item.take.storyId, item.status]))
-    reader?.sync()
   }
 
   onMount(() => {
@@ -106,11 +96,17 @@
   onDestroy(() => recorder.dispose())
 
   // Takes are kept in the browser until uploaded, but leaving still asks while
-  // uploads run, while a take exists only in memory, or while recording.
+  // uploads run, while a take exists only in memory, or while sound is recorded
+  // (a countdown keeps none yet).
   confirmLeave(
     'Er zijn nog opnames die niet zijn opgeslagen. Pagina verlaten?',
-    () => counts.busy > 0 || unprotected > 0 || recorderUnsaved
+    () =>
+      counts.busy > 0 ||
+      unprotected > 0 ||
+      ['recording', 'stopping', 'recorded'].includes(recorder.state)
   )
+
+  $effect(() => writePref(COUNTDOWN_KEY, countdown ? '1' : ''))
 
   async function assessLeftovers(): Promise<void> {
     assessing = true
@@ -136,7 +132,6 @@
   function settleLeftover(take: PendingTake): void {
     leftover = leftover.filter(candidate => candidate.id !== take.id)
     assessments = assessments?.filter(assessment => assessment.take.id !== take.id) ?? null
-    if (leftover.length === 0) assessments = null
   }
 
   async function uploadLeftover(assessment: LeftoverAssessment): Promise<void> {
@@ -341,6 +336,7 @@
     {recorder}
     voiceId={voice.id}
     {uploadStatus}
+    {unprotected}
     {deviceId}
     onfinish={endSession}
   />
@@ -358,8 +354,8 @@
         {#each failedItems as item (item.take.id)}
           <li class="flex flex-wrap items-center gap-2">
             <span class="min-w-0 flex-1">
-              <strong>{item.take.storyTitle}</strong>: {item.error}
-              {#if item.permanent}<span class="text-base-content/60">
+              <strong>{item.take.storyTitle}</strong>: {item.take.error}
+              {#if item.take.permanent}<span class="text-base-content/60">
                   (opnieuw proberen helpt niet)
                 </span>{/if}
             </span>
@@ -377,7 +373,7 @@
           </li>
         {/each}
       </ul>
-      {#if failedItems.some(item => !item.permanent)}
+      {#if failedItems.some(item => !item.take.permanent)}
         <button
           type="button"
           class="btn w-fit btn-warning"

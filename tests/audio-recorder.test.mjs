@@ -288,7 +288,7 @@ test('a shorter maximum stops a take sooner', async () => {
 test('an open microphone starts a take at once and moves the meter in between', async () => {
   const { env, calls, send } = fakeBrowser({ sampleRate: 1000 })
   let meter
-  const recorder = new Recorder(env, peak => (meter = peak), { keepOpen: true })
+  const recorder = new Recorder(env, peak => (meter = peak))
 
   await recorder.open()
   assert.equal(recorder.isOpen, true)
@@ -320,7 +320,7 @@ test('with an open microphone the countdown runs at once and keeps nothing befor
   const { env, send } = fakeBrowser({ sampleRate: 1000 })
   env.delay = ms => (ms === 1000 ? new Promise(resolve => ticks.push(resolve)) : never())
   let meter
-  const recorder = new Recorder(env, peak => (meter = peak), { keepOpen: true })
+  const recorder = new Recorder(env, peak => (meter = peak))
   await recorder.open()
 
   const starting = recorder.start(undefined, 2)
@@ -344,7 +344,7 @@ test('with an open microphone the countdown runs at once and keeps nothing befor
 test('calling off a countdown on an open microphone keeps it open', async () => {
   const { env } = fakeBrowser()
   env.delay = ms => (ms === 1000 ? new Promise(() => {}) : never())
-  const recorder = new Recorder(env, () => {}, { keepOpen: true })
+  const recorder = new Recorder(env)
   await recorder.open()
 
   void recorder.start(undefined, 3)
@@ -363,7 +363,7 @@ test('an unplugged microphone keeps the take and closes the microphone', async (
     track = stream.getAudioTracks()[0]
     return stream
   }
-  const recorder = new Recorder(env, () => {}, { keepOpen: true })
+  const recorder = new Recorder(env)
   await recorder.open()
   await recorder.start()
   send(new Array(100).fill(0.2))

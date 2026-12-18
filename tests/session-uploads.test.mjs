@@ -7,6 +7,7 @@ import { createTestServer } from './vite-server.mjs'
 const server = await createTestServer()
 const { openTakeStore } = await server.ssrLoadModule('/src/lib/session/take-store.ts')
 const { UploadQueue } = await server.ssrLoadModule('/src/lib/session/uploads.ts')
+const { TAB_ID } = await server.ssrLoadModule('/src/lib/session/tabs.ts')
 
 // A fresh database per test, as a fresh browser profile.
 let idb
@@ -57,6 +58,8 @@ test('a take is stored before its upload, and removed once it is in', async () =
   assert.deepEqual(log, ['upload 1 voice 4 opname-1.wav audio/wav'])
   assert.deepEqual(uploads.counts, { saved: 1, failed: 0, busy: 0 })
   assert.equal((await store.list()).length, 0)
+  assert.equal(uploads.items[0].take.tabId, TAB_ID, 'stored as a take of this tab')
+  assert.equal(uploads.items[0].take.file.size, 0, 'the uploaded audio is not kept in memory')
 })
 
 test('uploads run in the background, one after another', async () => {
@@ -93,7 +96,7 @@ test('a failed upload keeps the take, survives a reload, and can be adopted agai
   await first.add(take(4))
   await first.settled()
   assert.deepEqual(first.counts, { saved: 0, failed: 1, busy: 0 })
-  assert.equal(first.items[0].error, 'Netwerkfout')
+  assert.equal(first.items[0].take.error, 'Netwerkfout')
 
   // A reload: a new store on the same database, and a new queue.
   const reopened = await openTakeStore(idb)
@@ -119,7 +122,7 @@ test('a take refused for good is not retried and can be thrown away', async () =
   const uploads = new UploadQueue(store, s)
   await uploads.add(take(8))
   await uploads.settled()
-  assert.equal(uploads.items[0].permanent, true)
+  assert.equal(uploads.items[0].take.permanent, true)
   assert.equal((await store.list())[0].permanent, true)
 
   uploads.retryFailed()
@@ -144,7 +147,7 @@ test('a take the browser will not store is still uploaded, from memory', async (
     },
   })
   const uploads = new UploadQueue(store, s)
-  assert.deepEqual(await uploads.add(take(9)), { persisted: false })
+  await uploads.add(take(9))
   assert.equal(uploads.unprotected, 1, 'would be lost on closing')
   await new Promise(r => setTimeout(r, 0))
   release()
@@ -166,7 +169,7 @@ test('retrying a failed activation does not upload the audio again', async () =>
 
   await uploads.add(take(5, { activate: true }))
   await uploads.settled()
-  assert.match(uploads.items[0].error, /Audio opgeslagen, activeren mislukt: 403/)
+  assert.match(uploads.items[0].take.error, /Audio opgeslagen, activeren mislukt: 403/)
   assert.equal((await store.list())[0].uploaded, true)
 
   uploads.retryFailed()
@@ -183,4 +186,68 @@ test('without IndexedDB takes live in memory, and say so', async () => {
   await uploads.add(take(6))
   await uploads.settled()
   assert.equal(uploads.counts.saved, 1)
+})
+
+test('a newer take of a story replaces its failed one, so a retry cannot overwrite it', async () => {
+  const store = await openTakeStore(idb)
+  let fail = true
+  const { log, steps: s } = steps({
+    upload: async (id, voiceId, file) => {
+      if (fail) throw new Error('Netwerkfout')
+      log.push(`upload ${id} ${file.name}`)
+    },
+  })
+  const uploads = new UploadQueue(store, s)
+  await uploads.add(take(3, { fileName: 'oud.wav' }))
+  await uploads.settled()
+  fail = false
+  await uploads.add(take(3, { fileName: 'nieuw.wav' }))
+  await uploads.settled()
+  uploads.retryFailed()
+  await uploads.settled()
+  assert.deepEqual(log, ['upload 3 nieuw.wav'])
+  assert.deepEqual(uploads.counts, { saved: 1, failed: 0, busy: 0 })
+  assert.equal((await store.list()).length, 0)
+})
+
+test('an adopted take belongs to this tab from then on', async () => {
+  const store = await openTakeStore(idb)
+  let release
+  const { steps: s } = steps({ upload: () => new Promise(resolve => (release = resolve)) })
+  const uploads = new UploadQueue(store, s)
+  await uploads.adopt({ ...take(2), id: 'old', createdAt: 1, tabId: 'closed-tab' })
+  assert.equal((await store.list())[0].tabId, TAB_ID)
+  release()
+  await uploads.settled()
+})
+
+test('a take that fails after a newer one of its story was queued is not retried', async () => {
+  const store = await openTakeStore(idb)
+  let rejectOld
+  const files = []
+  const { steps: s } = steps({
+    upload: async (id, voiceId, file) => {
+      if (!rejectOld) await new Promise((resolve, reject) => (rejectOld = reject))
+      files.push(file.name)
+    },
+  })
+  const uploads = new UploadQueue(store, s)
+  await uploads.add(take(3, { fileName: 'oud.wav' }))
+  await uploads.add(take(3, { fileName: 'nieuw.wav' }))
+  rejectOld(new Error('Netwerkfout'))
+  await uploads.settled()
+  uploads.retryFailed()
+  await uploads.settled()
+  assert.deepEqual(files, ['nieuw.wav'])
+  assert.deepEqual(await store.list(), [])
+})
+
+test('two overlapping adoptions of a take upload it once', async () => {
+  const store = await openTakeStore(idb)
+  const { log, steps: s } = steps()
+  const uploads = new UploadQueue(store, s)
+  const left = { ...take(3), id: 'old', createdAt: 1 }
+  await Promise.all([uploads.adopt(left), uploads.adopt(left)])
+  await uploads.settled()
+  assert.equal(log.length, 1)
 })

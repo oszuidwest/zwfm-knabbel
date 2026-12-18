@@ -14,7 +14,6 @@ const take = (extra = {}) => ({
   voiceId: 4,
   activate: true,
   storyStatus: 'draft',
-  storyUpdatedAt: '2026-12-13T10:00:00Z',
   tabId: 'old-tab',
   createdAt: Date.parse('2026-12-13T10:05:00Z'),
   fileName: 'opname.wav',
@@ -109,4 +108,19 @@ test('failures a retry will not fix are told apart from passing ones', () => {
     )
   }
   assert.equal(failure.describeUploadFailure(new TypeError('Failed to fetch')).permanent, false)
+})
+
+test('a take whose audio is in only needs its activation', () => {
+  const result = leftover.assessLeftover(
+    take({ uploaded: true }),
+    story({ audio_file: 'story_7.wav' })
+  )
+  assert.equal(result.kind, 'safe')
+  assert.equal(result.activate, true)
+  assert.match(result.reason, /alleen activeren/)
+  const changed = leftover.assessLeftover(
+    take({ uploaded: true, storyStatus: 'active' }),
+    story({ audio_file: 'story_7.wav', status: 'draft' })
+  )
+  assert.equal(changed.activate, false)
 })

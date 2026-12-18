@@ -22,16 +22,13 @@ export interface SessionControllerOptions {
   /** The voice reading in this session. */
   voiceId: number
   recorder: SessionRecorder
-  addUpload: (take: NewTake) => Promise<{ persisted: boolean }>
+  addUpload: (take: NewTake) => Promise<void>
   confirm: (message: string) => boolean
-  tabId: string
   countdownSeconds: () => number
   deviceId: () => string | undefined
   onchange?: () => void
   onfinish?: () => void
   onplay?: () => void
-  /** Called once a take could only be kept in memory. */
-  onvolatile?: () => void
 }
 
 /**
@@ -43,8 +40,6 @@ export class SessionController {
   index = 0
   /** True while a take is being stored; keys and buttons that move on wait. */
   saving = false
-  /** The story text changed after the current take was made. */
-  textChangedAfterTake = false
 
   #o: SessionControllerOptions
   #stopping: Promise<void> | null = null
@@ -53,31 +48,18 @@ export class SessionController {
     this.#o = options
   }
 
-  get stories(): Story[] {
-    return this.#o.stories
-  }
-
   get story(): Story | undefined {
     return this.#o.stories[this.index]
   }
 
-  get estimate(): number {
-    return estimateReadingSeconds(this.story?.text)
-  }
-
   /** Reasons to look at the current take again before saving it. */
   warnings(): string[] {
-    const take = this.#o.recorder.take
-    if (!take) return []
-    const warnings = takeWarnings({
+    if (!this.#o.recorder.take) return []
+    return takeWarnings({
       durationSeconds: this.#o.recorder.elapsedSeconds,
       peakLevel: this.#o.recorder.peakLevel,
-      estimatedSeconds: this.estimate,
+      estimatedSeconds: estimateReadingSeconds(this.story?.text),
     })
-    if (this.textChangedAfterTake) {
-      warnings.push('De tekst is na deze opname aangepast. Neem opnieuw op met R.')
-    }
-    return warnings
   }
 
   /** Handles a key press; returns whether it was a session key. */
@@ -100,7 +82,7 @@ export class SessionController {
       case 'previous':
         return this.previous()
       case 'stop':
-        return this.finish(true)
+        return this.finish()
       case 'play':
         return this.#o.onplay?.()
     }
@@ -130,7 +112,9 @@ export class SessionController {
   /** Saves the take and moves on; without a take it skips the story. */
   async save(activate: boolean): Promise<void> {
     const recorder = this.#o.recorder
-    if (this.saving || recorder.state === 'starting') return
+    // A take that stops by itself at its maximum length is not ready yet either.
+    const stoppingByItself = recorder.state === 'stopping' && !this.#stopping
+    if (this.saving || recorder.state === 'starting' || stoppingByItself) return
     this.saving = true
     this.#changed()
     try {
@@ -147,18 +131,15 @@ export class SessionController {
       if (warnings.length > 0 && !this.#o.confirm(`${warnings.join('\n')}\n\nToch opslaan?`)) {
         return
       }
-      const { persisted } = await this.#o.addUpload({
+      await this.#o.addUpload({
         storyId: story.id,
         storyTitle: story.title,
         voiceId: this.#o.voiceId,
-        storyUpdatedAt: story.updated_at,
         storyStatus: story.status,
-        tabId: this.#o.tabId,
         activate,
         file: take,
         fileName: take.name,
       })
-      if (!persisted) this.#o.onvolatile?.()
       recorder.discard()
       this.#goTo(this.index + 1)
     } finally {
@@ -180,23 +161,29 @@ export class SessionController {
     this.#goTo(this.index - 1)
   }
 
-  finish(ask: boolean): void {
+  /** Ends the session, asking first when a take would be lost; a next session starts clean. */
+  finish(): void {
     const recorder = this.#o.recorder
-    const unsaved = recorder.busy || !!recorder.take
+    if (this.saving) return
     if (
-      ask &&
-      unsaved &&
+      (recorder.busy || recorder.take) &&
       !this.#o.confirm('De huidige opname is nog niet opgeslagen. Sessie toch stoppen?')
     ) {
       return
     }
+    recorder.discard()
     this.#o.onfinish?.()
   }
 
-  /** Records that the story text was edited, which a take made before no longer matches. */
+  /**
+   * Takes an edited text. A take of the old text no longer matches and is thrown
+   * away, unless the reader moved on to another story while the text was saved.
+   */
   textEdited(story: Story): void {
-    this.#o.stories[this.index] = story
-    if (this.#o.recorder.take) this.textChangedAfterTake = true
+    const index = this.#o.stories.findIndex(candidate => candidate.id === story.id)
+    if (index < 0) return
+    this.#o.stories[index] = story
+    if (index === this.index && this.#o.recorder.take) this.#o.recorder.discard()
     this.#changed()
   }
 
@@ -204,7 +191,6 @@ export class SessionController {
     const recorder = this.#o.recorder
     if (!this.story) return
     if (recorder.take) recorder.discard()
-    this.textChangedAfterTake = false
     void recorder.start(this.#o.deviceId(), this.#o.countdownSeconds())
     this.#changed()
   }
@@ -215,7 +201,6 @@ export class SessionController {
       return
     }
     this.index = Math.max(0, next)
-    this.textChangedAfterTake = false
     this.#changed()
   }
 

@@ -12,13 +12,13 @@ export interface PendingTake {
   file: Blob
   fileName: string
   createdAt: number
-  /** The story as it was when the take was made, to spot later changes. */
-  storyUpdatedAt?: string
+  /** The story's status when the take was made, so a changed story is not activated. */
   storyStatus?: string
   /** The browser tab that recorded it, so another live tab leaves it alone. */
   tabId?: string
   /** The last upload failed for a reason a retry will not fix. */
   permanent?: boolean
+  /** Why the last upload failed, in Dutch. */
   error?: string
 }
 

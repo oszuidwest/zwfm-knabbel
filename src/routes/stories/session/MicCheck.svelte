@@ -3,8 +3,11 @@
   import { on } from 'svelte/events'
   import { Mic, Play, Square } from '#lib/components/icons.js'
   import { LevelMeter } from '#lib/components/ui/index.js'
-  import { browserEnvironment, Recorder, toDbfs, type RecorderState } from '#lib/audio/recorder.js'
-  import { COUNTDOWN_KEY, DEVICE_KEY, writePref } from '#lib/utils/prefs.js'
+  import { browserEnvironment, listMicrophones, Recorder, toDbfs } from '#lib/audio/recorder.js'
+  import { CLIP_DB } from '#lib/audio/meter.js'
+  import { SILENT_PEAK_DBFS } from '#lib/session/checks.js'
+  import { tooLoudHint } from '#lib/utils/labels.js'
+  import { DEVICE_KEY, writePref } from '#lib/utils/prefs.js'
 
   interface Props {
     deviceId: string
@@ -16,8 +19,9 @@
 
   const TEST_SECONDS = 3
 
-  let microphones = $state<{ id: string; label: string }[]>([])
-  let recorderState = $state<RecorderState>('idle')
+  let microphones = $state.raw<MediaDeviceInfo[]>([])
+  let recording = $state(false)
+  let busy = $state(false)
   let error = $state('')
   let level = $state(0)
   let peakDb = $state(-60)
@@ -28,7 +32,8 @@
   const recorder = new Recorder(
     env,
     peak => {
-      recorderState = recorder.state
+      recording = recorder.state === 'recording'
+      busy = recorder.busy
       error = recorder.error
       level = peak
       peakDb = toDbfs(recorder.peakLevel)
@@ -38,23 +43,8 @@
     { maxSeconds: TEST_SECONDS }
   )
 
-  const busy = $derived(
-    recorderState === 'starting' || recorderState === 'recording' || recorderState === 'stopping'
-  )
-
   async function refreshMicrophones(): Promise<void> {
-    if (!env.mediaDevices) return
-    try {
-      const devices = await env.mediaDevices.enumerateDevices()
-      microphones = devices
-        .filter(device => device.kind === 'audioinput' && device.deviceId)
-        .map((device, index) => ({
-          id: device.deviceId,
-          label: device.label || `Microfoon ${index + 1}`,
-        }))
-    } catch {
-      microphones = []
-    }
+    microphones = await listMicrophones(env)
   }
 
   function test(): void {
@@ -66,11 +56,6 @@
   function chooseDevice(id: string): void {
     deviceId = id
     writePref(DEVICE_KEY, id)
-  }
-
-  function toggleCountdown(on: boolean): void {
-    countdown = on
-    writePref(COUNTDOWN_KEY, on ? '1' : '')
   }
 
   onMount(() => {
@@ -101,14 +86,17 @@
       disabled={busy}
     >
       <option value="">Standaardmicrofoon</option>
-      {#each microphones as microphone (microphone.id)}
-        <option value={microphone.id}>{microphone.label}</option>
+      {#each microphones as microphone, index (microphone.deviceId)}
+        <option value={microphone.deviceId}>{microphone.label || `Microfoon ${index + 1}`}</option>
       {/each}
     </select>
   </label>
 
   <div class="flex flex-col gap-2">
-    <LevelMeter {level} />
+    <!-- A fresh meter once the test take is over, so it does not stand still at the last level. -->
+    {#key busy}
+      <LevelMeter {level} />
+    {/key}
     <div class="flex flex-wrap items-center gap-2">
       <button
         type="button"
@@ -116,7 +104,7 @@
         onclick={test}
         disabled={busy}
       >
-        {#if recorderState === 'recording'}
+        {#if recording}
           <Square
             aria-hidden="true"
             class="h-4 w-4 fill-current"
@@ -151,10 +139,10 @@
           class="text-sm text-white/70"
           role="status"
         >
-          {#if peakDb < -40}
+          {#if peakDb < SILENT_PEAK_DBFS}
             Bijna niets gehoord. Staat de juiste microfoon aan?
-          {:else if peakDb > -1}
-            Te hard: ga iets verder van de microfoon af.
+          {:else if peakDb >= CLIP_DB}
+            {tooLoudHint}
           {:else}
             Niveau ziet er goed uit.
           {/if}
@@ -175,8 +163,7 @@
     <input
       type="checkbox"
       class="toggle"
-      checked={countdown}
-      onchange={e => toggleCountdown(e.currentTarget.checked)}
+      bind:checked={countdown}
     />
     <span>Aftellen (3-2-1) voor elke opname</span>
   </label>

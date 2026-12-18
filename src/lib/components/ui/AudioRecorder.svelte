@@ -3,10 +3,17 @@
   import { on } from 'svelte/events'
   import { confirmLeave } from '#lib/utils/routes.js'
   import { Check, Mic, RefreshCw, Settings2, Square, Trash2 } from '#lib/components/icons.js'
-  import { browserEnvironment, Recorder, toDbfs, type RecorderState } from '#lib/audio/recorder.js'
+  import {
+    browserEnvironment,
+    listMicrophones,
+    Recorder,
+    toDbfs,
+    type RecorderState,
+  } from '#lib/audio/recorder.js'
   import { MeterBallistics, meterPercent } from '#lib/audio/meter.js'
   import { formatDuration } from '#lib/utils/format.js'
   import { DEVICE_KEY, readPref, writePref } from '#lib/utils/prefs.js'
+  import { tooLoudHint } from '#lib/utils/labels.js'
 
   interface Props {
     /** For forms that save later: gets each take as a WAV file when it stops, and null when it is thrown away. */
@@ -131,13 +138,7 @@
   }
 
   async function refreshMicrophones(): Promise<void> {
-    if (!env.mediaDevices) return
-    try {
-      const devices = await env.mediaDevices.enumerateDevices()
-      microphones = devices.filter(device => device.kind === 'audioinput' && device.deviceId)
-    } catch {
-      microphones = []
-    }
+    microphones = await listMicrophones(env)
   }
 
   function chooseDevice(select: HTMLSelectElement): void {
@@ -302,7 +303,7 @@
         class="text-sm text-error"
         role="status"
       >
-        Te hard: ga iets verder van de microfoon af.
+        {tooLoudHint}
       </p>
     {/if}
   {:else if recorderState === 'recorded' && takeUrl}

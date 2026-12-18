@@ -35,12 +35,6 @@ class StartError extends Error {}
 export interface RecorderOptions {
   /** A take stops by itself after this many seconds, or sooner at high sample rates. */
   maxSeconds?: number
-  /**
-   * Keep the microphone open between takes, as in a recording session: a take
-   * then starts without connecting again, and the meter keeps moving in
-   * between. close() or dispose() releases it.
-   */
-  keepOpen?: boolean
 }
 
 /**
@@ -66,7 +60,8 @@ export class Recorder {
   #sampleCount = 0
   #sampleRate = 48000
   #flushed: (() => void) | null = null
-  #keepOpen: boolean
+  /** Set by open(): the microphone then stays open between takes until close() or dispose(). */
+  #keepOpen = false
   #maxSeconds: number
   /** Bumped by every start, discard and close, so a countdown that was called off stops. */
   #attempt = 0
@@ -75,11 +70,10 @@ export class Recorder {
   constructor(
     env: RecorderEnvironment,
     onchange: (peak: number) => void = () => {},
-    { keepOpen = false, maxSeconds = MAX_SECONDS }: RecorderOptions = {}
+    { maxSeconds = MAX_SECONDS }: RecorderOptions = {}
   ) {
     this.#env = env
     this.#onchange = onchange
-    this.#keepOpen = keepOpen
     this.#maxSeconds = maxSeconds
     this.effectiveMaxSeconds = maxSeconds
   }
@@ -115,8 +109,13 @@ export class Recorder {
     if (context) await this.#begin(context, attempt, countdown)
   }
 
-  /** Opens the microphone without recording, to show the level; for `keepOpen`. */
+  /**
+   * Opens the microphone without recording, to show the level, and keeps it open
+   * between takes, as in a recording session: a take then starts without
+   * connecting again, and the meter keeps moving in between.
+   */
   async open(deviceId?: string): Promise<void> {
+    this.#keepOpen = true
     if (this.busy || this.isOpen) return
     // A take made before the microphone went away stays.
     this.error = ''
@@ -218,7 +217,6 @@ export class Recorder {
     // The last countdown batch is still in the worklet; flushed now, it is left out.
     if (countdown) await this.#flush()
     if (!current()) return
-    this.#clearTake()
     this.#set('recording')
   }
 
@@ -349,6 +347,16 @@ export function browserEnvironment(): RecorderEnvironment {
     createContext: () => new AudioContext(),
     createWorkletNode: context => new AudioWorkletNode(context, 'knabbel-recorder'),
     delay: ms => new Promise(resolve => setTimeout(resolve, ms)),
+  }
+}
+
+/** The microphones the browser lists; empty where it cannot tell. */
+export async function listMicrophones(env: RecorderEnvironment): Promise<MediaDeviceInfo[]> {
+  try {
+    const devices = (await env.mediaDevices?.enumerateDevices()) ?? []
+    return devices.filter(device => device.kind === 'audioinput' && device.deviceId)
+  } catch {
+    return []
   }
 }
 
