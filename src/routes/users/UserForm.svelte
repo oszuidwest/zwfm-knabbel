@@ -7,17 +7,26 @@
   import { toast } from '#lib/stores/toast.js'
   import { validateForm } from '#lib/utils/validation.js'
   import { roleOptions } from '#lib/utils/labels.js'
+  import { toNumberOrNull, toSelectOptions, toStringOrEmpty } from '#lib/utils/form.js'
   import { resolveInternalHref } from '#lib/utils/routes.js'
   import { TextInput, SelectInput, FormActions, PageHeader } from '#lib/components/ui/index.js'
-  import type { User, UserUpdate } from '#lib/types/index.js'
+  import type { User, UserUpdate, Voice } from '#lib/types/index.js'
 
   interface Props {
     /** The user to edit; without it the form creates a new one. */
     user?: User
+    /** The voices a user can read with. */
+    voices: Voice[]
   }
 
-  let { user }: Props = $props()
+  let { user, voices }: Props = $props()
   const auth = getAuthContext()
+  // Nobody reads with an AI voice; a link made before stays visible.
+  const voiceOptions = $derived(
+    toSelectOptions(
+      voices.filter(voice => !voice.elevenlabs_voice_id || voice.id === user?.voice_id)
+    )
+  )
 
   function initialForm(): UserFormData {
     return {
@@ -27,6 +36,7 @@
       password: '',
       confirmPassword: '',
       role: user ? (user.role ?? 'viewer') : 'editor',
+      voice_id: toStringOrEmpty(user?.voice_id),
     }
   }
 
@@ -43,6 +53,7 @@
         email: form.email || undefined,
         password: form.password!,
         role: form.role,
+        voice_id: toNumberOrNull(form.voice_id) ?? undefined,
       },
     })
     toast.success('Gebruiker aangemaakt')
@@ -50,14 +61,19 @@
   }
 
   async function updateUser(id: number): Promise<void> {
+    const newVoiceId = toNumberOrNull(form.voice_id)
+    // Only a changed voice is sent, which Babbel releases without user voices accept; null unlinks.
+    const voiceChanged = newVoiceId !== (user?.voice_id ?? null)
     const updateData: UserUpdate = {
       username: form.username,
       full_name: form.full_name,
       email: form.email,
       role: form.role,
       ...(form.password ? { password: form.password } : {}),
+      ...(voiceChanged ? { voice_id: newVoiceId } : {}),
     }
-    const isSelfRoleChange = !!auth.user && id === auth.user.id && form.role !== auth.user.role
+    const self = !!auth.user && id === auth.user.id
+    const isSelfRoleChange = self && form.role !== auth.user?.role
 
     await putUsersId({ path: { id }, body: updateData })
     if (isSelfRoleChange) {
@@ -68,7 +84,8 @@
     }
 
     toast.success('Gebruiker bijgewerkt')
-    await goto(resolveInternalHref('/users'))
+    // A recording session reads with your own voice, which comes with the session.
+    await goto(resolveInternalHref('/users'), { refreshAll: self && voiceChanged })
   }
 
   async function handleSubmit(e: Event): Promise<void> {
@@ -149,6 +166,17 @@
             disabled={!canWrite}
           />
         </div>
+
+        <SelectInput
+          id="voice_id"
+          label="Stem"
+          bind:value={form.voice_id}
+          options={voiceOptions}
+          emptyOption="Geen stem (spreekt niet in)"
+          error={errors.voice_id}
+          hint="De stem waarmee deze gebruiker berichten inspreekt."
+          disabled={!canWrite}
+        />
 
         {#if user}
           <div class="divider">Wachtwoord wijzigen (optioneel)</div>
