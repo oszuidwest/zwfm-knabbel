@@ -370,8 +370,9 @@
       >
         Er zijn geen berichten die {voice?.name} nog moet inspreken.
       </p>
-    {:else if voice}
-      <!-- Left for the reader when there are leftovers, or when loading failed. -->
+    {/if}
+    {#if !loading && voice && !mayChoose}
+      <!-- A reader without voice buttons loads again here: after leftovers, a failure or an empty queue. -->
       <button
         type="button"
         class="btn w-fit btn-outline"
