@@ -51,7 +51,6 @@ function fakeRecorder() {
 function setup(overrides = {}) {
   const recorder = fakeRecorder()
   const uploads = []
-  const asked = []
   let finished = 0
   const controller = new SessionController({
     stories: stories(),
@@ -60,16 +59,13 @@ function setup(overrides = {}) {
     addUpload: async take => {
       uploads.push(take)
     },
-    confirm: message => {
-      asked.push(message)
-      return true
-    },
+    confirm: () => true,
     countdownSeconds: () => 0,
     deviceId: () => 'mic-1',
     onfinish: () => finished++,
     ...overrides,
   })
-  return { controller, recorder, uploads, asked, finished: () => finished }
+  return { controller, recorder, uploads, finished: () => finished }
 }
 
 test('a second "next" while a take is being stored is ignored', async () => {
@@ -100,23 +96,21 @@ test('a take is stored with the story as it was when recorded, then moves on', a
   const { controller, recorder, uploads } = setup()
   controller.handleKey({ key: 'Enter' })
   assert.deepEqual(recorder.starts[0], { deviceId: 'mic-1', countdown: 0 })
-  controller.handleKey({ key: 'Enter' })
-  await new Promise(resolve => setTimeout(resolve, 0))
+  await recorder.stop()
+  const file = recorder.take
   await controller.save(true)
 
   assert.equal(uploads.length, 1)
-  assert.deepEqual(
-    { ...uploads[0], file: undefined },
-    {
-      storyId: 1,
-      storyTitle: 'Een',
-      voiceId: 4,
-      storyStatus: 'draft',
-      activate: true,
-      file: undefined,
-      fileName: 'opname.wav',
-    }
-  )
+  assert.equal(uploads[0].file, file)
+  assert.deepEqual(uploads[0], {
+    storyId: 1,
+    storyTitle: 'Een',
+    voiceId: 4,
+    storyStatus: 'draft',
+    activate: true,
+    file,
+    fileName: 'opname.wav',
+  })
   assert.equal(controller.index, 1)
   assert.equal(recorder.take, null)
 })
@@ -187,21 +181,17 @@ test('recording again during the countdown calls the take off', async () => {
 
 test('"next" right after stopping waits for the take instead of dropping it', async () => {
   const s = setup()
-  let finishStop
-  s.recorder.stop = function () {
-    this.state = 'stopping'
-    return new Promise(resolve => {
-      finishStop = () => {
-        this.state = 'recorded'
-        this.setTake(10)
-        resolve()
-      }
-    })
+  const pending = Promise.withResolvers()
+  const stop = s.recorder.stop.bind(s.recorder)
+  s.recorder.stop = async () => {
+    s.recorder.state = 'stopping'
+    await pending.promise
+    await stop()
   }
   s.controller.handleKey({ key: 'Enter' })
   s.controller.handleKey({ key: 'Enter' })
   const saving = s.controller.save(false)
-  finishStop()
+  pending.resolve()
   await saving
   assert.equal(s.uploads.length, 1)
   assert.equal(s.controller.index, 1)
