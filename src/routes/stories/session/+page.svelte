@@ -43,7 +43,12 @@
   import { PageHeader } from '#lib/components/ui/index.js'
   import { browserEnvironment, Recorder } from '#lib/audio/recorder.js'
   import { assessLeftover, leftoverTakes, type LeftoverAssessment } from '#lib/session/leftover.js'
-  import { buildQueue, recordableVoices, sessionVoice } from '#lib/session/queue.js'
+  import {
+    becomesStoryAudio,
+    buildQueue,
+    recordableVoices,
+    sessionVoice,
+  } from '#lib/session/queue.js'
   import { COUNTDOWN_KEY, DEVICE_KEY, readPref, writePref } from '#lib/utils/prefs.js'
   import { liveTabIds, TAB_ID } from '#lib/session/tabs.js'
   import type { PendingTake } from '#lib/session/take-store.js'
@@ -80,7 +85,7 @@
   const voices = $derived(recordableVoices(data.voices))
   // A newsreader reads with the voice of their account; an admin without one may pick one.
   const own = $derived(sessionVoice(auth.user, data.voices))
-  const mayChoose = $derived(!!own.problem && auth.user?.role === 'admin')
+  const mayChoose = $derived(!own.voice && auth.user?.role === 'admin')
 
   // Opened for the whole session, so a take starts the moment it is asked for
   // and the meter moves between takes.
@@ -138,7 +143,8 @@
           let recordings: Recording[] = []
           try {
             story = await getStoriesId({ path: { id: take.storyId } })
-            if (!story.deleted_at) {
+            // Only a take that does not become the story audio is checked against the recordings.
+            if (!story.deleted_at && !becomesStoryAudio(story, take.voiceId)) {
               recordings = (await getStoriesIdRecordings({ path: { id: take.storyId } })).data
             }
           } catch (err) {
@@ -180,8 +186,7 @@
   function newSession(): void {
     phase = 'voice'
     voice = undefined
-    empty = false
-    if (own.voice && !own.problem) void chooseVoice(own.voice)
+    if (own.voice) void chooseVoice(own.voice)
   }
 
   async function chooseVoice(chosen: Voice): Promise<void> {
@@ -199,12 +204,14 @@
               status: { in: 'draft,active' },
               start_date: { lte: today },
               end_date: { gte: today },
+              // Other voices' stories only matter to a station that reads in one voice.
+              ...(data.otherVoices ? {} : { voice_id: chosen.id }),
             },
             sort: 'start_date:asc,id:asc',
           },
         })
       )
-      stories = buildQueue(candidates, chosen.id, { otherVoices: data.otherVoices })
+      stories = buildQueue(candidates, chosen.id)
       empty = stories.length === 0
       if (!empty) phase = 'check'
     } catch {

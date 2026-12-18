@@ -29,8 +29,6 @@
   }
 
   let form = $state<StationFormData>(initialForm())
-  // A Babbel without several voices per station has no mix_voices; the setting is left out then.
-  const multiVoice = $derived(!station || 'mix_voices' in station)
   let errors = $state<Record<string, string>>({})
   let submitting = $state(false)
   const canWrite = $derived(auth.can('stations', 'write'))
@@ -115,7 +113,7 @@
           />
         </div>
 
-        {#if multiVoice}
+        {#if auth.multiVoice}
           <label class="flex items-start gap-3">
             <input
               type="checkbox"
@@ -145,7 +143,7 @@
     </div>
   </div>
 
-  {#if station && multiVoice}
+  {#if station && auth.multiVoice}
     <VoiceRoster
       stationId={station.id}
       mixVoices={form.mix_voices}
