@@ -12,12 +12,10 @@
 
   interface Props {
     stationId: number
-    /** The form's setting; the roster only counts when voices are not mixed. */
-    mixVoices: boolean
     canWrite: boolean
   }
 
-  let { stationId, mixVoices, canWrite }: Props = $props()
+  let { stationId, canWrite }: Props = $props()
 
   let voices = $state.raw<{ id: number; name: string }[]>([])
   let selection = $state<Record<number, string>>({})
@@ -70,13 +68,9 @@
       Stemrooster
     </h2>
     <p class="text-sm text-base-content/60">
-      {#if mixVoices}
-        Deze zender mengt stemmen, dus het rooster telt niet mee. Zet "Stemmen mengen" uit en sla de
-        zender op om het te gebruiken.
-      {:else}
-        Per dag leest één stem het hele bulletin. Heeft die stem te weinig berichten ingesproken, of
-        staat er voor die dag geen stem, dan leest de gekoppelde stem met de meeste opnames.
-      {/if}
+      Het rooster geldt alleen als "Stemmen mengen" bij de zender uit staat en opgeslagen is. Per
+      dag leest dan één stem het hele bulletin. Heeft die stem te weinig berichten ingesproken, of
+      staat er voor die dag geen stem, dan leest de gekoppelde stem met de meeste opnames.
     </p>
 
     {#if loading}

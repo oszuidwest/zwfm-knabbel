@@ -146,7 +146,6 @@
   {#if station && auth.multiVoice}
     <VoiceRoster
       stationId={station.id}
-      mixVoices={form.mix_voices}
       {canWrite}
     />
   {/if}
