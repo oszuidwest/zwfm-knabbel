@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte'
+  import { on } from 'svelte/events'
   import { Mic, Play, Square } from '#lib/components/icons.js'
   import { LevelMeter } from '#lib/components/ui/index.js'
   import { browserEnvironment, Recorder, toDbfs, type RecorderState } from '#lib/audio/recorder.js'
@@ -26,10 +27,10 @@
   const env = browserEnvironment()
   const recorder = new Recorder(
     env,
-    () => {
+    peak => {
       recorderState = recorder.state
       error = recorder.error
-      level = recorder.busy ? recorder.level : 0
+      level = peak
       peakDb = toDbfs(recorder.peakLevel)
       const file = recorder.take
       if (file && !testUrl) testUrl = URL.createObjectURL(file)
@@ -74,9 +75,7 @@
 
   onMount(() => {
     void refreshMicrophones()
-    const onDeviceChange = () => void refreshMicrophones()
-    navigator.mediaDevices?.addEventListener?.('devicechange', onDeviceChange)
-    return () => navigator.mediaDevices?.removeEventListener?.('devicechange', onDeviceChange)
+    return env.mediaDevices && on(env.mediaDevices, 'devicechange', refreshMicrophones)
   })
 
   onDestroy(() => {

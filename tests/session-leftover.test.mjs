@@ -1,25 +1,11 @@
 import assert from 'node:assert/strict'
-import { after, before, test } from 'node:test'
-import { createServer } from 'vite'
+import { test } from 'node:test'
+import { createTestServer } from './vite-server.mjs'
 
-let server
-let leftover
-let failure
-let ApiError
-
-before(async () => {
-  server = await createServer({
-    server: { middlewareMode: true, watch: null, ws: false },
-    appType: 'custom',
-  })
-  leftover = await server.ssrLoadModule('/src/lib/session/leftover.ts')
-  failure = await server.ssrLoadModule('/src/lib/session/failure.ts')
-  ;({ ApiError } = await server.ssrLoadModule('/src/lib/api/client.ts'))
-})
-
-after(async () => {
-  await server?.close()
-})
+const server = await createTestServer()
+const leftover = await server.ssrLoadModule('/src/lib/session/leftover.ts')
+const failure = await server.ssrLoadModule('/src/lib/session/failure.ts')
+const { ApiError } = await server.ssrLoadModule('/src/lib/api/client.ts')
 
 const take = (extra = {}) => ({
   id: 't1',

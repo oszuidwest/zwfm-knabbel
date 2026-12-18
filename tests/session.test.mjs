@@ -1,29 +1,13 @@
 import assert from 'node:assert/strict'
-import { after, before, test } from 'node:test'
-import { createServer } from 'vite'
+import { test } from 'node:test'
+import { createTestServer } from './vite-server.mjs'
 
-let server
-let queue
-let keys
-let fit
-let checks
-let edit
-
-before(async () => {
-  server = await createServer({
-    server: { middlewareMode: true, watch: null, ws: false },
-    appType: 'custom',
-  })
-  queue = await server.ssrLoadModule('/src/lib/session/queue.ts')
-  keys = await server.ssrLoadModule('/src/lib/session/keys.ts')
-  fit = await server.ssrLoadModule('/src/lib/session/fit.ts')
-  checks = await server.ssrLoadModule('/src/lib/session/checks.ts')
-  edit = await server.ssrLoadModule('/src/lib/session/story-edit.ts')
-})
-
-after(async () => {
-  await server?.close()
-})
+const server = await createTestServer()
+const queue = await server.ssrLoadModule('/src/lib/session/queue.ts')
+const keys = await server.ssrLoadModule('/src/lib/session/keys.ts')
+const fit = await server.ssrLoadModule('/src/lib/session/fit.ts')
+const checks = await server.ssrLoadModule('/src/lib/session/checks.ts')
+const edit = await server.ssrLoadModule('/src/lib/session/story-edit.ts')
 
 function story(id, fields = {}) {
   return {

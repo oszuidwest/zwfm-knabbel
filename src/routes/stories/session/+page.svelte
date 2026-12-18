@@ -19,7 +19,7 @@
   import { openTakeStore, type PendingTake, type TakeStore } from '#lib/session/take-store.js'
   import { UploadQueue, type UploadItem } from '#lib/session/uploads.js'
   import { formatDateTime, toLocalDateString } from '#lib/utils/format.js'
-  import { resolveInternalHref } from '#lib/utils/routes.js'
+  import { confirmLeave, resolveInternalHref } from '#lib/utils/routes.js'
   import type { Story, Voice } from '#lib/types/index.js'
   import MicCheck from './MicCheck.svelte'
   import SessionReader from './SessionReader.svelte'
@@ -56,10 +56,10 @@
   // for and the meter moves between takes.
   const recorder = new Recorder(
     browserEnvironment(),
-    () => {
+    peak => {
       // Sound kept so far; a countdown keeps none yet.
       recorderUnsaved = ['recording', 'stopping', 'recorded'].includes(recorder.state)
-      reader?.sync()
+      reader?.sync(peak)
     },
     { keepOpen: true }
   )
@@ -101,14 +101,12 @@
 
   onDestroy(() => recorder.dispose())
 
-  // Takes are kept in the browser until uploaded, but closing still asks while
+  // Takes are kept in the browser until uploaded, but leaving still asks while
   // uploads run, while a take exists only in memory, or while recording.
-  $effect(() => {
-    if (counts.busy === 0 && unprotected === 0 && !recorderUnsaved) return
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  })
+  confirmLeave(
+    'Er zijn nog opnames die niet zijn opgeslagen. Pagina verlaten?',
+    () => counts.busy > 0 || unprotected > 0 || recorderUnsaved
+  )
 
   async function assessLeftovers(): Promise<void> {
     assessing = true

@@ -5,12 +5,12 @@
   interface Props {
     /** Peak level of the latest batch, 0..1. */
     level: number
-    /** Whether the input reached full scale recently. */
+    /** Whether the input reached full scale a moment ago; set by the meter. */
     clipping?: boolean
     compact?: boolean
   }
 
-  let { level, clipping = false, compact = false }: Props = $props()
+  let { level, clipping = $bindable(false), compact = false }: Props = $props()
 
   // The same ballistics as the meter on the story form, so a level reads the same.
   const ballistics = new MeterBallistics()
@@ -18,9 +18,11 @@
   let peak = $state(-60)
 
   $effect(() => {
-    ballistics.update(toDbfs(level), performance.now())
+    const now = performance.now()
+    ballistics.update(toDbfs(level), now)
     bar = ballistics.bar
     peak = ballistics.peak
+    clipping = ballistics.clipping(now)
   })
 </script>
 

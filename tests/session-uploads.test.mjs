@@ -1,25 +1,12 @@
 import 'fake-indexeddb/auto'
 import assert from 'node:assert/strict'
-import { after, before, beforeEach, test } from 'node:test'
+import { beforeEach, test } from 'node:test'
 import { IDBFactory } from 'fake-indexeddb'
-import { createServer } from 'vite'
+import { createTestServer } from './vite-server.mjs'
 
-let server
-let openTakeStore
-let UploadQueue
-
-before(async () => {
-  server = await createServer({
-    server: { middlewareMode: true, watch: null, ws: false },
-    appType: 'custom',
-  })
-  ;({ openTakeStore } = await server.ssrLoadModule('/src/lib/session/take-store.ts'))
-  ;({ UploadQueue } = await server.ssrLoadModule('/src/lib/session/uploads.ts'))
-})
-
-after(async () => {
-  await server?.close()
-})
+const server = await createTestServer()
+const { openTakeStore } = await server.ssrLoadModule('/src/lib/session/take-store.ts')
+const { UploadQueue } = await server.ssrLoadModule('/src/lib/session/uploads.ts')
 
 // A fresh database per test, as a fresh browser profile.
 let idb

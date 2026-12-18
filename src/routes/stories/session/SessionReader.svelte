@@ -106,16 +106,15 @@
   const storyUpload = $derived(story ? uploadStatus.get(story.id) : undefined)
   const hasTake = $derived(!!takeUrl || recorderState === 'recording')
 
-  // Recorder changes reach the screen through the page's onchange as well.
-  export function sync(): void {
+  // Recorder changes reach the screen through the page's onchange as well, with the meter's peak.
+  export function sync(peak = 0): void {
     index = controller.index
     saving = controller.saving
     recorderState = recorder.state as RecorderState
     error = recorder.error
     elapsed = recorder.elapsedSeconds
     countdownLeft = recorder.state === 'countdown' ? recorder.countdownSeconds : 0
-    level = recorder.isOpen ? recorder.level : 0
-    clipping = recorder.lastClipAt > 0 && Date.now() - recorder.lastClipAt < 1500
+    level = peak
     const file = recorder.take
     if (file !== shownTake) {
       if (takeUrl) URL.revokeObjectURL(takeUrl)
@@ -299,7 +298,7 @@
       <LevelMeter
         compact
         {level}
-        {clipping}
+        bind:clipping
       />
     </div>
     <label class="flex items-center gap-2 text-sm text-white/70">

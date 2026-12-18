@@ -1,21 +1,9 @@
 import assert from 'node:assert/strict'
-import { after, before, test } from 'node:test'
-import { createServer } from 'vite'
+import { test } from 'node:test'
+import { createTestServer } from './vite-server.mjs'
 
-let server
-let SessionController
-
-before(async () => {
-  server = await createServer({
-    server: { middlewareMode: true, watch: null, ws: false },
-    appType: 'custom',
-  })
-  ;({ SessionController } = await server.ssrLoadModule('/src/lib/session/controller.ts'))
-})
-
-after(async () => {
-  await server?.close()
-})
+const server = await createTestServer()
+const { SessionController } = await server.ssrLoadModule('/src/lib/session/controller.ts')
 
 const stories = () => [
   {
