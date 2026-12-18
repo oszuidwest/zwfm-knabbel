@@ -17,13 +17,16 @@ test("a recording can be added for every person but the story's own voice", () =
     { voice_id: 1, voice_name: 'Anna', is_story_voice: true },
     { voice_id: 4, voice_name: 'Cor', is_story_voice: false },
   ]
-  assert.deepEqual(recordingVoiceOptions(voices, recordings, '/stories/7/audio'), [
+  assert.deepEqual(recordingVoiceOptions(voices, recordings), [
     { value: '2', label: 'Bram' },
     { value: '4', label: 'Cor (vervangt opname)' },
   ])
 })
 
-test('without story audio, or with audio without a voice, any take would become the story audio', () => {
-  assert.deepEqual(recordingVoiceOptions(voices, [], undefined), [])
-  assert.deepEqual(recordingVoiceOptions(voices, [], '/stories/7/audio'), [])
+test('without story audio in a voice, any take would become the story audio', () => {
+  assert.deepEqual(recordingVoiceOptions(voices, []), [])
+  assert.deepEqual(
+    recordingVoiceOptions(voices, [{ voice_id: 4, voice_name: 'Cor', is_story_voice: false }]),
+    []
+  )
 })
