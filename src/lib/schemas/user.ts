@@ -25,6 +25,8 @@ export const userSchema = z
     role: z.enum(['admin', 'editor', 'viewer'], {
       error: 'Rol is verplicht',
     }),
+    /** The voice the user reads with; '' for none. */
+    voice_id: z.string().optional(),
   })
   .refine(data => !data.password || data.password === data.confirmPassword, {
     message: 'Wachtwoorden komen niet overeen',
