@@ -100,7 +100,7 @@ export class Recorder {
     if (this.busy) return
     this.#clearTake()
     const attempt = ++this.#attempt
-    // With an open microphone there is nothing to await: the take starts at once.
+    // An open microphone is used as it is; only a closed one connects first.
     const context = this.#context ?? (await this.#connect(deviceId))
     if (context) await this.#begin(context, attempt, countdown)
   }

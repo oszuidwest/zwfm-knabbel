@@ -290,7 +290,7 @@ test('a shorter maximum stops a take sooner', async () => {
   assert.equal(recorder.state, 'recorded')
 })
 
-test('an open microphone starts a take at once and moves the meter in between', async () => {
+test('an open microphone is reused and keeps the meter moving between takes', async () => {
   const { env, calls, send } = fakeBrowser({ sampleRate: 1000 })
   let meter
   const recorder = new Recorder(env, peak => (meter = peak))
@@ -313,6 +313,7 @@ test('an open microphone starts a take at once and moves the meter in between', 
   assert.equal(calls.stoppedTracks, 0)
 
   const retake = recorder.start()
+  assert.equal(recorder.state, 'starting', 'until the worklet is flushed')
   assert.equal(recorder.take, null)
   assert.equal(recorder.elapsedSeconds, 0)
   assert.equal(recorder.peakLevel, 0)
