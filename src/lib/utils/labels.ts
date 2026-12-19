@@ -21,6 +21,8 @@ export const noVoiceUploadHint = 'Kies eerst de stem die in de opname te horen i
 export const aiVoiceRecordHint =
   'Dit bericht heeft een AI-stem; de audio wordt gegenereerd, niet opgenomen.'
 
+export const tooLoudHint = 'Te hard: ga iets verder van de microfoon af.'
+
 export const statusLabels: Record<string, string> = {
   draft: 'Concept',
   active: 'Actief',

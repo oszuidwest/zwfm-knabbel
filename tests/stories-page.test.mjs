@@ -112,6 +112,7 @@ test('forms and filters list every voice and station, not only the first page', 
   const lists = {
     'stories/new': ['voices'],
     'stories/[id=id]/edit': ['voices'],
+    'stories/session': ['voices'],
     'bulletins/new': ['stations'],
     bulletins: ['stations'],
     'voices/[id=id]/edit': ['stations', 'stationVoices'],
