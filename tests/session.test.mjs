@@ -39,6 +39,19 @@ test('the queue reads breaking news first, then the own voice, then oldest start
   )
 })
 
+test('the queue asks for every story a voice has not recorded that has not ended, also later ones', () => {
+  assert.deepEqual(queue.queueFilter(3, '2026-12-18', { otherVoices: true }), {
+    needs_recording_by: 3,
+    status: { in: 'draft,active' },
+    end_date: { gte: '2026-12-18' },
+  })
+  assert.equal(
+    queue.queueFilter(3, '2026-12-18', { otherVoices: false }).voice_id,
+    3,
+    "without a station that reads in one voice, only the voice's own stories"
+  )
+})
+
 test('a session reads with the account voice, never an AI voice', () => {
   const voices = [
     { id: 1, name: 'Anna' },

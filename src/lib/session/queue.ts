@@ -1,3 +1,4 @@
+import type { StoryFilters } from '#lib/api/stories.js'
 import type { Session, Story, Voice } from '#lib/types/index.js'
 
 /** Voices a person can record for: an AI voice gets its audio generated instead. */
@@ -30,6 +31,24 @@ export function becomesStoryAudio(
   voiceId: number
 ): boolean {
   return story.voice_id === voiceId || !story.audio_file || story.voice_id == null
+}
+
+/**
+ * The stories a voice still has to record: not expired, so a newsreader can
+ * also read ahead the stories that start later. Other voices' stories only
+ * matter to a station that reads in one voice.
+ */
+export function queueFilter(
+  voiceId: number,
+  today: string,
+  { otherVoices }: { otherVoices: boolean }
+): NonNullable<StoryFilters['filter']> {
+  return {
+    needs_recording_by: voiceId,
+    status: { in: 'draft,active' },
+    end_date: { gte: today },
+    ...(otherVoices ? {} : { voice_id: voiceId }),
+  }
 }
 
 /**
