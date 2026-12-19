@@ -9,6 +9,7 @@
   import { resolveInternalHref } from '#lib/utils/routes.js'
   import { TextInput, NumberInput, FormActions, PageHeader } from '#lib/components/ui/index.js'
   import type { Station } from '#lib/types/index.js'
+  import VoiceRoster from './VoiceRoster.svelte'
 
   interface Props {
     /** The station to edit; without it the form creates a new one. */
@@ -23,6 +24,7 @@
       name: station?.name ?? '',
       max_stories_per_block: station?.max_stories_per_block ?? 4,
       pause_seconds: station?.pause_seconds ?? 1,
+      mix_voices: station?.mix_voices ?? true,
     }
   }
 
@@ -42,13 +44,17 @@
     }
     errors = {}
 
+    // Sent only when changed, which a Babbel without mix_voices accepts too; left out, an
+    // update keeps the stored value and a new station mixes.
+    const { mix_voices, ...unchanged } = form
+    const body = mix_voices === (station?.mix_voices ?? true) ? unchanged : form
     submitting = true
     try {
       if (station) {
-        await putStationsId({ path: { id: station.id }, body: form })
+        await putStationsId({ path: { id: station.id }, body })
         toast.success('Zender bijgewerkt')
       } else {
-        await postStations({ body: form })
+        await postStations({ body })
         toast.success('Zender aangemaakt')
       }
       await goto(resolveInternalHref('/stations'))
@@ -107,6 +113,27 @@
           />
         </div>
 
+        {#if auth.multiVoice}
+          <label class="flex items-start gap-3">
+            <input
+              type="checkbox"
+              class="toggle mt-0.5"
+              bind:checked={form.mix_voices}
+              disabled={!canWrite}
+            />
+            <span>
+              <span class="font-medium">Stemmen mengen in één bulletin</span>
+              <span class="block text-sm text-base-content/60">
+                Aan: elk bericht klinkt in de stem waarin het is ingesproken. Uit: één stem per dag
+                leest het hele bulletin, met alleen de berichten die die stem heeft ingesproken.
+                {station
+                  ? 'Welke stem dat is, staat in het stemrooster hieronder.'
+                  : 'Het stemrooster stel je in nadat de zender is aangemaakt.'}
+              </span>
+            </span>
+          </label>
+        {/if}
+
         <FormActions
           cancelHref="/stations"
           {submitting}
@@ -115,4 +142,11 @@
       </form>
     </div>
   </div>
+
+  {#if station && auth.multiVoice}
+    <VoiceRoster
+      stationId={station.id}
+      {canWrite}
+    />
+  {/if}
 </div>

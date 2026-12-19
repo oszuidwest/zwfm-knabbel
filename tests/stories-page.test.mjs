@@ -130,3 +130,18 @@ test('forms and filters list every voice and station, not only the first page', 
     }
   }
 })
+
+test('a recording session reads with the voice linked since the app loaded', async () => {
+  const { load } = await server.ssrLoadModule('/src/routes/stories/session/+page.ts')
+  const user = { voice_id: null, permissions: { stories: ['read', 'write'] } }
+  const answer = account => async request =>
+    new URL(request.url).pathname.endsWith('/sessions/current')
+      ? account
+      : Response.json({ data: [], total: 0 })
+  const loadWith = fetch => load({ parent: async () => ({ user }), fetch })
+
+  const linked = await loadWith(answer(Response.json({ ...user, voice_id: 2 })))
+  assert.equal(linked.account.voice_id, 2)
+  const failed = await loadWith(answer(Response.json({}, { status: 500 })))
+  assert.equal(failed.account, user, 'without an answer, the session of the app')
+})

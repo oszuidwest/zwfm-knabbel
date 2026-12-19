@@ -24,22 +24,53 @@ function story(id, fields = {}) {
   }
 }
 
-test("the queue holds the voice's stories without audio, breaking first, then oldest start", () => {
+test('the queue reads breaking news first, then the own voice, then oldest start', () => {
   const stories = [
     story(1, { start_date: '2026-12-15' }),
     story(2, { start_date: '2026-12-13' }),
     story(3, { is_breaking: true, start_date: '2026-12-16' }),
-    story(4, { voice_id: 9 }),
-    story(5, { audio_file: 'story_5.wav' }),
-    story(6, { deleted_at: '2026-12-12T10:00:00Z' }),
-    story(7, { status: 'expired' }),
-    story(8, { end_date: '2026-12-13' }),
-    story(9, { start_date: '2026-12-13' }),
+    story(4, { voice_id: 9, start_date: '2026-12-12' }),
+    story(5, { voice_id: 9, is_breaking: true }),
+    story(6, { start_date: '2026-12-13' }),
   ]
   assert.deepEqual(
-    queue.buildQueue(stories, 3, '2026-12-14').map(s => s.id),
-    [3, 2, 9, 1]
+    queue.buildQueue(stories, 3).map(s => s.id),
+    [3, 5, 2, 6, 1, 4]
   )
+})
+
+test('the queue asks for every story a voice has not recorded that has not ended, also later ones', () => {
+  assert.deepEqual(queue.queueFilter(3, '2026-12-18', { otherVoices: true }), {
+    needs_recording_by: 3,
+    status: { in: 'draft,active' },
+    end_date: { gte: '2026-12-18' },
+  })
+  assert.equal(
+    queue.queueFilter(3, '2026-12-18', { otherVoices: false }).voice_id,
+    3,
+    "without a station that reads in one voice, only the voice's own stories"
+  )
+})
+
+test('a session reads with the account voice, never an AI voice', () => {
+  const voices = [
+    { id: 1, name: 'Anna' },
+    { id: 2, name: 'Robot', elevenlabs_voice_id: 'abc' },
+  ]
+  assert.deepEqual(queue.sessionVoice({ voice_id: 1 }, voices), { voice: voices[0], problem: '' })
+  assert.equal(queue.sessionVoice({ voice_id: 2 }, voices).voice, undefined)
+  assert.match(
+    queue.sessionVoice({ voice_id: null }, voices).problem,
+    /niet aan een stem gekoppeld/
+  )
+  assert.match(queue.sessionVoice({ voice_id: 2 }, voices).problem, /AI-stem/)
+})
+
+test("a take becomes the story audio for the story's own voice or a story without audio", () => {
+  assert.equal(queue.becomesStoryAudio({ voice_id: 3, audio_file: 'a.wav' }, 3), true)
+  assert.equal(queue.becomesStoryAudio({ voice_id: 9, audio_file: '' }, 3), true)
+  assert.equal(queue.becomesStoryAudio({ voice_id: null, audio_file: 'a.wav' }, 3), true)
+  assert.equal(queue.becomesStoryAudio({ voice_id: 9, audio_file: 'a.wav' }, 3), false)
 })
 
 test('AI voices are not offered for recording', () => {

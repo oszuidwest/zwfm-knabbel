@@ -27,6 +27,9 @@ import type {
   DeleteStationVoicesIdResponses,
   DeleteStoriesIdData,
   DeleteStoriesIdErrors,
+  DeleteStoriesIdRecordingsVoiceIdData,
+  DeleteStoriesIdRecordingsVoiceIdErrors,
+  DeleteStoriesIdRecordingsVoiceIdResponses,
   DeleteStoriesIdResponses,
   DeleteUsersIdData,
   DeleteUsersIdErrors,
@@ -85,6 +88,9 @@ import type {
   GetStationsIdData,
   GetStationsIdErrors,
   GetStationsIdResponses,
+  GetStationsIdVoiceRosterData,
+  GetStationsIdVoiceRosterErrors,
+  GetStationsIdVoiceRosterResponses,
   GetStationsResponses,
   GetStationVoicesData,
   GetStationVoicesErrors,
@@ -111,6 +117,12 @@ import type {
   GetStoriesIdBulletinsResponses,
   GetStoriesIdData,
   GetStoriesIdErrors,
+  GetStoriesIdRecordingsData,
+  GetStoriesIdRecordingsErrors,
+  GetStoriesIdRecordingsResponses,
+  GetStoriesIdRecordingsVoiceIdAudioData,
+  GetStoriesIdRecordingsVoiceIdAudioErrors,
+  GetStoriesIdRecordingsVoiceIdAudioResponses,
   GetStoriesIdResponses,
   GetStoriesResponses,
   GetUsersData,
@@ -160,6 +172,9 @@ import type {
   PostStoriesIdAudioData,
   PostStoriesIdAudioErrors,
   PostStoriesIdAudioResponses,
+  PostStoriesIdRecordingsVoiceIdData,
+  PostStoriesIdRecordingsVoiceIdErrors,
+  PostStoriesIdRecordingsVoiceIdResponses,
   PostStoriesIdTtsData,
   PostStoriesIdTtsErrors,
   PostStoriesIdTtsResponses,
@@ -176,6 +191,9 @@ import type {
   PutStationsIdData,
   PutStationsIdErrors,
   PutStationsIdResponses,
+  PutStationsIdVoiceRosterData,
+  PutStationsIdVoiceRosterErrors,
+  PutStationsIdVoiceRosterResponses,
   PutStationVoicesIdData,
   PutStationVoicesIdErrors,
   PutStationVoicesIdResponses,
@@ -481,6 +499,63 @@ export const putStationsId = <ThrowOnError extends boolean = true>(
   )
 
 /**
+ * Get the station's voice roster
+ *
+ * Returns which voice reads the station's bulletins per weekday. The
+ * roster applies when the station's `mix_voices` is false.
+ *
+ */
+export const getStationsIdVoiceRoster = <ThrowOnError extends boolean = true>(
+  options: Options<GetStationsIdVoiceRosterData, ThrowOnError>
+): RequestResult<
+  GetStationsIdVoiceRosterResponses,
+  GetStationsIdVoiceRosterErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).get<
+    GetStationsIdVoiceRosterResponses,
+    GetStationsIdVoiceRosterErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    url: '/api/v1/stations/{id}/voice-roster',
+    ...options,
+  })
+
+/**
+ * Replace the station's voice roster
+ *
+ * Replaces the roster whole and returns it as `GET` does. Every voice
+ * must be linked to the station; while the roster names a voice, its
+ * station-voice cannot be deleted.
+ *
+ */
+export const putStationsIdVoiceRoster = <ThrowOnError extends boolean = true>(
+  options: Options<PutStationsIdVoiceRosterData, ThrowOnError>
+): RequestResult<
+  PutStationsIdVoiceRosterResponses,
+  PutStationsIdVoiceRosterErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).put<
+    PutStationsIdVoiceRosterResponses,
+    PutStationsIdVoiceRosterErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    url: '/api/v1/stations/{id}/voice-roster',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
  * List all voices
  *
  * Returns a paginated list of newsreader voices with modern query parameter support.
@@ -734,6 +809,8 @@ export const getStoriesIdAudio = <ThrowOnError extends boolean = true>(
  *
  * Upload audio file for a story. Accepts WAV, MP3, M4A, AAC, OGG, FLAC, and Opus files.
  * Audio duration is automatically calculated and stored.
+ * Story audio in a voice replaces that voice's separate recording, if
+ * it has one (see `GET /stories/{id}/recordings`).
  *
  * Errors:
  * - 400: the body is not valid multipart form data (`request`, `invalid_format`).
@@ -771,12 +848,158 @@ export const postStoriesIdAudio = <ThrowOnError extends boolean = true>(
   })
 
 /**
+ * List the recordings of a story
+ *
+ * Lists every voice's recording of a story. Several newsreaders can each
+ * record the same story; a bulletin of a station that keeps each
+ * bulletin to one voice plays the recordings of that voice (see
+ * `mix_voices` on the station).
+ *
+ * The story audio is the recording of the story's own voice
+ * (`voice_id` on the story). It comes first, with
+ * `is_story_voice: true`. The recordings of other voices follow,
+ * ordered by voice ID.
+ *
+ */
+export const getStoriesIdRecordings = <ThrowOnError extends boolean = true>(
+  options: Options<GetStoriesIdRecordingsData, ThrowOnError>
+): RequestResult<
+  GetStoriesIdRecordingsResponses,
+  GetStoriesIdRecordingsErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).get<
+    GetStoriesIdRecordingsResponses,
+    GetStoriesIdRecordingsErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    url: '/api/v1/stories/{id}/recordings',
+    ...options,
+  })
+
+/**
+ * Delete a voice's recording of a story
+ *
+ * Removes the recording of a story by a voice other than the story's own
+ * voice. The story audio, the recording of the story's own voice, cannot
+ * be removed here (409 `story.voice_recording`).
+ *
+ */
+export const deleteStoriesIdRecordingsVoiceId = <ThrowOnError extends boolean = true>(
+  options: Options<DeleteStoriesIdRecordingsVoiceIdData, ThrowOnError>
+): RequestResult<
+  DeleteStoriesIdRecordingsVoiceIdResponses,
+  DeleteStoriesIdRecordingsVoiceIdErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).delete<
+    DeleteStoriesIdRecordingsVoiceIdResponses,
+    DeleteStoriesIdRecordingsVoiceIdErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    url: '/api/v1/stories/{id}/recordings/{voice_id}',
+    ...options,
+  })
+
+/**
+ * Upload a voice's recording of a story
+ *
+ * Uploads a voice's recording of a story. Audio is processed like story
+ * audio: accepted formats, silence trimming and loudness normalization
+ * are the same.
+ *
+ * A take of the story's own voice, a take of a story without audio and
+ * a take of a story whose audio has no voice become the story audio, in
+ * this voice, as `POST /stories/{id}/audio?voice_id=` does. Any other
+ * take is the voice's own recording, which leaves the story audio alone;
+ * uploading again replaces it. Babbel decides which of the two a take is
+ * when it publishes the take, with the story locked, so a take always
+ * lands with the voice in the path. Clients that work with several
+ * voices upload here, naming the voice that recorded the take.
+ *
+ * Errors:
+ * - 400: the body is not valid multipart form data (`request`, `invalid_format`).
+ * - 404: the story or the voice does not exist.
+ * - 408: the upload did not complete within the time limit.
+ * - 410: the story is deleted.
+ * - 413: the file is larger than 100 MB.
+ * - 422: the `audio` file is missing (`required`), has an unsupported
+ * extension (`unsupported`), cannot be decoded as audio
+ * (`undecodable_audio`), or is silent, below -50 LUFS, or shorter
+ * than 100 ms after silence trimming (`silent_audio`). An existing
+ * recording is kept.
+ * - 500: the server could not store or process the file.
+ * - 504: the database did not save the upload in time. The new audio
+ * may already be live; upload it again to record it.
+ *
+ */
+export const postStoriesIdRecordingsVoiceId = <ThrowOnError extends boolean = true>(
+  options: Options<PostStoriesIdRecordingsVoiceIdData, ThrowOnError>
+): RequestResult<
+  PostStoriesIdRecordingsVoiceIdResponses,
+  PostStoriesIdRecordingsVoiceIdErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).post<
+    PostStoriesIdRecordingsVoiceIdResponses,
+    PostStoriesIdRecordingsVoiceIdErrors,
+    ThrowOnError,
+    'data'
+  >({
+    ...formDataBodySerializer,
+    responseStyle: 'data',
+    url: '/api/v1/stories/{id}/recordings/{voice_id}',
+    ...options,
+    headers: {
+      'Content-Type': null,
+      ...options.headers,
+    },
+  })
+
+/**
+ * Download a voice's recording of a story
+ *
+ * Streams the processed WAV file of a voice's recording, with the same
+ * byte-range and conditional request support as
+ * `GET /stories/{id}/audio`, which it serves for the story's own voice.
+ * Recordings of a deleted story stay downloadable.
+ *
+ */
+export const getStoriesIdRecordingsVoiceIdAudio = <ThrowOnError extends boolean = true>(
+  options: Options<GetStoriesIdRecordingsVoiceIdAudioData, ThrowOnError>
+): RequestResult<
+  GetStoriesIdRecordingsVoiceIdAudioResponses,
+  GetStoriesIdRecordingsVoiceIdAudioErrors,
+  ThrowOnError,
+  'data'
+> =>
+  (options.client ?? client).get<
+    GetStoriesIdRecordingsVoiceIdAudioResponses,
+    GetStoriesIdRecordingsVoiceIdAudioErrors,
+    ThrowOnError,
+    'data'
+  >({
+    responseStyle: 'data',
+    url: '/api/v1/stories/{id}/recordings/{voice_id}/audio',
+    ...options,
+  })
+
+/**
  * Generate story audio via text-to-speech
  *
  * Generates audio for a story using the ElevenLabs text-to-speech API.
  * The generated audio is stored as the story audio. If the story already has audio,
  * the request fails unless `force=true` is provided, in which case the existing
  * story audio is replaced.
+ * Story audio in a voice replaces that voice's separate recording, if
+ * it has one (see `GET /stories/{id}/recordings`).
  *
  * TTS request options are read from the global settings row exposed at
  * `GET/PATCH /api/v1/settings/tts`. The API key remains environment configuration,
@@ -1194,7 +1417,8 @@ export const patchUsersId = <ThrowOnError extends boolean = true>(
  *
  * Update user information. All fields are optional - only provided fields will be updated.
  * Can also suspend/restore users by setting the suspended field to true/false.
- * An empty body or a body with only null values fails with 422
+ * An empty object or one with only null values fails unless it includes
+ * `voice_id`. Setting `voice_id` to null unlinks the voice. Empty updates return 422
  * (`request`, `empty_update`). A present empty string is validated like
  * any other value: `full_name: ""` fails as `blank`, `role: ""` as
  * `invalid_choice` and `password: ""` as `too_short`.
