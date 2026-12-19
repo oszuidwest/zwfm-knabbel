@@ -1,5 +1,5 @@
 import { patchStoriesId, postStoriesIdAudio, putStoriesId } from './generated/sdk.gen'
-import type { GetStoriesData, PostStoriesData, StoryUpdate } from './generated/types.gen'
+import type { GetStoriesData, PostStoriesData, Story, StoryUpdate } from './generated/types.gen'
 import { ApiError, getUploadFailure } from './client'
 import type { StoryFormData } from '#lib/schemas/story.js'
 import { toast } from '#lib/stores/toast.js'
@@ -21,8 +21,8 @@ export const toStoryApiFormat = (data: StoryFormData): StoryCreateInput => ({
 })
 
 // Babbel releases up to v1.4.0 have no story revision, so the generated Story type lacks it.
-export const revisionOf = (story: object): number | undefined =>
-  (story as { revision?: number }).revision
+export const revisionOf = (story: Story & { revision?: number }): number | undefined =>
+  story.revision
 
 /** Babbel answers 412 when the story changed since the revision a write sent. */
 export const isStoryModified = (err: unknown): boolean =>
