@@ -8,7 +8,14 @@ const { Recorder } = await server.ssrLoadModule('/src/lib/audio/recorder.ts')
 
 const never = () => new Promise(() => {})
 
-function fakeBrowser({ secure = true, sampleRate = 48000, context = {}, flushSamples } = {}) {
+// answerFlush schedules the worklet's answer to a flush; a test can hold it back.
+function fakeBrowser({
+  secure = true,
+  sampleRate = 48000,
+  context = {},
+  flushSamples,
+  answerFlush = queueMicrotask,
+} = {}) {
   const calls = { constraints: [], stoppedTracks: 0, closedContexts: 0, contexts: 0, flushes: 0 }
   let port = null
 
@@ -53,7 +60,7 @@ function fakeBrowser({ secure = true, sampleRate = 48000, context = {}, flushSam
         postMessage(message) {
           if (message.type !== 'flush') return
           calls.flushes++
-          queueMicrotask(() => {
+          answerFlush(() => {
             if (flushSamples) send(flushSamples, 0.1)
             flushSamples = undefined
             port.onmessage?.({ data: { type: 'flushed' } })
@@ -263,4 +270,27 @@ test('counts down with the meter live, keeps nothing before zero, and stopping c
   await again
   assert.equal(recorder.state, 'idle')
   assert.equal(calls.stoppedTracks, 2)
+})
+
+test('a countdown flush that answers too late fails the start, so its audio stays out', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let answer
+  const { env, calls } = fakeBrowser({ flushSamples: [0.5], answerFlush: a => (answer = a) })
+  env.delay = timers.setTimeout
+  const recorder = new Recorder(env)
+
+  const starting = recorder.start(undefined, 1)
+  await timers.setImmediate()
+  t.mock.timers.tick(1000)
+  await timers.setImmediate()
+  assert.equal(calls.flushes, 1)
+  t.mock.timers.tick(1000)
+  await starting
+  // The countdown batch and 'flushed' only arrive now, after the flush timed out.
+  answer()
+
+  assert.equal(recorder.state, 'error')
+  assert.match(recorder.error, /Probeer het opnieuw/)
+  assert.equal(recorder.elapsedSeconds, 0)
+  assert.equal(calls.stoppedTracks, 1, 'the microphone is released')
 })
