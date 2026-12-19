@@ -71,12 +71,14 @@ function fakeBrowser({ secure = true, sampleRate = 48000, context = {}, flushSam
   const send = (samples, peak = 0.5) =>
     port.onmessage?.({ data: { type: 'samples', samples: new Float32Array(samples), peak } })
 
-  return { env, calls, send, makeStream, unplug: () => latestTrack.onended() }
+  // hold sets the samples the worklet hands over on its next flush.
+  const hold = samples => (flushSamples = samples)
+  return { env, calls, send, hold, makeStream, unplug: () => latestTrack.onended() }
 }
 
 test('records with the browser voice processing off and makes a WAV take', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 14, 9, 5, 7) })
-  const { env, calls, send } = fakeBrowser({ flushSamples: new Float32Array(50) })
+  const { env, calls, send, hold } = fakeBrowser()
   let meter
   const recorder = new Recorder(env, peak => (meter = peak))
 
@@ -93,11 +95,12 @@ test('records with the browser voice processing off and makes a WAV take', async
   assert.equal(recorder.elapsedSeconds, 1)
   assert.equal(meter, 0.2)
 
+  hold(new Float32Array(50))
   await recorder.stop()
   assert.equal(recorder.state, 'recorded')
   assert.equal(recorder.take.name, 'opname-20261214-090507.wav')
   assert.equal(recorder.take.type, 'audio/wav')
-  assert.equal(calls.flushes, 1)
+  assert.equal(calls.flushes, 2, 'one flush before the take, one to end it')
   assert.equal(recorder.take.size, 44 + 48_050 * 2)
   const pcm = new DataView(await recorder.take.arrayBuffer())
   assert.deepEqual([pcm.getInt16(44, true), pcm.getInt16(44 + 48_000, true)], [3277, -3277])
@@ -310,11 +313,11 @@ test('an open microphone starts a take at once and moves the meter in between', 
   assert.equal(calls.stoppedTracks, 0)
 
   const retake = recorder.start()
-  assert.equal(recorder.state, 'recording')
   assert.equal(recorder.take, null)
   assert.equal(recorder.elapsedSeconds, 0)
   assert.equal(recorder.peakLevel, 0)
   await retake
+  assert.equal(recorder.state, 'recording')
   send([0.2])
   await recorder.stop()
   assert.equal(calls.contexts, 1)
@@ -397,4 +400,18 @@ test('the clip indicator holds for a moment after full scale', () => {
   assert.equal(meter.clipping(1100), true)
   assert.equal(meter.clipping(2500), true, 'held')
   assert.equal(meter.clipping(2700), false, 'then released')
+})
+
+test('sound the worklet holds from between takes stays out of the next take', async () => {
+  // The fake worklet hands over these samples on the first flush, as a real one
+  // hands over its partly filled batch.
+  const { env, send } = fakeBrowser({ sampleRate: 1000, flushSamples: new Float32Array(30) })
+  const recorder = new Recorder(env)
+  await recorder.open()
+
+  await recorder.start()
+  assert.equal(recorder.state, 'recording')
+  send(new Array(100).fill(0.2))
+  await recorder.stop()
+  assert.equal(recorder.take.size, 44 + 100 * 2)
 })

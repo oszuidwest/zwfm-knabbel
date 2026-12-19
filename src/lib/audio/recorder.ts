@@ -210,8 +210,10 @@ export class Recorder {
       await this.#env.delay(1000)
       if (!current()) return
     }
-    // The last countdown batch is still in the worklet; flushed now, it is left out.
-    if (countdown) await this.#flush()
+    // The worklet still holds up to one batch from before the take (the countdown,
+    // or the open microphone between takes); flushed now, it is left out.
+    if (!countdown) this.#set('starting')
+    await this.#flush()
     if (!current()) return
     this.#set('recording')
   }
