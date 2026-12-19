@@ -169,8 +169,13 @@
 
   async function uploadTake(file: File): Promise<void> {
     const voiceId = Number(form.voice_id)
-    await saveTake(file, { id: story.id, title: form.title, hasAudio: !!currentAudioUrl, voiceId })
-    revision = revisionAfterAudio(revision)
+    const answer = await saveTake(file, {
+      id: story.id,
+      title: form.title,
+      hasAudio: !!currentAudioUrl,
+      voiceId,
+    })
+    revision = revisionAfterAudio(revision, answer)
     currentAudioUrl = cacheBust(getMediaUrl(data.story.audio_url))
     toast.success('Opname opgeslagen')
   }
@@ -192,11 +197,11 @@
     try {
       const { voice_id, ...body } = toStoryApiFormat(result.data)
       revision = await updateStory(story.id, body, revision)
-      await postStoriesIdTts({
+      const answer = await postStoriesIdTts({
         path,
         query: { force: !!currentAudioUrl, voice_id: voice_id ?? undefined },
       })
-      revision = revisionAfterAudio(revision)
+      revision = revisionAfterAudio(revision, answer)
 
       currentAudioUrl = cacheBust(getMediaUrl(data.story.audio_url))
       toast.success('Audio gegenereerd')
