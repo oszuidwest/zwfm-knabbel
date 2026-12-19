@@ -15,7 +15,7 @@
   } from '#lib/api/generated/sdk.gen.js'
   import {
     isStoryModified,
-    revisionAfter,
+    revisionAfterAudio,
     revisionOf,
     saveTake,
     toStoryApiFormat,
@@ -169,9 +169,8 @@
 
   async function uploadTake(file: File): Promise<void> {
     const voiceId = Number(form.voice_id)
-    revision = await revisionAfter(story.id, revision, () =>
-      saveTake(file, { id: story.id, title: form.title, hasAudio: !!currentAudioUrl, voiceId })
-    )
+    await saveTake(file, { id: story.id, title: form.title, hasAudio: !!currentAudioUrl, voiceId })
+    revision = revisionAfterAudio(revision)
     currentAudioUrl = cacheBust(getMediaUrl(data.story.audio_url))
     toast.success('Opname opgeslagen')
   }
@@ -193,12 +192,11 @@
     try {
       const { voice_id, ...body } = toStoryApiFormat(result.data)
       revision = await updateStory(story.id, body, revision)
-      revision = await revisionAfter(story.id, revision, () =>
-        postStoriesIdTts({
-          path,
-          query: { force: !!currentAudioUrl, voice_id: voice_id ?? undefined },
-        })
-      )
+      await postStoriesIdTts({
+        path,
+        query: { force: !!currentAudioUrl, voice_id: voice_id ?? undefined },
+      })
+      revision = revisionAfterAudio(revision)
 
       currentAudioUrl = cacheBust(getMediaUrl(data.story.audio_url))
       toast.success('Audio gegenereerd')

@@ -1,4 +1,4 @@
-import { getStoriesId, patchStoriesId, postStoriesIdAudio, putStoriesId } from './generated/sdk.gen'
+import { patchStoriesId, postStoriesIdAudio, putStoriesId } from './generated/sdk.gen'
 import type { GetStoriesData, PostStoriesData, StoryUpdate } from './generated/types.gen'
 import { ApiError, getUploadFailure } from './client'
 import type { StoryFormData } from '#lib/schemas/story.js'
@@ -42,20 +42,11 @@ export async function updateStory(
 }
 
 /**
- * Runs an audio upload or TTS, which raise the revision by one without returning it,
- * and returns the revision to save with next. A larger rise means the story also
- * changed elsewhere, so the old revision stays and the next save stops.
+ * Audio uploads and TTS raise the revision by one without returning it. A change made
+ * elsewhere keeps Babbel ahead of this count, so the next save still stops.
  */
-export async function revisionAfter(
-  id: number,
-  revision: number | undefined,
-  write: () => Promise<unknown>
-): Promise<number | undefined> {
-  await write()
-  if (revision === undefined) return undefined
-  const after = await getStoriesId({ path: { id } }).then(revisionOf, () => undefined)
-  return after === revision + 1 ? after : revision
-}
+export const revisionAfterAudio = (revision: number | undefined): number | undefined =>
+  revision === undefined ? undefined : revision + 1
 
 /** Babbel restores and sets a draft status in one transaction, so a draft never airs. */
 export const restoreStory = (id: number, asDraft: boolean) =>
