@@ -2,6 +2,7 @@
   import type { StoryFormData } from '#lib/schemas/story.js'
   import { toSelectOptions } from '#lib/utils/form.js'
   import { noVoiceUploadHint, statusOptions } from '#lib/utils/labels.js'
+  import { confirmLeave } from '#lib/utils/routes.js'
   import AudioRecorder from '#lib/components/ui/AudioRecorder.svelte'
   import { AUDIO_ACCEPT } from '#lib/audio/upload.js'
   import {
@@ -69,6 +70,9 @@
     form.voice_id = value ?? ''
     if (!form.voice_id || selectedVoice?.elevenlabs_voice_id) replaceAudio(null)
   }
+
+  // A take or a picked file is only uploaded on save. While recording, the recorder asks instead.
+  confirmLeave('De audio is nog niet opgeslagen. Pagina verlaten?', () => !!audioFile && !recording)
 </script>
 
 <TextInput
