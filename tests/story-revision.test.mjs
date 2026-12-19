@@ -6,36 +6,35 @@ const server = await createTestServer()
 const stories = await server.ssrLoadModule('/src/lib/api/stories.ts')
 const { client } = await server.ssrLoadModule('/src/lib/api/generated/client.gen.ts')
 
-/** Answers each request with the next response and records the requests. */
-function mockApi(...responses) {
+function mockApi(response) {
   const requests = []
   client.setConfig({
     baseUrl: 'https://api.example.test',
     fetch: async request => {
       requests.push(request)
-      return responses.shift()()
+      return response
     },
   })
   return requests
 }
 
-const story = revision => () => Response.json({ id: 1, title: 'Titel', revision })
-
 test('a save sends the revision it read and returns the new one', async () => {
-  const requests = mockApi(story(8))
+  const requests = mockApi(Response.json({ id: 1, title: 'Titel', revision: 8 }))
   assert.equal(await stories.updateStory(1, { text: 'Nieuw' }, 7), 8)
+  assert.equal(requests.length, 1)
   assert.equal(requests[0].method, 'PUT')
   assert.equal(requests[0].headers.get('If-Match'), '"7"')
 })
 
 test('a Babbel without story revisions gets an unconditional save', async () => {
-  const requests = mockApi(() => Response.json({ id: 1, title: 'Titel' }))
+  const requests = mockApi(Response.json({ id: 1, title: 'Titel' }))
   assert.equal(await stories.updateStory(1, { text: 'Nieuw' }, undefined), undefined)
+  assert.equal(requests.length, 1)
   assert.equal(requests[0].headers.has('If-Match'), false)
 })
 
 test('a save refused over a newer revision is told apart from other errors', async () => {
-  const refusal = (status, code) => () =>
+  const refusal = (status, code) =>
     Response.json(
       { status, code },
       { status, headers: { 'Content-Type': 'application/problem+json' } }
