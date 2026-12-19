@@ -131,6 +131,8 @@
           }
           return
         }
+        // Uploaded, so leaving no longer asks.
+        audioFile = null
       }
 
       toast.success('Bericht bijgewerkt')
