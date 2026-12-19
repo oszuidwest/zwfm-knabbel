@@ -42,36 +42,35 @@ test('a save refused over a newer revision is told apart from other errors', asy
     )
 
   mockApi(refusal(412, 'story.modified'))
-  const modified = await stories.updateStory(1, { text: 'Nieuw' }, 7).catch(err => err)
-  assert.equal(stories.isStoryModified(modified), true)
+  await assert.rejects(stories.updateStory(1, { text: 'Nieuw' }, 7), stories.isStoryModified)
 
   mockApi(refusal(409, 'story.voice_locked'))
-  const conflict = await stories.updateStory(1, { voice_id: 4 }, 7).catch(err => err)
-  assert.equal(stories.isStoryModified(conflict), false)
+  await assert.rejects(
+    stories.updateStory(1, { voice_id: 4 }, 7),
+    err => !stories.isStoryModified(err)
+  )
 })
 
-test('own audio moves the revision on only while the story did not change elsewhere', async () => {
+test('own audio moves the revision on only when nothing else changed the story', async () => {
   const steps = []
   const write = async () => steps.push('write')
-  const reads = (...revisions) =>
-    mockApi(
-      ...revisions.map(revision => () => {
-        steps.push('read')
-        return revision ? story(revision)() : new Response(null, { status: 503 })
-      })
-    )
+  const read = revision =>
+    mockApi(() => {
+      steps.push('read')
+      return revision ? story(revision)() : new Response(null, { status: 503 })
+    })
 
-  reads(7, 8)
+  read(8)
   assert.equal(await stories.revisionAfter(1, 7, write), 8)
-  assert.deepEqual(steps, ['read', 'write', 'read'])
+  assert.deepEqual(steps, ['write', 'read'])
 
-  reads(9, 10)
-  assert.equal(await stories.revisionAfter(1, 7, write), 7, 'changed before our audio')
+  read(9)
+  assert.equal(await stories.revisionAfter(1, 7, write), 7, 'changed elsewhere as well')
 
-  reads(7, null)
-  assert.equal(await stories.revisionAfter(1, 7, write), 7, 'failed read after our audio')
+  read(null)
+  assert.equal(await stories.revisionAfter(1, 7, write), 7, 'failed read')
 
   steps.length = 0
   assert.equal(await stories.revisionAfter(1, undefined, write), undefined)
-  assert.deepEqual(steps, ['write'], 'no reads against a Babbel without revisions')
+  assert.deepEqual(steps, ['write'], 'no read against a Babbel without revisions')
 })

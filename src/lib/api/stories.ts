@@ -29,7 +29,7 @@ export const isStoryModified = (err: unknown): boolean =>
   err instanceof ApiError && err.status === 412
 
 /**
- * Saves the story only while it still has revision, and returns its new revision.
+ * Saves the story only while it still has this revision, and returns its new revision.
  * Without a revision, from a Babbel before story revisions, the write is unconditional.
  */
 export async function updateStory(
@@ -42,23 +42,19 @@ export async function updateStory(
 }
 
 /**
- * Runs an audio upload or TTS, which raise the revision without returning it, and
- * returns the revision to save with next. The new one is taken only when the story
- * still had ours before the write, so a change made elsewhere still stops that save.
+ * Runs an audio upload or TTS, which raise the revision by one without returning it,
+ * and returns the revision to save with next. A larger rise means the story also
+ * changed elsewhere, so the old revision stays and the next save stops.
  */
 export async function revisionAfter(
   id: number,
   revision: number | undefined,
   write: () => Promise<unknown>
 ): Promise<number | undefined> {
-  if (revision === undefined) {
-    await write()
-    return undefined
-  }
-  const read = () => getStoriesId({ path: { id } }).then(revisionOf, () => undefined)
-  const before = await read()
   await write()
-  return before === revision ? ((await read()) ?? revision) : revision
+  if (revision === undefined) return undefined
+  const after = await getStoriesId({ path: { id } }).then(revisionOf, () => undefined)
+  return after === revision + 1 ? after : revision
 }
 
 /** Babbel restores and sets a draft status in one transaction, so a draft never airs. */

@@ -103,6 +103,15 @@
     }
   }
 
+  function writeFailed(err: unknown, message: string): void {
+    if (isStoryModified(err)) {
+      modified = true
+      return
+    }
+    errors = getFieldErrors(err)
+    notifyMutationError(err, message)
+  }
+
   async function handleSubmit(e: Event): Promise<void> {
     e.preventDefault()
     if (!canWrite) return
@@ -145,12 +154,7 @@
       toast.success('Bericht bijgewerkt')
       await goto(resolveInternalHref('/stories'))
     } catch (err) {
-      if (isStoryModified(err)) {
-        modified = true
-        return
-      }
-      errors = getFieldErrors(err)
-      notifyMutationError(err, 'Bijwerken mislukt')
+      writeFailed(err, 'Bijwerken mislukt')
     } finally {
       submitting = false
     }
@@ -199,12 +203,7 @@
       currentAudioUrl = cacheBust(getMediaUrl(data.story.audio_url))
       toast.success('Audio gegenereerd')
     } catch (err) {
-      if (isStoryModified(err)) {
-        modified = true
-        return
-      }
-      errors = getFieldErrors(err)
-      notifyMutationError(err, 'Audio genereren mislukt')
+      writeFailed(err, 'Audio genereren mislukt')
     } finally {
       generating = false
     }
