@@ -290,7 +290,7 @@ test('a countdown flush that answers too late fails the start, so its audio stay
   answer()
 
   assert.equal(recorder.state, 'error')
-  assert.match(recorder.error, /Probeer het opnieuw/)
+  assert.match(recorder.error, /De opname kon niet worden gestart/)
   assert.equal(recorder.elapsedSeconds, 0)
   assert.equal(calls.stoppedTracks, 1, 'the microphone is released')
 })
