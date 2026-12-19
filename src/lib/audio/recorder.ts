@@ -145,7 +145,10 @@ export class Recorder {
         if (context !== this.#context) return
       }
       // The last countdown batch is still in the worklet; flushed now, it is left out.
-      if (countdown) await this.#flush()
+      // Without the answer it could still arrive once the take runs, so the start fails.
+      if (countdown && !(await this.#flush())) {
+        throw new StartError('De opname kon niet worden gestart. Probeer het opnieuw.')
+      }
       if (context !== this.#context) return
       this.#set('recording')
     } catch (err) {
@@ -192,13 +195,20 @@ export class Recorder {
     this.#chunks = []
   }
 
-  /** The worklet holds up to one batch; this has it sent before going on. */
-  async #flush(): Promise<void> {
-    if (!this.#worklet) return
-    const flushed = new Promise<void>(resolve => (this.#flushed = resolve))
+  /**
+   * The worklet holds up to one batch; this has it sent before going on.
+   * Resolves false when the worklet did not answer in time.
+   */
+  async #flush(): Promise<boolean> {
+    if (!this.#worklet) return false
+    const flushed = new Promise<boolean>(resolve => (this.#flushed = () => resolve(true)))
     this.#worklet.port.postMessage({ type: 'flush' })
-    await Promise.race([flushed, this.#env.delay(FLUSH_TIMEOUT_MS)])
+    const answered = await Promise.race([
+      flushed,
+      this.#env.delay(FLUSH_TIMEOUT_MS).then(() => false),
+    ])
     this.#flushed = null
+    return answered
   }
 
   #receive(message: WorkletMessage): void {
