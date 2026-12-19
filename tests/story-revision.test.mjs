@@ -51,26 +51,7 @@ test('a save refused over a newer revision is told apart from other errors', asy
   )
 })
 
-test('own audio moves the revision on only when nothing else changed the story', async () => {
-  const steps = []
-  const write = async () => steps.push('write')
-  const read = revision =>
-    mockApi(() => {
-      steps.push('read')
-      return revision ? story(revision)() : new Response(null, { status: 503 })
-    })
-
-  read(8)
-  assert.equal(await stories.revisionAfter(1, 7, write), 8)
-  assert.deepEqual(steps, ['write', 'read'])
-
-  read(9)
-  assert.equal(await stories.revisionAfter(1, 7, write), 7, 'changed elsewhere as well')
-
-  read(null)
-  assert.equal(await stories.revisionAfter(1, 7, write), 7, 'failed read')
-
-  steps.length = 0
-  assert.equal(await stories.revisionAfter(1, undefined, write), undefined)
-  assert.deepEqual(steps, ['write'], 'no read against a Babbel without revisions')
+test('own audio counts on the revision, without a request', () => {
+  assert.equal(stories.revisionAfterAudio(7), 8)
+  assert.equal(stories.revisionAfterAudio(undefined), undefined)
 })
