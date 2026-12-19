@@ -45,6 +45,7 @@
   import {
     becomesStoryAudio,
     buildQueue,
+    queueFilter,
     recordableVoices,
     sessionVoice,
   } from '#lib/session/queue.js'
@@ -207,23 +208,10 @@
     syncUploads()
     loading = true
     empty = false
-    const today = toLocalDateString()
     try {
+      const filter = queueFilter(chosen.id, toLocalDateString(), data)
       const candidates = await getAllPages(page =>
-        getStories({
-          query: {
-            ...page,
-            filter: {
-              needs_recording_by: chosen.id,
-              status: { in: 'draft,active' },
-              start_date: { lte: today },
-              end_date: { gte: today },
-              // Other voices' stories only matter to a station that reads in one voice.
-              ...(data.otherVoices ? {} : { voice_id: chosen.id }),
-            },
-            sort: 'start_date:asc,id:asc',
-          },
-        })
+        getStories({ query: { ...page, filter, sort: 'start_date:asc,id:asc' } })
       )
       stories = buildQueue(candidates, chosen.id)
       empty = stories.length === 0
