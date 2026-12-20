@@ -1,4 +1,3 @@
-import { beforeNavigate } from '$app/navigation'
 import { resolve } from '$app/paths'
 import { onMount } from 'svelte'
 
@@ -23,30 +22,23 @@ export function withSearchParams(url: string | URL, params: Record<string, strin
   return next
 }
 
-const logoutChecks = new Set<() => boolean>()
+const leaveChecks = new Set<{ question: string; isDirty: (to?: URL) => boolean }>()
 
 /**
- * Asks every mounted confirmLeave with unsaved work, since logout clears the
- * session (and with it the page) before it navigates. False when one says stay.
+ * Whether the user may leave: the first mounted form with unsaved work for the
+ * destination asks, so nested forms ask once. Logout passes no destination. An
+ * unload only gets false, since cancelling it makes the browser ask instead.
  */
-export function confirmLogout(): boolean {
-  return [...logoutChecks].every(check => check())
+export function canLeave(to?: URL, unloading = false): boolean {
+  const dirty = [...leaveChecks].find(check => check.isDirty(to))
+  return !dirty || (!unloading && confirm(dirty.question))
 }
 
-/**
- * Asks before leaving while isDirty holds for the destination. Cancelling an
- * unload ('leave') makes the browser ask instead. Logging out asks the same
- * question, without a destination. Call it while a component initializes.
- */
+/** Registers a form for canLeave while it is mounted. Call it while a component initializes. */
 export function confirmLeave(question: string, isDirty: (to?: URL) => boolean): void {
-  const check = (): boolean => !isDirty() || confirm(question)
+  const check = { question, isDirty }
   onMount(() => {
-    logoutChecks.add(check)
-    return () => logoutChecks.delete(check)
-  })
-
-  beforeNavigate(navigation => {
-    if (!isDirty(navigation.to?.url)) return
-    if (navigation.type === 'leave' || !confirm(question)) navigation.cancel()
+    leaveChecks.add(check)
+    return () => leaveChecks.delete(check)
   })
 }

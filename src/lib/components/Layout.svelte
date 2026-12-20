@@ -1,11 +1,11 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { navigating, page } from '$app/state'
-  import { goto, invalidate } from '$app/navigation'
+  import { beforeNavigate, goto, invalidate } from '$app/navigation'
   import { getAuthContext } from '#lib/stores/auth.svelte.js'
   import { AUTH_DEPENDENCY } from '#lib/auth/session.js'
   import { getRoleLabel } from '#lib/utils/labels.js'
-  import { confirmLogout, resolveInternalHref } from '#lib/utils/routes.js'
+  import { canLeave, resolveInternalHref } from '#lib/utils/routes.js'
   import {
     Radio,
     Mic,
@@ -48,8 +48,13 @@
     return activePathname === path || activePathname.startsWith(`${path}/`)
   }
 
+  beforeNavigate(navigation => {
+    if (!canLeave(navigation.to?.url, navigation.type === 'leave')) navigation.cancel()
+  })
+
+  // Logout clears the session, and with it the page, before it navigates.
   async function handleLogout(): Promise<void> {
-    if (!confirmLogout()) return
+    if (!canLeave()) return
     await auth.logout()
     await invalidate(AUTH_DEPENDENCY)
     await goto(resolveInternalHref('/login'))
