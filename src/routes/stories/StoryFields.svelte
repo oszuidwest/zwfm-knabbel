@@ -71,8 +71,8 @@
     if (!form.voice_id || selectedVoice?.elevenlabs_voice_id) replaceAudio(null)
   }
 
-  // A take or a picked file is only uploaded on save. While recording, the recorder asks instead.
-  confirmLeave('De audio is nog niet opgeslagen. Pagina verlaten?', () => !!audioFile && !recording)
+  // A take or a picked file is only uploaded on save.
+  confirmLeave('De audio is nog niet opgeslagen. Pagina verlaten?', () => !!audioFile)
 </script>
 
 <TextInput
