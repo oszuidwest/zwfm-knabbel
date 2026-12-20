@@ -72,7 +72,7 @@
   }
 
   // A take or a picked file is only uploaded on save.
-  confirmLeave('De audio is nog niet opgeslagen. Pagina verlaten?', () => !!audioFile)
+  confirmLeave('De audio is nog niet opgeslagen.', () => !!audioFile)
 </script>
 
 <TextInput
