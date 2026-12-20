@@ -38,12 +38,21 @@ test('a microphone on the second channel of a stereo input is not lost', () => {
   assert.equal(message.peak, 0.25)
 })
 
-test('a flush hands over a partial batch, then confirms', () => {
+test('start leaves the countdown unmarked, and a flush confirms after the tail of the take', () => {
   const processor = new Processor()
-  blocks(processor, [new Array(128).fill(0.1)], 3)
+  blocks(processor, [new Array(128).fill(0.5)], 3)
   assert.equal(processor.port.sent.length, 0)
 
+  processor.port.onmessage({ data: { type: 'start' } })
+  assert.deepEqual(processor.port.sent, [
+    { type: 'samples', samples: new Float32Array(384).fill(0.5), peak: 0.5, take: false },
+  ])
+
+  processor.port.sent.length = 0
+  blocks(processor, [new Array(128).fill(0.25)], 1)
   processor.port.onmessage({ data: { type: 'flush' } })
-  assert.equal(processor.port.sent[0].samples.length, 384)
-  assert.deepEqual(processor.port.sent[1], { type: 'flushed' })
+  assert.deepEqual(processor.port.sent, [
+    { type: 'samples', samples: new Float32Array(128).fill(0.25), peak: 0.25, take: true },
+    { type: 'flushed' },
+  ])
 })

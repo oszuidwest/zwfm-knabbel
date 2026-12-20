@@ -48,10 +48,15 @@ function fakeBrowser({ secure = true, sampleRate = 48000, context = {}, flushSam
     },
     createWorkletNode: () => {
       port = {
+        take: false,
         onmessage: null,
         // The worklet answers a flush with what it still holds, then 'flushed'.
+        // At 'start' it marks every later batch as the take's.
         postMessage(message) {
-          if (message.type !== 'flush') return
+          if (message.type === 'start') {
+            port.take = true
+            return
+          }
           calls.flushes++
           queueMicrotask(() => {
             if (flushSamples) send(flushSamples, 0.1)
@@ -65,8 +70,8 @@ function fakeBrowser({ secure = true, sampleRate = 48000, context = {}, flushSam
     delay: never,
   }
 
-  const send = (samples, peak = 0.5) =>
-    port.onmessage?.({ data: { type: 'samples', samples: new Float32Array(samples), peak } })
+  const send = (samples, peak = 0.5, take = port.take) =>
+    port.onmessage?.({ data: { type: 'samples', samples: new Float32Array(samples), peak, take } })
 
   return { env, calls, send, makeStream }
 }
@@ -237,7 +242,7 @@ test('discarding while the microphone starts releases it once it arrives', async
 
 test('counts down with the meter live, keeps nothing before zero, and stopping calls it off', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  const { env, send, calls } = fakeBrowser({ flushSamples: [0.1] })
+  const { env, send, calls } = fakeBrowser()
   env.delay = timers.setTimeout
   let meter
   const recorder = new Recorder(env, peak => (meter = peak))
@@ -252,6 +257,8 @@ test('counts down with the meter live, keeps nothing before zero, and stopping c
   assert.equal(recorder.countdownSeconds, 1)
   t.mock.timers.tick(1000)
   await starting
+  // A countdown batch still on its way when the take starts is left out too.
+  send([0.75], 0.75, false)
   send([0.25])
   await recorder.stop()
   assert.equal(recorder.take.size, 44 + 2)
