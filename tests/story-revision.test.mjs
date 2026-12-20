@@ -38,8 +38,9 @@ test('a save refused over a newer revision is told apart from other errors', asy
       { status, headers: { 'Content-Type': 'application/problem+json' } }
     )
 
-  mockApi(refusal(412, 'story.modified'))
+  const requests = mockApi(refusal(412, 'story.modified'))
   await assert.rejects(stories.updateStory(1, { text: 'Nieuw' }, 7), stories.isStoryModified)
+  assert.equal(requests.length, 1)
 
   mockApi(refusal(409, 'story.voice_locked'))
   await assert.rejects(
