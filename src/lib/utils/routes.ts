@@ -27,7 +27,7 @@ const leaveChecks = new Set<{ question: string; isDirty: (to?: URL) => boolean }
 /**
  * Whether the user may leave: the first mounted form with unsaved work for the
  * destination asks, so nested forms ask once. Logout passes no destination. An
- * unload only gets false, since cancelling it makes the browser ask instead.
+ * unload with unsaved work only gets false, since cancelling it makes the browser ask.
  */
 export function canLeave(to?: URL, unloading = false): boolean {
   const dirty = [...leaveChecks].find(check => check.isDirty(to))
