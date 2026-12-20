@@ -1,5 +1,6 @@
 import { beforeNavigate } from '$app/navigation'
 import { resolve } from '$app/paths'
+import { onMount } from 'svelte'
 
 /**
  * Resolve at the DOM/goto boundary, exactly once, to support base-path deploys.
@@ -22,11 +23,28 @@ export function withSearchParams(url: string | URL, params: Record<string, strin
   return next
 }
 
+const logoutChecks = new Set<() => boolean>()
+
+/**
+ * Asks every mounted confirmLeave with unsaved work, since logout clears the
+ * session (and with it the page) before it navigates. False when one says stay.
+ */
+export function confirmLogout(): boolean {
+  return [...logoutChecks].every(check => check())
+}
+
 /**
  * Asks before leaving while isDirty holds for the destination. Cancelling an
- * unload ('leave') makes the browser ask instead. Call it while a component initializes.
+ * unload ('leave') makes the browser ask instead. Logging out asks the same
+ * question, without a destination. Call it while a component initializes.
  */
 export function confirmLeave(question: string, isDirty: (to?: URL) => boolean): void {
+  const check = (): boolean => !isDirty() || confirm(question)
+  onMount(() => {
+    logoutChecks.add(check)
+    return () => logoutChecks.delete(check)
+  })
+
   beforeNavigate(navigation => {
     if (!isDirty(navigation.to?.url)) return
     if (navigation.type === 'leave' || !confirm(question)) navigation.cancel()

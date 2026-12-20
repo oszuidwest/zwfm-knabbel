@@ -5,7 +5,7 @@
   import { getAuthContext } from '#lib/stores/auth.svelte.js'
   import { AUTH_DEPENDENCY } from '#lib/auth/session.js'
   import { getRoleLabel } from '#lib/utils/labels.js'
-  import { resolveInternalHref } from '#lib/utils/routes.js'
+  import { confirmLogout, resolveInternalHref } from '#lib/utils/routes.js'
   import {
     Radio,
     Mic,
@@ -49,6 +49,7 @@
   }
 
   async function handleLogout(): Promise<void> {
+    if (!confirmLogout()) return
     await auth.logout()
     await invalidate(AUTH_DEPENDENCY)
     await goto(resolveInternalHref('/login'))
