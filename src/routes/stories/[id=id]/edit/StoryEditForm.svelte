@@ -12,9 +12,15 @@
     getStoriesIdBulletins,
     postStoriesIdAudio,
     postStoriesIdTts,
-    putStoriesId,
   } from '#lib/api/generated/sdk.gen.js'
-  import { saveTake, toStoryApiFormat } from '#lib/api/stories.js'
+  import {
+    isStoryModified,
+    revisionAfterAudio,
+    revisionOf,
+    saveTake,
+    toStoryApiFormat,
+    updateStory,
+  } from '#lib/api/stories.js'
   import { getAuthContext } from '#lib/stores/auth.svelte.js'
   import { toast } from '#lib/stores/toast.js'
   import { validateForm } from '#lib/utils/validation.js'
@@ -22,7 +28,7 @@
   import { aiVoiceRecordHint, noVoiceUploadHint } from '#lib/utils/labels.js'
   import { formatDateTime, formatDuration } from '#lib/utils/format.js'
   import { resolveInternalHref } from '#lib/utils/routes.js'
-  import { FormActions, PageHeader } from '#lib/components/ui/index.js'
+  import { FormActions, LoadErrorAlert, PageHeader } from '#lib/components/ui/index.js'
   import { CassetteTape, Eye, Podcast } from '#lib/components/icons.js'
   import ReadMode from '#lib/components/ReadMode.svelte'
   import WordPressLink from '#lib/components/WordPressLink.svelte'
@@ -51,6 +57,9 @@
   const initial = untrack(() => data)
   const story = initial.story
   const path = { id: story.id }
+  // The form saves every field, so any change made elsewhere since this revision stops a save.
+  let revision = revisionOf(story)
+  let modified = $state(false)
 
   let form = $state<StoryFormData>({
     title: story.title ?? '',
@@ -94,6 +103,15 @@
     }
   }
 
+  function writeFailed(err: unknown, message: string): void {
+    if (isStoryModified(err)) {
+      modified = true
+      return
+    }
+    errors = getFieldErrors(err)
+    notifyMutationError(err, message)
+  }
+
   async function handleSubmit(e: Event): Promise<void> {
     e.preventDefault()
     if (!canWrite) return
@@ -113,7 +131,7 @@
     try {
       // New audio carries its voice, so the PUT leaves it out.
       const { voice_id, ...body } = toStoryApiFormat(result.data)
-      await putStoriesId({ path, body: audioFile ? body : { ...body, voice_id } })
+      revision = await updateStory(story.id, audioFile ? body : { ...body, voice_id }, revision)
 
       if (audioFile) {
         try {
@@ -138,8 +156,7 @@
       toast.success('Bericht bijgewerkt')
       await goto(resolveInternalHref('/stories'))
     } catch (err) {
-      errors = getFieldErrors(err)
-      notifyMutationError(err, 'Bijwerken mislukt')
+      writeFailed(err, 'Bijwerken mislukt')
     } finally {
       submitting = false
     }
@@ -154,7 +171,13 @@
 
   async function uploadTake(file: File): Promise<void> {
     const voiceId = Number(form.voice_id)
-    await saveTake(file, { id: story.id, title: form.title, hasAudio: !!currentAudioUrl, voiceId })
+    const answer = await saveTake(file, {
+      id: story.id,
+      title: form.title,
+      hasAudio: !!currentAudioUrl,
+      voiceId,
+    })
+    revision = revisionAfterAudio(revision, answer)
     currentAudioUrl = cacheBust(getMediaUrl(data.story.audio_url))
     toast.success('Opname opgeslagen')
   }
@@ -175,17 +198,17 @@
     generating = true
     try {
       const { voice_id, ...body } = toStoryApiFormat(result.data)
-      await putStoriesId({ path, body })
-      await postStoriesIdTts({
+      revision = await updateStory(story.id, body, revision)
+      const answer = await postStoriesIdTts({
         path,
         query: { force: !!currentAudioUrl, voice_id: voice_id ?? undefined },
       })
+      revision = revisionAfterAudio(revision, answer)
 
       currentAudioUrl = cacheBust(getMediaUrl(data.story.audio_url))
       toast.success('Audio gegenereerd')
     } catch (err) {
-      errors = getFieldErrors(err)
-      notifyMutationError(err, 'Audio genereren mislukt')
+      writeFailed(err, 'Audio genereren mislukt')
     } finally {
       generating = false
     }
@@ -233,6 +256,18 @@
           audioUrl={currentAudioUrl}
           ongenerate={handleGenerateAudio}
         />
+
+        {#if modified}
+          <LoadErrorAlert
+            title="Bericht is intussen gewijzigd"
+            error={{
+              message:
+                'Het bericht is aangepast nadat je het opende, bijvoorbeeld in WordPress. Je wijzigingen zijn niet opgeslagen.',
+              hint: 'Kopieer je tekst als je die wilt bewaren en laad het bericht opnieuw.',
+            }}
+            onReload={() => location.reload()}
+          />
+        {/if}
 
         <FormActions
           cancelHref="/stories"
