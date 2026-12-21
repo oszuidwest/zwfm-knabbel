@@ -25,10 +25,9 @@ export function withSearchParams(url: string | URL, params: Record<string, strin
 const leaveChecks = new Set<{ reason: string; isDirty: (to?: URL) => boolean }>()
 
 /**
- * Whether the user may leave: the first mounted form with unsaved work for the
- * destination asks its reason plus the question, so nested forms ask once. Logout
- * passes no destination. An unload with unsaved work only gets false, since
- * cancelling it makes the browser ask.
+ * Whether the user may leave: the first mounted form with unsaved work for the destination
+ * asks its reason plus the question, so nested forms ask once. Logout passes no destination.
+ * An unload with unsaved work only gets false, since cancelling it makes the browser ask.
  */
 export function canLeave(question: string, to?: URL, unloading = false): boolean {
   const dirty = [...leaveChecks].find(check => check.isDirty(to))

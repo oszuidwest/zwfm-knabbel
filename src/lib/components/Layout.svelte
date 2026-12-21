@@ -48,9 +48,8 @@
     return activePathname === path || activePathname.startsWith(`${path}/`)
   }
 
-  beforeNavigate(navigation => {
-    if (!canLeave('Pagina verlaten?', navigation.to?.url, navigation.type === 'leave'))
-      navigation.cancel()
+  beforeNavigate(({ to, type, cancel }) => {
+    if (!canLeave('Pagina verlaten?', to?.url, type === 'leave')) cancel()
   })
 
   // Logout clears the session, and with it the page, before it navigates.
