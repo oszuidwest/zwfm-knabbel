@@ -34,7 +34,7 @@ export function canLeave(question: string, to?: URL, unloading = false): boolean
   return !dirty || (!unloading && confirm(`${dirty.reason} ${question}`))
 }
 
-/** Registers a form's reason for canLeave while mounted. Call it while a component initializes. */
+/** Registers a leave check for canLeave while mounted. Call it while a component initializes. */
 export function confirmLeave(reason: string, isDirty: (to?: URL) => boolean): void {
   const check = { reason, isDirty }
   onMount(() => {
