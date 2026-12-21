@@ -65,7 +65,7 @@
     }
   }
 
-  confirmLeave('Je hebt een gekozen bestand nog niet geüpload. Pagina verlaten?', to =>
+  confirmLeave('Je hebt een gekozen bestand nog niet geüpload.', to =>
     shouldConfirmLeave(cards, to?.pathname)
   )
 </script>

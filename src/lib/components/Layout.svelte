@@ -48,13 +48,13 @@
     return activePathname === path || activePathname.startsWith(`${path}/`)
   }
 
-  beforeNavigate(navigation => {
-    if (!canLeave(navigation.to?.url, navigation.type === 'leave')) navigation.cancel()
+  beforeNavigate(({ to, type, cancel }) => {
+    if (!canLeave('Pagina verlaten?', to?.url, type === 'leave')) cancel()
   })
 
   // Logout clears the session, and with it the page, before it navigates.
   async function handleLogout(): Promise<void> {
-    if (!canLeave()) return
+    if (!canLeave('Toch uitloggen?')) return
     await auth.logout()
     await goto(resolveInternalHref('/login'), { invalidate: [AUTH_DEPENDENCY] })
   }
