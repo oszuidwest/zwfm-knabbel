@@ -98,6 +98,15 @@ export type NullableStringFilterOperators = {
 
 export type IntegerFilter = number | IntegerFilterOperators
 
+/**
+ * A voice ID; only equality is supported.
+ */
+export type VoiceIDFilter =
+  | number
+  | {
+      eq: number
+    }
+
 export type NullableIntegerFilter = number | NullableIntegerFilterOperators
 
 export type IntegerFilterOperators = {
@@ -430,6 +439,20 @@ export type Station = {
    * Pause time in seconds between messages in bulletin
    */
   pause_seconds: number
+  /**
+   * Whether a bulletin plays each story in its own voice. True, the
+   * default, selects stories as before. False keeps every bulletin to
+   * one voice: the voice of the weekday in the station's voice roster
+   * (`GET /stations/{id}/voice-roster`) when it recorded enough
+   * stories to fill the story blocks, or no fewer than any other
+   * voice, and otherwise the linked voice with the most recordings,
+   * which raises the `bulletin_voice:<id>` alert. The bulletin then
+   * plays only stories that voice recorded, with that voice's
+   * station-voice assets. A breaking story the voice did not record
+   * is left out and raises the `bulletin_breaking:<id>` alert.
+   *
+   */
+  mix_voices: boolean
   created_at: string
   updated_at: string
 }
@@ -447,6 +470,48 @@ export type StationInput = {
    *
    */
   pause_seconds?: number
+  /**
+   * See `Station.mix_voices`. Omitting the field creates a station
+   * that mixes voices; on an update it keeps the stored value.
+   *
+   */
+  mix_voices?: boolean
+}
+
+/**
+ * The voice that reads a station's bulletins per weekday when the
+ * station's `mix_voices` is false.
+ *
+ */
+export type StationRoster = {
+  /**
+   * Weekday entries, ordered by weekday.
+   */
+  weekdays: Array<{
+    /**
+     * 0 is Sunday, 6 is Saturday.
+     */
+    weekday: number
+    voice_id: number
+    voice_name: string
+  }>
+}
+
+export type StationRosterInput = {
+  /**
+   * The complete roster; it replaces the stored one. An empty list
+   * clears it. A weekday given twice fails with 422 (`weekdays`,
+   * `duplicate`), a voice that is not linked to the station with 422
+   * (`weekdays`, `not_found`).
+   *
+   */
+  weekdays: Array<{
+    /**
+     * 0 is Sunday, 6 is Saturday.
+     */
+    weekday: number
+    voice_id: number
+  }>
 }
 
 export type Voice = {
@@ -878,6 +943,32 @@ export type StoryUpdate = {
   } | null
 }
 
+export type RecordingsList = {
+  data: Array<Recording>
+}
+
+/**
+ * One voice's recording of a story.
+ */
+export type Recording = {
+  voice_id: number
+  voice_name: string
+  /**
+   * True for the story audio, the recording of the story's own voice,
+   * which `/stories/{id}/audio` also serves.
+   *
+   */
+  is_story_voice: boolean
+  /**
+   * Length of the processed recording in seconds.
+   */
+  duration_seconds: number | null
+  /**
+   * API path of the recording's audio, relative to `/api/v1`.
+   */
+  audio_url: string
+}
+
 export type User = {
   /**
    * User ID
@@ -894,6 +985,15 @@ export type User = {
    *
    */
   role: 'admin' | 'editor' | 'viewer'
+  /**
+   * The voice this user reads with, when the user is a newsreader. A
+   * client can use it to list the stories that still need this
+   * user's recording (`filter[needs_recording_by]` on
+   * `GET /stories`). Null when the user is not linked to a voice.
+   * Deleting the voice unlinks the user.
+   *
+   */
+  voice_id: number | null
   /**
    * Timestamp when the user was suspended
    */
@@ -953,6 +1053,13 @@ export type UserInput = {
    */
   role: 'admin' | 'editor' | 'viewer'
   /**
+   * Links the user to the voice they read with. Omit or set to null
+   * for a user who is not a newsreader. An unknown voice fails with
+   * 422 (`voice_id`, `not_found`).
+   *
+   */
+  voice_id?: number | null
+  /**
    * JSON metadata object for user-specific settings (optional)
    */
   metadata?: {
@@ -962,8 +1069,8 @@ export type UserInput = {
 
 /**
  * All fields are optional - only provided fields will be updated. Null is
- * treated as omit. At least one non-null field must be provided; an
- * object containing only null values is rejected.
+ * treated as omit, except for `voice_id`. At least one non-null field
+ * or a `voice_id` must be provided. A null `voice_id` unlinks the voice.
  *
  */
 export type UserUpdate = {
@@ -995,6 +1102,14 @@ export type UserUpdate = {
    *
    */
   suspended?: boolean | null
+  /**
+   * Links the user to the voice they read with. Unlike the other
+   * fields, null is not treated as omit: it unlinks the user from
+   * their voice. An unknown voice fails with 422 (`voice_id`,
+   * `not_found`).
+   *
+   */
+  voice_id?: number | null
 }
 
 /**
@@ -1466,6 +1581,13 @@ export type UserInputWritable = {
    */
   role: 'admin' | 'editor' | 'viewer'
   /**
+   * Links the user to the voice they read with. Omit or set to null
+   * for a user who is not a newsreader. An unknown voice fails with
+   * 422 (`voice_id`, `not_found`).
+   *
+   */
+  voice_id?: number | null
+  /**
    * JSON metadata object for user-specific settings (optional)
    */
   metadata?: {
@@ -1475,8 +1597,8 @@ export type UserInputWritable = {
 
 /**
  * All fields are optional - only provided fields will be updated. Null is
- * treated as omit. At least one non-null field must be provided; an
- * object containing only null values is rejected.
+ * treated as omit, except for `voice_id`. At least one non-null field
+ * or a `voice_id` must be provided. A null `voice_id` unlinks the voice.
  *
  */
 export type UserUpdateWritable = {
@@ -1516,6 +1638,14 @@ export type UserUpdateWritable = {
    *
    */
   suspended?: boolean | null
+  /**
+   * Links the user to the voice they read with. Unlike the other
+   * fields, null is not treated as omit: it unlinks the user from
+   * their voice. An unknown voice fails with 422 (`voice_id`,
+   * `not_found`).
+   *
+   */
+  voice_id?: number | null
 }
 
 /**
@@ -1535,6 +1665,15 @@ export type id = number
  *
  */
 export type audioVoiceId = number
+
+/**
+ * Voice ID. Must be a positive integer. A malformed ID is rejected with
+ * 422 Unprocessable Entity (`errors[].field` is `voice_id`, code
+ * `invalid_format`); a zero, negative or too large ID with code
+ * `out_of_range`.
+ *
+ */
+export type voiceId = number
 
 /**
  * Byte-range request (e.g. `bytes=0-1023`). Request conditions are
@@ -1663,6 +1802,14 @@ export type auditEventFilter = {
  * The default excludes deleted stories; `deleted_at` conditions other
  * than `[null]=true` need `trashed=only` or `trashed=with` to match.
  *
+ * `filter[needs_recording_by]=<voice_id>` keeps the stories that voice
+ * has recorded neither as the story audio nor as a recording of its
+ * own (see `GET /stories/{id}/recordings`). Only equality is
+ * supported. A recording session combines it with the other filters,
+ * for example `filter[status][in]=draft,active`,
+ * `filter[start_date][lte]=<today>` and `filter[end_date][gte]=<today>`,
+ * and `sort=-is_breaking,-start_date` for the order a bulletin prefers.
+ *
  */
 export type storyFilter = {
   id?: IntegerFilter
@@ -1686,6 +1833,7 @@ export type storyFilter = {
   created_at?: DateTimeFilter
   updated_at?: DateTimeFilter
   deleted_at?: NullableDateTimeFilter
+  needs_recording_by?: VoiceIDFilter
 }
 
 /**
@@ -2273,6 +2421,7 @@ export type PostStationsErrors = {
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
+   * - `story.voice_recording` - The recording of the story's own voice is the story audio and cannot be deleted through the recording endpoints
    *
    */
   409: ConflictError
@@ -2350,6 +2499,7 @@ export type DeleteStationsIdErrors = {
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
+   * - `story.voice_recording` - The recording of the story's own voice is the story audio and cannot be deleted through the recording endpoints
    *
    */
   409: ConflictError
@@ -2484,6 +2634,7 @@ export type PutStationsIdErrors = {
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
+   * - `story.voice_recording` - The recording of the story's own voice is the story audio and cannot be deleted through the recording endpoints
    *
    */
   409: ConflictError
@@ -2514,6 +2665,128 @@ export type PutStationsIdResponses = {
 }
 
 export type PutStationsIdResponse = PutStationsIdResponses[keyof PutStationsIdResponses]
+
+export type GetStationsIdVoiceRosterData = {
+  body?: never
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+  }
+  query?: never
+  url: '/api/v1/stations/{id}/voice-roster'
+}
+
+export type GetStationsIdVoiceRosterErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+}
+
+export type GetStationsIdVoiceRosterError =
+  GetStationsIdVoiceRosterErrors[keyof GetStationsIdVoiceRosterErrors]
+
+export type GetStationsIdVoiceRosterResponses = {
+  /**
+   * The roster
+   */
+  200: StationRoster
+}
+
+export type GetStationsIdVoiceRosterResponse =
+  GetStationsIdVoiceRosterResponses[keyof GetStationsIdVoiceRosterResponses]
+
+export type PutStationsIdVoiceRosterData = {
+  body: StationRosterInput
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+  }
+  query?: never
+  url: '/api/v1/stations/{id}/voice-roster'
+}
+
+export type PutStationsIdVoiceRosterErrors = {
+  /**
+   * The body is not a valid JSON document for this endpoint: malformed
+   * JSON, trailing content, a duplicate member, a wrong JSON type, an
+   * unknown member, a root that is not an object, or a missing body. For
+   * multipart uploads, the body is not valid multipart form data.
+   *
+   */
+  400: BadRequestError
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * Request body too large (above 1 MB for JSON, or an uploaded file above 100 MB)
+   */
+  413: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+}
+
+export type PutStationsIdVoiceRosterError =
+  PutStationsIdVoiceRosterErrors[keyof PutStationsIdVoiceRosterErrors]
+
+export type PutStationsIdVoiceRosterResponses = {
+  /**
+   * The stored roster
+   */
+  200: StationRoster
+}
+
+export type PutStationsIdVoiceRosterResponse =
+  PutStationsIdVoiceRosterResponses[keyof PutStationsIdVoiceRosterResponses]
 
 export type GetVoicesData = {
   body?: never
@@ -2669,6 +2942,7 @@ export type PostVoicesErrors = {
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
+   * - `story.voice_recording` - The recording of the story's own voice is the story audio and cannot be deleted through the recording endpoints
    *
    */
   409: ConflictError
@@ -2746,6 +3020,7 @@ export type DeleteVoicesIdErrors = {
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
+   * - `story.voice_recording` - The recording of the story's own voice is the story audio and cannot be deleted through the recording endpoints
    *
    */
   409: ConflictError
@@ -2889,6 +3164,7 @@ export type PutVoicesIdErrors = {
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
+   * - `story.voice_recording` - The recording of the story's own voice is the story audio and cannot be deleted through the recording endpoints
    *
    */
   409: ConflictError
@@ -3091,6 +3367,14 @@ export type GetStoriesData = {
      * The default excludes deleted stories; `deleted_at` conditions other
      * than `[null]=true` need `trashed=only` or `trashed=with` to match.
      *
+     * `filter[needs_recording_by]=<voice_id>` keeps the stories that voice
+     * has recorded neither as the story audio nor as a recording of its
+     * own (see `GET /stories/{id}/recordings`). Only equality is
+     * supported. A recording session combines it with the other filters,
+     * for example `filter[status][in]=draft,active`,
+     * `filter[start_date][lte]=<today>` and `filter[end_date][gte]=<today>`,
+     * and `sort=-is_breaking,-start_date` for the order a bulletin prefers.
+     *
      */
     filter?: {
       id?: IntegerFilter
@@ -3114,6 +3398,7 @@ export type GetStoriesData = {
       created_at?: DateTimeFilter
       updated_at?: DateTimeFilter
       deleted_at?: NullableDateTimeFilter
+      needs_recording_by?: VoiceIDFilter
     }
   }
   url: '/api/v1/stories'
@@ -3193,6 +3478,7 @@ export type PostStoriesErrors = {
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
+   * - `story.voice_recording` - The recording of the story's own voice is the story audio and cannot be deleted through the recording endpoints
    *
    */
   409: ConflictError
@@ -3422,6 +3708,343 @@ export type PostStoriesIdAudioResponses = {
 
 export type PostStoriesIdAudioResponse =
   PostStoriesIdAudioResponses[keyof PostStoriesIdAudioResponses]
+
+export type GetStoriesIdRecordingsData = {
+  body?: never
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+  }
+  query?: never
+  url: '/api/v1/stories/{id}/recordings'
+}
+
+export type GetStoriesIdRecordingsErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+}
+
+export type GetStoriesIdRecordingsError =
+  GetStoriesIdRecordingsErrors[keyof GetStoriesIdRecordingsErrors]
+
+export type GetStoriesIdRecordingsResponses = {
+  /**
+   * The story's recordings
+   */
+  200: RecordingsList
+}
+
+export type GetStoriesIdRecordingsResponse =
+  GetStoriesIdRecordingsResponses[keyof GetStoriesIdRecordingsResponses]
+
+export type DeleteStoriesIdRecordingsVoiceIdData = {
+  body?: never
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+    /**
+     * Voice ID. Must be a positive integer. A malformed ID is rejected with
+     * 422 Unprocessable Entity (`errors[].field` is `voice_id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    voice_id: number
+  }
+  query?: never
+  url: '/api/v1/stories/{id}/recordings/{voice_id}'
+}
+
+export type DeleteStoriesIdRecordingsVoiceIdErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * The voice is the story's own voice (`story.voice_recording`).
+   */
+  409: ConflictError
+  /**
+   * Story is soft-deleted. Restore it with PATCH {"deleted_at":""}, optionally with the fields to update.
+   */
+  410: ProblemDetails & {
+    code: 'story.deleted'
+    /**
+     * Original deletion timestamp, present for story.deleted problems
+     */
+    deleted_at: string
+  }
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+  /**
+   * Service unavailable
+   */
+  503: ProblemDetails
+}
+
+export type DeleteStoriesIdRecordingsVoiceIdError =
+  DeleteStoriesIdRecordingsVoiceIdErrors[keyof DeleteStoriesIdRecordingsVoiceIdErrors]
+
+export type DeleteStoriesIdRecordingsVoiceIdResponses = {
+  /**
+   * Recording deleted
+   */
+  204: void
+}
+
+export type DeleteStoriesIdRecordingsVoiceIdResponse =
+  DeleteStoriesIdRecordingsVoiceIdResponses[keyof DeleteStoriesIdRecordingsVoiceIdResponses]
+
+export type PostStoriesIdRecordingsVoiceIdData = {
+  body: {
+    audio: AudioUploadFile
+  }
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+    /**
+     * Voice ID. Must be a positive integer. A malformed ID is rejected with
+     * 422 Unprocessable Entity (`errors[].field` is `voice_id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    voice_id: number
+  }
+  query?: never
+  url: '/api/v1/stories/{id}/recordings/{voice_id}'
+}
+
+export type PostStoriesIdRecordingsVoiceIdErrors = {
+  /**
+   * The body is not a valid JSON document for this endpoint: malformed
+   * JSON, trailing content, a duplicate member, a wrong JSON type, an
+   * unknown member, a root that is not an object, or a missing body. For
+   * multipart uploads, the body is not valid multipart form data.
+   *
+   */
+  400: BadRequestError
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * Upload did not complete within the time limit
+   */
+  408: ProblemDetails
+  /**
+   * Story is soft-deleted. Restore it with PATCH {"deleted_at":""}, optionally with the fields to update.
+   */
+  410: ProblemDetails & {
+    code: 'story.deleted'
+    /**
+     * Original deletion timestamp, present for story.deleted problems
+     */
+    deleted_at: string
+  }
+  /**
+   * Request body too large (above 1 MB for JSON, or an uploaded file above 100 MB)
+   */
+  413: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+  /**
+   * Service unavailable
+   */
+  503: ProblemDetails
+  /**
+   * The operation exceeded the server-side timeout
+   */
+  504: ProblemDetails
+}
+
+export type PostStoriesIdRecordingsVoiceIdError =
+  PostStoriesIdRecordingsVoiceIdErrors[keyof PostStoriesIdRecordingsVoiceIdErrors]
+
+export type PostStoriesIdRecordingsVoiceIdResponses = {
+  /**
+   * Recording uploaded successfully
+   */
+  201: MessageResponse
+}
+
+export type PostStoriesIdRecordingsVoiceIdResponse =
+  PostStoriesIdRecordingsVoiceIdResponses[keyof PostStoriesIdRecordingsVoiceIdResponses]
+
+export type GetStoriesIdRecordingsVoiceIdAudioData = {
+  body?: never
+  headers?: {
+    /**
+     * Byte-range request (e.g. `bytes=0-1023`). Request conditions are
+     * checked first and can return 304 or 412. An `If-Range` that does not
+     * match, or a range the server ignores (by default a list of more than
+     * 200 ranges), returns the whole file with 200. A served range returns 206
+     * Partial Content (empty for `bytes=-0`), and a rejected range returns
+     * 416 Range Not Satisfiable.
+     *
+     */
+    Range?: string
+    /**
+     * Conditional request based on the file modification time (HTTP-date).
+     * When the audio file has not changed since the given time, the server
+     * responds 304 Not Modified. Audio responses carry no ETag, but
+     * `If-None-Match: *` matches an existing file and takes precedence.
+     *
+     */
+    'If-Modified-Since'?: string
+  }
+  path: {
+    /**
+     * Resource ID. Must be a positive integer. A malformed ID is rejected
+     * with 422 Unprocessable Entity (`errors[].field` is `id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    id: number
+    /**
+     * Voice ID. Must be a positive integer. A malformed ID is rejected with
+     * 422 Unprocessable Entity (`errors[].field` is `voice_id`, code
+     * `invalid_format`); a zero, negative or too large ID with code
+     * `out_of_range`.
+     *
+     */
+    voice_id: number
+  }
+  query?: never
+  url: '/api/v1/stories/{id}/recordings/{voice_id}/audio'
+}
+
+export type GetStoriesIdRecordingsVoiceIdAudioErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ProblemDetails
+  /**
+   * Insufficient permissions
+   */
+  403: ProblemDetails
+  /**
+   * The resource in the URL path does not exist
+   */
+  404: ProblemDetails
+  /**
+   * Precondition Failed. Returned when an `If-Match` or
+   * `If-Unmodified-Since` condition fails. The response has no body.
+   *
+   */
+  412: unknown
+  /**
+   * The requested byte range is invalid or cannot be satisfied.
+   */
+  416: ProblemDetails
+  /**
+   * The request is well-formed, but the API rejects one or more values.
+   * `errors[]` names each rejected body field, query parameter, path `id`
+   * or uploaded file, or `query` for a query string that cannot be decoded.
+   *
+   */
+  422: ValidationError
+  /**
+   * Internal server error
+   */
+  500: ProblemDetails
+}
+
+export type GetStoriesIdRecordingsVoiceIdAudioError =
+  GetStoriesIdRecordingsVoiceIdAudioErrors[keyof GetStoriesIdRecordingsVoiceIdAudioErrors]
+
+export type GetStoriesIdRecordingsVoiceIdAudioResponses = {
+  /**
+   * The WAV audio file
+   */
+  200: Blob | File
+  /**
+   * Partial audio content for a satisfiable byte-range request. A
+   * single-range request returns `audio/wav` with a `Content-Range`
+   * header; a request with multiple ranges returns a
+   * `multipart/byteranges` body in which each part carries its own
+   * Content-Range.
+   *
+   */
+  206: Blob | File
+}
+
+export type GetStoriesIdRecordingsVoiceIdAudioResponse =
+  GetStoriesIdRecordingsVoiceIdAudioResponses[keyof GetStoriesIdRecordingsVoiceIdAudioResponses]
 
 export type PostStoriesIdTtsData = {
   body?: never
@@ -3958,6 +4581,7 @@ export type PatchStoriesIdErrors = {
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
+   * - `story.voice_recording` - The recording of the story's own voice is the story audio and cannot be deleted through the recording endpoints
    *
    */
   409: ConflictError
@@ -4061,6 +4685,7 @@ export type PutStoriesIdErrors = {
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
+   * - `story.voice_recording` - The recording of the story's own voice is the story audio and cannot be deleted through the recording endpoints
    *
    */
   409: ConflictError
@@ -4383,6 +5008,7 @@ export type PostUsersErrors = {
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
+   * - `story.voice_recording` - The recording of the story's own voice is the story audio and cannot be deleted through the recording endpoints
    *
    */
   409: ConflictError
@@ -4460,6 +5086,7 @@ export type DeleteUsersIdErrors = {
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
+   * - `story.voice_recording` - The recording of the story's own voice is the story audio and cannot be deleted through the recording endpoints
    *
    */
   409: ConflictError
@@ -4603,6 +5230,7 @@ export type PatchUsersIdErrors = {
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
+   * - `story.voice_recording` - The recording of the story's own voice is the story audio and cannot be deleted through the recording endpoints
    *
    */
   409: ConflictError
@@ -4692,6 +5320,7 @@ export type PutUsersIdErrors = {
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
+   * - `story.voice_recording` - The recording of the story's own voice is the story audio and cannot be deleted through the recording endpoints
    *
    */
   409: ConflictError
@@ -5511,6 +6140,7 @@ export type PostStationVoicesErrors = {
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
+   * - `story.voice_recording` - The recording of the story's own voice is the story audio and cannot be deleted through the recording endpoints
    *
    */
   409: ConflictError
@@ -5696,6 +6326,7 @@ export type PostStationVoicesIdAudioErrors = {
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
+   * - `story.voice_recording` - The recording of the story's own voice is the story audio and cannot be deleted through the recording endpoints
    *
    */
   409: ConflictError
@@ -5950,6 +6581,7 @@ export type PostStationVoicesIdIntroErrors = {
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
+   * - `story.voice_recording` - The recording of the story's own voice is the story audio and cannot be deleted through the recording endpoints
    *
    */
   409: ConflictError
@@ -6204,6 +6836,7 @@ export type PostStationVoicesIdOutroErrors = {
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
+   * - `story.voice_recording` - The recording of the story's own voice is the story audio and cannot be deleted through the recording endpoints
    *
    */
   409: ConflictError
@@ -6412,6 +7045,7 @@ export type PutStationVoicesIdErrors = {
    * - `stationvoice.pair_changed` - The station-voice moved to another station or voice while its jingle, intro or outro upload ran; upload it again
    * - `story.delete_event_mismatch` - A conditional restore named a delete audit event that is not the story's latest delete event
    * - `story.voice_locked` - The story has audio, so its voice can only change with new audio
+   * - `story.voice_recording` - The recording of the story's own voice is the story audio and cannot be deleted through the recording endpoints
    *
    */
   409: ConflictError

@@ -18,6 +18,7 @@
   import { showModal } from '#lib/utils/dialog.js'
   import { SessionController } from '#lib/session/controller.js'
   import { fitFontSize } from '#lib/session/fit.js'
+  import { becomesStoryAudio } from '#lib/session/queue.js'
   import type { UploadItem, UploadQueue } from '#lib/session/uploads.js'
   import { formatDuration } from '#lib/utils/format.js'
   import { tooLoudHint } from '#lib/utils/labels.js'
@@ -286,6 +287,10 @@
       {index + 1} van {stories.length}
     </span>
     <h2 class="min-w-0 flex-1 truncate font-semibold">{story?.title}</h2>
+    <!-- Babbel gives a story without audio the voice of its first take. -->
+    {#if story && !story.audio_file && story.voice_id !== voiceId}
+      <span class="text-sm text-warning">Bij opslaan krijgt dit bericht jouw stem</span>
+    {/if}
     <span class="font-mono text-sm tabular-nums">
       <span class="text-white/60">~{formatDuration(estimate)}</span>
       {#if recorderState === 'recording'}
@@ -475,18 +480,21 @@
             class="h-4 w-4"
           />
         </button>
-        <button
-          type="button"
-          class="btn btn-success"
-          onclick={() => act(() => void controller.save(true))}
-          disabled={locked}
-        >
-          <Check
-            aria-hidden="true"
-            class="h-4 w-4"
-          />
-          Opslaan en activeren
-        </button>
+        <!-- Only a take that becomes the story audio puts the story on air. -->
+        {#if story && becomesStoryAudio(story, voiceId)}
+          <button
+            type="button"
+            class="btn btn-success"
+            onclick={() => act(() => void controller.save(true))}
+            disabled={locked}
+          >
+            <Check
+              aria-hidden="true"
+              class="h-4 w-4"
+            />
+            Opslaan en activeren
+          </button>
+        {/if}
       {:else}
         <button
           type="button"

@@ -6,5 +6,8 @@
 </script>
 
 {#key data.user.id}
-  <UserForm user={data.user} />
+  <UserForm
+    user={data.user}
+    voices={data.voices}
+  />
 {/key}

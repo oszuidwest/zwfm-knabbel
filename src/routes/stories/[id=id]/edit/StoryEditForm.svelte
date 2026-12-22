@@ -28,6 +28,7 @@
   import WordPressLink from '#lib/components/WordPressLink.svelte'
   import { maskToWeekdays, type Bulletin } from '#lib/types/index.js'
   import StoryFields from '../../StoryFields.svelte'
+  import StoryRecordings from './StoryRecordings.svelte'
   import type { PageData } from './$types'
 
   interface Props {
@@ -241,6 +242,15 @@
       </form>
     </div>
   </div>
+
+  {#if auth.multiVoice}
+    <StoryRecordings
+      storyId={story.id}
+      audioUrl={currentAudioUrl}
+      voices={data.voices}
+      {canWrite}
+    />
+  {/if}
 
   <div class="card bg-base-100">
     <div class="card-body">

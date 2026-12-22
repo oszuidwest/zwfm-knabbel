@@ -92,7 +92,7 @@ export class UploadQueue {
     const fresh = { ...take, tabId: TAB_ID, permanent: false, error: undefined }
     await this.#store.put(fresh).catch(() => {})
     this.#adopting.delete(take.id)
-    // The newest take of a story wins; an older leftover would overwrite it.
+    // The newest take of a story in a voice wins; an older leftover would overwrite it.
     if (this.#hasNewer(fresh)) {
       await this.#store.delete(fresh.id).catch(() => {})
       return this.onchange()
@@ -195,7 +195,7 @@ export class UploadQueue {
     this.onchange()
   }
 
-  /** A failed take is thrown away once a newer take of its story is queued: a retry would overwrite that. */
+  /** A failed take is thrown away once a newer take of its story in its voice is queued: a retry would overwrite that. */
   async #dropIfSuperseded(item: UploadItem): Promise<void> {
     if (item.status === 'failed' && this.#hasNewer(item.take)) await this.discard(item.take.id)
   }
@@ -205,6 +205,8 @@ export class UploadQueue {
       other =>
         other.take.id !== take.id &&
         other.take.storyId === take.storyId &&
+        // Each voice has its own recording of a story.
+        other.take.voiceId === take.voiceId &&
         other.take.createdAt >= take.createdAt
     )
   }
