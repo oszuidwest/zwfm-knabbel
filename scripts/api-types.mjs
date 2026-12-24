@@ -7,9 +7,10 @@ import { createClient } from '@hey-api/openapi-ts'
 
 const projectRoot = dirname(dirname(fileURLToPath(import.meta.url)))
 const generatedDirectory = join(projectRoot, 'src/lib/api/generated')
-
 // Knabbel follows the latest Babbel release, not main with its unreleased changes.
-async function latestSchemaUrl() {
+// BABBEL_OPENAPI points at another spec, such as a local file of an unreleased Babbel.
+async function schemaUrl() {
+  if (process.env.BABBEL_OPENAPI) return process.env.BABBEL_OPENAPI
   const releases = 'https://github.com/oszuidwest/zwfm-babbel/releases'
   const response = await fetch(`${releases}/latest`, { redirect: 'manual' })
   const tag = response.headers.get('location')?.split('/releases/tag/')[1]
@@ -19,7 +20,7 @@ async function latestSchemaUrl() {
 
 async function generateTypes(directory) {
   await createClient({
-    input: await latestSchemaUrl(),
+    input: await schemaUrl(),
     output: { path: directory, postProcess: ['prettier'] },
     plugins: [
       {
