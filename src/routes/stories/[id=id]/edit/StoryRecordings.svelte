@@ -1,10 +1,7 @@
 <script lang="ts">
-  import {
-    deleteStoriesIdRecordingsVoiceId,
-    getStoriesIdRecordings,
-    postStoriesIdRecordingsVoiceId,
-  } from '#lib/api/generated/sdk.gen.js'
+  import { getStoriesIdRecordings } from '#lib/api/generated/sdk.gen.js'
   import { getMediaUrl, notifyMutationError } from '#lib/api/client.js'
+  import { deleteRecording, saveRecording } from '#lib/api/stories.js'
   import { AUDIO_ACCEPT, audioFileProblem } from '#lib/audio/upload.js'
   import { toast } from '#lib/stores/toast.js'
   import { AudioLines, Trash2 } from '#lib/components/icons.js'
@@ -20,13 +17,15 @@
     audioUrl: string | undefined
     voices: Voice[]
     canWrite: boolean
+    /** The story revision the form saves over; every change here raises it. */
+    revision: number | undefined
   }
 
-  let { storyId, audioUrl, voices, canWrite }: Props = $props()
+  let { storyId, audioUrl, voices, canWrite, revision = $bindable() }: Props = $props()
 
   let recordings = $state.raw<Recording[]>([])
   // Babbel keeps a voice's audio URL when its recording is replaced.
-  let revision = $state(0)
+  let loads = $state(0)
   let status = $state<'loading' | 'ready' | 'failed'>('loading')
   let voiceId = $state('')
   // A take being recorded or waiting for its save keeps the voice it is for.
@@ -44,7 +43,7 @@
   async function load(): Promise<void> {
     try {
       recordings = (await getStoriesIdRecordings({ path: { id: storyId } })).data
-      revision++
+      loads++
       status = 'ready'
     } catch {
       status = 'failed'
@@ -66,10 +65,7 @@
     }
     uploading = true
     try {
-      await postStoriesIdRecordingsVoiceId({
-        path: { id: storyId, voice_id: voice.id },
-        body: { audio: file },
-      })
+      revision = await saveRecording(storyId, voice.id, file, revision)
       toast.success(`Opname van ${voice.name} opgeslagen`)
       await load()
     } catch (err) {
@@ -92,8 +88,9 @@
   function remove(recording: Recording): Promise<void> {
     return deleteWithConfirm({
       name: `opname van ${recording.voice_name}`,
-      deleteFn: () =>
-        deleteStoriesIdRecordingsVoiceId({ path: { id: storyId, voice_id: recording.voice_id } }),
+      deleteFn: async () => {
+        revision = await deleteRecording(storyId, recording.voice_id, revision)
+      },
       onSuccess: load,
       successMessage: 'Opname verwijderd',
     })
@@ -125,7 +122,7 @@
         {#each recordings as recording (recording.voice_id)}
           <li class="flex flex-wrap items-center gap-3">
             <AudioPlayer
-              src={getMediaUrl(`${recording.audio_url}?v=${revision}`)}
+              src={getMediaUrl(`${recording.audio_url}?v=${loads}`)}
               duration={recording.duration_seconds}
               label="Opname van {recording.voice_name}"
               size="sm"

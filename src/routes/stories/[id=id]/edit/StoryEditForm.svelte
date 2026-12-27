@@ -59,7 +59,7 @@
   const story = initial.story
   const path = { id: story.id }
   // The form saves every field, so any change made elsewhere since this revision stops a save.
-  let revision = revisionOf(story)
+  let revision = $state(revisionOf(story))
   let modified = $state(false)
 
   let form = $state<StoryFormData>({
@@ -282,6 +282,7 @@
 
   {#if auth.multiVoice}
     <StoryRecordings
+      bind:revision
       storyId={story.id}
       audioUrl={currentAudioUrl}
       voices={data.voices}

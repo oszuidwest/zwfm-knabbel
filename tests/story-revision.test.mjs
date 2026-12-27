@@ -58,3 +58,18 @@ test('own audio takes the revision it answers only when it is one above ours', a
   assert.equal(stories.revisionAfterAudio(7, { message: 'ok', revision: 9 }), 7, 'another write')
   assert.equal(stories.revisionAfterAudio(7, { message: 'ok' }), 7, 'answer without a revision')
 })
+
+test("a voice's recording, added or removed, moves the revision the next save sends", async () => {
+  const take = new File(['take'], 'take.wav', { type: 'audio/wav' })
+  mockApi(Response.json({ message: 'ok', revision: 8 }, { status: 201 }))
+  let revision = await stories.saveRecording(1, 4, take, 7)
+  assert.equal(revision, 8)
+
+  mockApi(Response.json({ message: 'ok', revision: 9 }))
+  revision = await stories.deleteRecording(1, 4, revision)
+  assert.equal(revision, 9)
+
+  const requests = mockApi(Response.json({ id: 1, title: 'Titel', revision: 10 }))
+  assert.equal(await stories.updateStory(1, { text: 'Nieuw' }, revision), 10)
+  assert.equal(requests[0].headers.get('If-Match'), '"9"')
+})

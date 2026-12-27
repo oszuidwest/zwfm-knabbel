@@ -1,4 +1,10 @@
-import { patchStoriesId, postStoriesIdAudio, putStoriesId } from './generated/sdk.gen'
+import {
+  deleteStoriesIdRecordingsVoiceId,
+  patchStoriesId,
+  postStoriesIdAudio,
+  postStoriesIdRecordingsVoiceId,
+  putStoriesId,
+} from './generated/sdk.gen'
 import type {
   GetStoriesData,
   MessageResponse,
@@ -57,6 +63,32 @@ export const revisionAfterAudio = (
   answer: MessageResponse & { revision?: number }
 ): number | undefined =>
   revision !== undefined && answer.revision === revision + 1 ? answer.revision : revision
+
+/** Saves a voice's own recording; it raises the story's revision as new audio does. */
+export async function saveRecording(
+  id: number,
+  voiceId: number,
+  file: File,
+  revision: number | undefined
+): Promise<number | undefined> {
+  const path = { id, voice_id: voiceId }
+  return revisionAfterAudio(
+    revision,
+    await postStoriesIdRecordingsVoiceId({ path, body: { audio: file } })
+  )
+}
+
+/** Removes a voice's own recording; that raises the story's revision too. */
+export async function deleteRecording(
+  id: number,
+  voiceId: number,
+  revision: number | undefined
+): Promise<number | undefined> {
+  return revisionAfterAudio(
+    revision,
+    await deleteStoriesIdRecordingsVoiceId({ path: { id, voice_id: voiceId } })
+  )
+}
 
 /** Babbel restores and sets a draft status in one transaction, so a draft never airs. */
 export const restoreStory = (id: number, asDraft: boolean) =>
