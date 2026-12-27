@@ -30,3 +30,12 @@ test('without story audio in a voice, any take would become the story audio', ()
     []
   )
 })
+
+test('a take still waiting for its save keeps its voice when that voice comes to read the story', () => {
+  const recordings = [{ voice_id: 2, voice_name: 'Bram', is_story_voice: true }]
+  assert.deepEqual(recordingVoiceOptions(voices, recordings, 2), [
+    { value: '1', label: 'Anna' },
+    { value: '2', label: 'Bram (vervangt opname)' },
+    { value: '4', label: 'Cor' },
+  ])
+})

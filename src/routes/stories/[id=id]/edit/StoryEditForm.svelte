@@ -170,6 +170,10 @@
     return audioFile || recording ? 'Sla eerst de audio in het formulier op.' : ''
   }
 
+  function refreshAudio(): void {
+    currentAudioUrl = cacheBust(getMediaUrl(data.story.audio_url))
+  }
+
   async function uploadTake(file: File): Promise<void> {
     const voiceId = Number(form.voice_id)
     const answer = await saveTake(file, {
@@ -179,7 +183,7 @@
       voiceId,
     })
     revision = revisionAfterAudio(revision, answer)
-    currentAudioUrl = cacheBust(getMediaUrl(data.story.audio_url))
+    refreshAudio()
     toast.success('Opname opgeslagen')
   }
 
@@ -206,7 +210,7 @@
       })
       revision = revisionAfterAudio(revision, answer)
 
-      currentAudioUrl = cacheBust(getMediaUrl(data.story.audio_url))
+      refreshAudio()
       toast.success('Audio gegenereerd')
     } catch (err) {
       writeFailed(err, 'Audio genereren mislukt')
@@ -283,6 +287,7 @@
   {#if auth.multiVoice}
     <StoryRecordings
       bind:revision
+      onstoryaudio={refreshAudio}
       storyId={story.id}
       audioUrl={currentAudioUrl}
       voices={data.voices}

@@ -15,13 +15,22 @@
     storyId: number
     /** The story audio's URL; the list loads again when it changes. */
     audioUrl: string | undefined
+    /** Called when a save replaced the story audio; the form then shows it again. */
+    onstoryaudio: () => void
     voices: Voice[]
     canWrite: boolean
     /** The story revision the form saves over; every change here raises it. */
     revision: number | undefined
   }
 
-  let { storyId, audioUrl, voices, canWrite, revision = $bindable() }: Props = $props()
+  let {
+    storyId,
+    audioUrl,
+    onstoryaudio,
+    voices,
+    canWrite,
+    revision = $bindable(),
+  }: Props = $props()
 
   let recordings = $state.raw<Recording[]>([])
   // Babbel keeps a voice's audio URL when its recording is replaced.
@@ -33,7 +42,9 @@
   let uploading = $state(false)
   let fileInput = $state<HTMLInputElement | null>(null)
 
-  const options = $derived(recordingVoiceOptions(voices, recordings))
+  const options = $derived(
+    recordingVoiceOptions(voices, recordings, pending ? Number(voiceId) : undefined)
+  )
   const chosen = $derived(
     options.some(option => option.value === voiceId)
       ? voices.find(voice => String(voice.id) === voiceId)
@@ -59,7 +70,7 @@
   async function upload(file: File): Promise<void> {
     const voice = chosen
     if (!voice) return
-    const replaces = recordings.some(recording => recording.voice_id === voice.id)
+    const replaces = recordings.find(recording => recording.voice_id === voice.id)
     if (replaces && !confirm(`${voice.name} heeft al een opname. Vervangen?`)) {
       throw new Error('Kept the existing recording')
     }
@@ -67,7 +78,9 @@
     try {
       revision = await saveRecording(storyId, voice.id, file, revision)
       toast.success(`Opname van ${voice.name} opgeslagen`)
-      await load()
+      // A waiting take's voice may read the story by now; its take then becomes the story audio.
+      if (replaces?.is_story_voice) onstoryaudio()
+      else await load()
     } catch (err) {
       notifyMutationError(err, 'Opname opslaan mislukt')
       throw err
