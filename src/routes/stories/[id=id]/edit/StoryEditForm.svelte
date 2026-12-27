@@ -34,6 +34,7 @@
   import WordPressLink from '#lib/components/WordPressLink.svelte'
   import { maskToWeekdays, type Bulletin } from '#lib/types/index.js'
   import StoryFields from '../../StoryFields.svelte'
+  import StoryRecordings from './StoryRecordings.svelte'
   import type { PageData } from './$types'
 
   interface Props {
@@ -58,7 +59,7 @@
   const story = initial.story
   const path = { id: story.id }
   // The form saves every field, so any change made elsewhere since this revision stops a save.
-  let revision = revisionOf(story)
+  let revision = $state(revisionOf(story))
   let modified = $state(false)
 
   let form = $state<StoryFormData>({
@@ -169,6 +170,10 @@
     return audioFile || recording ? 'Sla eerst de audio in het formulier op.' : ''
   }
 
+  function refreshAudio(): void {
+    currentAudioUrl = cacheBust(getMediaUrl(data.story.audio_url))
+  }
+
   async function uploadTake(file: File): Promise<void> {
     const voiceId = Number(form.voice_id)
     const answer = await saveTake(file, {
@@ -178,7 +183,7 @@
       voiceId,
     })
     revision = revisionAfterAudio(revision, answer)
-    currentAudioUrl = cacheBust(getMediaUrl(data.story.audio_url))
+    refreshAudio()
     toast.success('Opname opgeslagen')
   }
 
@@ -205,7 +210,7 @@
       })
       revision = revisionAfterAudio(revision, answer)
 
-      currentAudioUrl = cacheBust(getMediaUrl(data.story.audio_url))
+      refreshAudio()
       toast.success('Audio gegenereerd')
     } catch (err) {
       writeFailed(err, 'Audio genereren mislukt')
@@ -278,6 +283,17 @@
       </form>
     </div>
   </div>
+
+  {#if auth.multiVoice}
+    <StoryRecordings
+      bind:revision
+      onstoryaudio={refreshAudio}
+      storyId={story.id}
+      audioUrl={currentAudioUrl}
+      voices={data.voices}
+      {canWrite}
+    />
+  {/if}
 
   <div class="card bg-base-100">
     <div class="card-body">
