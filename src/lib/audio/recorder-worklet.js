@@ -13,11 +13,11 @@ class RecorderProcessor extends AudioWorkletProcessor {
     this.filled = 0
     this.peak = 0
     this.take = false
-    // Audio buffered before 'start' is only for the meter.
+    // Only audio between 'start' and a flush is the take's; the rest is only for the meter.
     this.port.onmessage = ({ data }) => {
       this.send()
-      if (data?.type === 'start') this.take = true
-      else this.port.postMessage({ type: 'flushed' })
+      this.take = data?.type === 'start'
+      if (!this.take) this.port.postMessage({ type: 'flushed' })
     }
   }
 
