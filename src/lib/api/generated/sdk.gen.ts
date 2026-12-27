@@ -885,7 +885,8 @@ export const getStoriesIdRecordings = <ThrowOnError extends boolean = true>(
  *
  * Removes the recording of a story by a voice other than the story's own
  * voice. The story audio, the recording of the story's own voice, cannot
- * be removed here (409 `story.voice_recording`).
+ * be removed here (409 `story.voice_recording`). The removal raises the
+ * story's `revision`.
  *
  */
 export const deleteStoriesIdRecordingsVoiceId = <ThrowOnError extends boolean = true>(
@@ -921,7 +922,8 @@ export const deleteStoriesIdRecordingsVoiceId = <ThrowOnError extends boolean = 
  * uploading again replaces it. Babbel decides which of the two a take is
  * when it publishes the take, with the story locked, so a take always
  * lands with the voice in the path. Clients that work with several
- * voices upload here, naming the voice that recorded the take.
+ * voices upload here, naming the voice that recorded the take. Either
+ * way the take raises the story's `revision`, as new story audio does.
  *
  * Errors:
  * - 400: the body is not valid multipart form data (`request`, `invalid_format`).

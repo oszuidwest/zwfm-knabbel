@@ -463,6 +463,7 @@ export type {
   StationVoiceUpdate,
   StoriesListResponse,
   Story,
+  StoryAudioResponse,
   StoryBulletinsListResponse,
   StoryCreate,
   storyFilter,

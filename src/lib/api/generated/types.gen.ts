@@ -418,6 +418,17 @@ export type MessageResponse = {
 }
 
 /**
+ * Confirmation of a change to the story audio or a voice's recording, with the story's revision after it
+ */
+export type StoryAudioResponse = {
+  message: string
+  /**
+   * The revision the change gave the story; the `ETag` header quotes it. Only when it is one above the revision the client held did no other write land in between.
+   */
+  revision: number
+}
+
+/**
  * Identifier and confirmation message returned when a resource is created
  */
 export type IDMessageResponse = {
@@ -3839,7 +3850,7 @@ export type DeleteStoriesIdRecordingsVoiceIdResponses = {
   /**
    * Recording deleted
    */
-  204: void
+  200: StoryAudioResponse
 }
 
 export type DeleteStoriesIdRecordingsVoiceIdResponse =
@@ -3938,7 +3949,7 @@ export type PostStoriesIdRecordingsVoiceIdResponses = {
   /**
    * Recording uploaded successfully
    */
-  201: MessageResponse
+  201: StoryAudioResponse
 }
 
 export type PostStoriesIdRecordingsVoiceIdResponse =
