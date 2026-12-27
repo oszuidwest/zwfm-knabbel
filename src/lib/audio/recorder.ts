@@ -277,6 +277,16 @@ export function browserEnvironment(): RecorderEnvironment {
   }
 }
 
+/** The microphones the browser lists; empty where it cannot tell. */
+export async function listMicrophones(env: RecorderEnvironment): Promise<MediaDeviceInfo[]> {
+  try {
+    const devices = (await env.mediaDevices?.enumerateDevices()) ?? []
+    return devices.filter(device => device.kind === 'audioinput' && device.deviceId)
+  } catch {
+    return []
+  }
+}
+
 function describeStartError(err: unknown): string {
   if (isNamed(err, 'NotAllowedError', 'SecurityError')) {
     return 'Geen toegang tot de microfoon. Sta de microfoon toe in je browser en probeer het opnieuw.'
