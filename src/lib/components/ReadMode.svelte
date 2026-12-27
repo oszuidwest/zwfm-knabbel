@@ -3,6 +3,8 @@
   import AudioRecorder from './ui/AudioRecorder.svelte'
   import { showModal } from '#lib/utils/dialog.js'
   import { formatDuration } from '#lib/utils/format.js'
+  import { keepScreenOn } from '#lib/utils/wake-lock.js'
+  import { countWords, estimateReadingSeconds } from '#lib/utils/reading.js'
 
   interface RecordOptions {
     /** Why this story cannot be recorded for, such as a missing or AI voice; empty when it can. */
@@ -41,45 +43,7 @@
   let scrollContainer = $state<HTMLDivElement | null>(null)
   let scrollProgress = $state(0)
 
-  let wakeLock: WakeLockSentinel | null = null
-
-  $effect(() => {
-    let disposed = false
-
-    async function requestWakeLock(): Promise<void> {
-      if ('wakeLock' in navigator) {
-        try {
-          const sentinel = await navigator.wakeLock.request('screen')
-          // The overlay may have closed while the request was pending.
-          if (disposed) {
-            sentinel.release()
-            return
-          }
-          wakeLock?.release()
-          wakeLock = sentinel
-        } catch {
-          // Some browsers deny wake lock while hidden, low on power, or unsupported.
-        }
-      }
-    }
-
-    requestWakeLock()
-
-    function handleVisibilityChange(): void {
-      if (document.visibilityState === 'visible') {
-        requestWakeLock()
-      }
-    }
-
-    document.addEventListener('visibilitychange', handleVisibilityChange)
-
-    return () => {
-      disposed = true
-      document.removeEventListener('visibilitychange', handleVisibilityChange)
-      wakeLock?.release()
-      wakeLock = null
-    }
-  })
+  $effect(keepScreenOn)
 
   function handleScroll(): void {
     if (!scrollContainer) return
@@ -90,9 +54,8 @@
 
   const hasText = $derived(!!text?.trim())
 
-  const wordCount = $derived(text?.trim().split(/\s+/).filter(Boolean).length ?? 0)
-  // Broadcast reading pace: 150 words per minute.
-  const readingTimeSeconds = $derived(Math.ceil((wordCount / 150) * 60))
+  const wordCount = $derived(countWords(text))
+  const readingTimeSeconds = $derived(estimateReadingSeconds(text))
   const readingTimeFormatted = $derived(formatDuration(readingTimeSeconds))
 
   // Focus the dialog itself, not its close button, so Space keeps scrolling the script.

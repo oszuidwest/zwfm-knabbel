@@ -5,6 +5,7 @@ import { createTestServer } from './vite-server.mjs'
 
 const server = await createTestServer()
 const { Recorder } = await server.ssrLoadModule('/src/lib/audio/recorder.ts')
+const { MeterBallistics } = await server.ssrLoadModule('/src/lib/audio/meter.ts')
 
 const never = () => new Promise(() => {})
 
@@ -12,6 +13,7 @@ function fakeBrowser({ secure = true, sampleRate = 48000, context = {}, flushSam
   const calls = { constraints: [], stoppedTracks: 0, closedContexts: 0, contexts: 0, flushes: 0 }
   let port = null
 
+  let latestTrack
   const makeStream = () => {
     const track = {
       onended: null,
@@ -19,6 +21,7 @@ function fakeBrowser({ secure = true, sampleRate = 48000, context = {}, flushSam
         calls.stoppedTracks++
       },
     }
+    latestTrack = track
     return { getTracks: () => [track], getAudioTracks: () => [track] }
   }
   const node = () => ({ connect: next => next })
@@ -51,7 +54,7 @@ function fakeBrowser({ secure = true, sampleRate = 48000, context = {}, flushSam
         take: false,
         onmessage: null,
         // The worklet answers a flush with what it still holds, then 'flushed'.
-        // At 'start' it marks every later batch as the take's.
+        // At 'start' it marks every later batch as the take's, until a flush.
         postMessage(message) {
           if (message.type === 'start') {
             port.take = true
@@ -61,6 +64,7 @@ function fakeBrowser({ secure = true, sampleRate = 48000, context = {}, flushSam
           queueMicrotask(() => {
             if (flushSamples) send(flushSamples, 0.1)
             flushSamples = undefined
+            port.take = false
             port.onmessage?.({ data: { type: 'flushed' } })
           })
         },
@@ -73,7 +77,7 @@ function fakeBrowser({ secure = true, sampleRate = 48000, context = {}, flushSam
   const send = (samples, peak = 0.5, take = port.take) =>
     port.onmessage?.({ data: { type: 'samples', samples: new Float32Array(samples), peak, take } })
 
-  return { env, calls, send, makeStream }
+  return { env, calls, send, makeStream, unplug: () => latestTrack.onended() }
 }
 
 test('records with the browser voice processing off and makes a WAV take', async t => {
@@ -259,9 +263,12 @@ test('counts down with the meter live, keeps nothing before zero, and stopping c
   await starting
   // A countdown batch still on its way when the take starts is left out too.
   send([0.75], 0.75, false)
-  send([0.25])
+  send([0.1], 0.1)
+  send([0.6], 0.6)
+  send([0.2], 0.2)
   await recorder.stop()
-  assert.equal(recorder.take.size, 44 + 2)
+  assert.equal(recorder.take.size, 44 + 3 * 2)
+  assert.equal(recorder.peakLevel, 0.6, 'the highest peak after zero')
 
   const again = recorder.start(undefined, 5)
   await timers.setImmediate()
@@ -270,4 +277,140 @@ test('counts down with the meter live, keeps nothing before zero, and stopping c
   await again
   assert.equal(recorder.state, 'idle')
   assert.equal(calls.stoppedTracks, 2)
+})
+
+test('a shorter maximum stops a take sooner', async () => {
+  const { env, send } = fakeBrowser({ sampleRate: 1000 })
+  const recorder = new Recorder(env, () => {}, { maxSeconds: 1 })
+  await recorder.start()
+  send(new Array(1000).fill(0.1))
+  await timers.setImmediate()
+  assert.equal(recorder.state, 'recorded')
+})
+
+test('an open microphone starts a take at once and moves the meter in between', async () => {
+  const { env, calls, send } = fakeBrowser({ sampleRate: 1000 })
+  let meter
+  const recorder = new Recorder(env, peak => (meter = peak))
+
+  await recorder.open()
+  assert.equal(recorder.isOpen, true)
+  assert.equal(recorder.state, 'idle')
+  send(new Array(100).fill(0.3), 0.3)
+  assert.equal(meter, 0.3, 'the meter moves between takes')
+  assert.equal(recorder.elapsedSeconds, 0, 'nothing is kept between takes')
+
+  await recorder.start()
+  assert.equal(recorder.state, 'recording')
+  send(new Array(200).fill(0.3))
+  await recorder.stop()
+
+  assert.equal(recorder.take.size, 44 + 200 * 2)
+  assert.equal(calls.contexts, 1, 'no second connection')
+  assert.equal(recorder.isOpen, true, 'still open for the next take')
+  assert.equal(calls.stoppedTracks, 0)
+
+  const retake = recorder.start()
+  assert.equal(recorder.state, 'recording')
+  assert.equal(recorder.take, null)
+  assert.equal(recorder.elapsedSeconds, 0)
+  assert.equal(recorder.peakLevel, 0)
+  await retake
+  send([0.2])
+  await recorder.stop()
+  assert.equal(recorder.take.size, 44 + 2)
+  assert.equal(calls.contexts, 1)
+  recorder.discard()
+  assert.equal(recorder.isOpen, true)
+  assert.equal(recorder.take, null)
+
+  recorder.close()
+  assert.equal(recorder.isOpen, false)
+  assert.equal(calls.stoppedTracks, 1)
+})
+
+test('the countdown starts at once and can be cancelled with the microphone still open', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { env, send } = fakeBrowser({ sampleRate: 1000 })
+  env.delay = timers.setTimeout
+  let meter
+  const recorder = new Recorder(env, peak => (meter = peak))
+  await recorder.open()
+
+  const starting = recorder.start(undefined, 1)
+  assert.equal(recorder.state, 'countdown')
+  assert.equal(recorder.countdownSeconds, 1)
+  send(new Array(500).fill(0.4), 0.4)
+  assert.equal(meter, 0.4, 'the meter moves during the countdown')
+  t.mock.timers.tick(1000)
+  await starting
+  assert.equal(recorder.state, 'recording')
+  assert.equal(recorder.elapsedSeconds, 0)
+
+  send(new Array(300).fill(0.1), 0.1)
+  await recorder.stop()
+  assert.equal(recorder.take.size, 44 + 300 * 2)
+  assert.equal(recorder.isOpen, true)
+
+  const again = recorder.start(undefined, 1)
+  assert.equal(recorder.state, 'countdown')
+  await recorder.stop()
+  t.mock.timers.tick(1000)
+  await again
+  assert.equal(recorder.state, 'idle')
+  assert.equal(recorder.isOpen, true)
+})
+
+test('an unplugged microphone keeps the take and closes the microphone', async () => {
+  const { env, calls, send, unplug } = fakeBrowser({ sampleRate: 1000 })
+  const recorder = new Recorder(env)
+  await recorder.open()
+  await recorder.start()
+  send(new Array(100).fill(0.2))
+
+  unplug()
+  await timers.setImmediate()
+  assert.equal(recorder.state, 'recorded')
+  assert.equal(recorder.isOpen, false)
+  assert.equal(calls.stoppedTracks, 1)
+
+  await recorder.open()
+  assert.equal(recorder.state, 'recorded', 'opening again keeps the take')
+  assert.ok(recorder.take)
+})
+
+test('a discarded take on an open microphone ends the take in the worklet too', async () => {
+  const { env, send } = fakeBrowser({ sampleRate: 1000 })
+  const recorder = new Recorder(env)
+  await recorder.open()
+  await recorder.start()
+  send(new Array(100).fill(0.2))
+
+  recorder.discard()
+  await timers.setImmediate()
+  assert.equal(recorder.isOpen, true)
+  send(new Array(50).fill(0.2))
+  assert.equal(recorder.elapsedSeconds, 0, 'what follows only feeds the meter')
+})
+
+test('the meter bar holds a peak for half a second, the marker for longer', () => {
+  const meter = new MeterBallistics()
+  meter.update(-10, 1000)
+  meter.update(-60, 1400)
+  assert.equal(meter.bar, -10, 'the bar holds')
+  meter.update(-60, 1700)
+  assert.ok(meter.bar < -10 && meter.bar > -15, 'then falls at 20 dB per 1.7 s')
+  assert.equal(meter.peak, -10, 'the marker still holds')
+  meter.update(-60, 2600)
+  assert.ok(meter.peak < -10 && meter.peak >= meter.bar, 'the marker falls, never below the bar')
+})
+
+test('the clip indicator holds for a moment after full scale', () => {
+  const meter = new MeterBallistics()
+  meter.update(-20, 1000)
+  assert.equal(meter.clipping(1000), false)
+  meter.update(0, 1100)
+  assert.equal(meter.clipping(1100), true)
+  assert.equal(meter.clipping(2500), true, 'held')
+  assert.equal(meter.clipping(2700), false, 'then released')
 })

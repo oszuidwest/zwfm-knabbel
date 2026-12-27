@@ -4,6 +4,8 @@ export {
   Zap,
   ArchiveRestore,
   ArchiveX,
+  ArrowLeft,
+  ArrowRight,
   AudioLines,
   AudioWaveform,
   BookOpen,

@@ -32,6 +32,11 @@ const voiceConstraints: MediaTrackConstraints = {
 
 class StartError extends Error {}
 
+export interface RecorderOptions {
+  /** A take stops by itself after this many seconds, or sooner at high sample rates. */
+  maxSeconds?: number
+}
+
 /**
  * Records one microphone take at a time as uncompressed mono audio. Not
  * MediaRecorder: that gives lossy WebM or MP4, depending on the browser.
@@ -43,6 +48,8 @@ export class Recorder {
   countdownSeconds = 0
   /** The limit for this take, lowered when the sample rate would make it too large. */
   effectiveMaxSeconds = MAX_SECONDS
+  /** The highest peak of the take so far, 0..1, to spot a nearly silent one. */
+  peakLevel = 0
 
   #env: RecorderEnvironment
   #onchange: (peak: number) => void
@@ -53,11 +60,27 @@ export class Recorder {
   #sampleCount = 0
   #sampleRate = 48000
   #flushed: (() => void) | null = null
+  /** Set by open(): from then on a take leaves the microphone open; close() or dispose() frees it. */
+  #keepOpen = false
+  #maxSeconds: number
+  /** Bumped by every start and discard, so a countdown that was called off stops. */
+  #attempt = 0
 
   /** onchange also gets the peak of each batch of samples, 0..1 (above when it clips), for a meter. */
-  constructor(env: RecorderEnvironment, onchange: (peak: number) => void = () => {}) {
+  constructor(
+    env: RecorderEnvironment,
+    onchange: (peak: number) => void = () => {},
+    { maxSeconds = MAX_SECONDS }: RecorderOptions = {}
+  ) {
     this.#env = env
     this.#onchange = onchange
+    this.#maxSeconds = maxSeconds
+    this.effectiveMaxSeconds = maxSeconds
+  }
+
+  /** Whether the microphone is open, recording or not. */
+  get isOpen(): boolean {
+    return this.#worklet !== null
   }
 
   get elapsedSeconds(): number {
@@ -75,17 +98,54 @@ export class Recorder {
    */
   async start(deviceId?: string, countdown = 0): Promise<void> {
     if (this.busy) return
-    this.#reset()
+    this.#clearTake()
+    const attempt = ++this.#attempt
+    // An open microphone is used as it is; only a closed one connects first.
+    const context = this.#context ?? (await this.#connect(deviceId))
+    if (!context) return
+    for (this.countdownSeconds = countdown; this.countdownSeconds > 0; this.countdownSeconds--) {
+      this.#set('countdown')
+      await this.#env.delay(1000)
+      if (context !== this.#context || attempt !== this.#attempt) return
+    }
+    // The worklet marks the take when it handles 'start'; what it held before is left out.
+    this.#worklet?.port.postMessage({ type: 'start' })
+    this.#set('recording')
+  }
 
+  /**
+   * Opens the microphone without recording, to show the level, and keeps it open
+   * between takes, as in a recording session: a take then starts without
+   * connecting again, and the meter keeps moving in between.
+   */
+  async open(deviceId?: string): Promise<void> {
+    this.#keepOpen = true
+    if (this.busy || this.isOpen) return
+    // A take made before the microphone went away stays.
+    this.error = ''
+    if (await this.#connect(deviceId)) this.#set(this.take ? 'recorded' : 'idle')
+  }
+
+  /** Releases the microphone; a take already made stays. */
+  close(): void {
+    this.#release()
+    if (this.busy) this.state = 'idle'
+    this.#onchange(0)
+  }
+
+  /** Connects the microphone; resolves with the running context, or null when it failed. */
+  async #connect(deviceId?: string): Promise<AudioContext | null> {
     if (!this.#env.isSecureContext || !this.#env.mediaDevices) {
-      return this.#fail('Opnemen kan alleen via een beveiligde verbinding (https).')
+      this.#fail('Opnemen kan alleen via een beveiligde verbinding (https).')
+      return null
     }
 
     let context: AudioContext
     try {
       context = this.#env.createContext()
     } catch {
-      return this.#fail(unsupportedMessage)
+      this.#fail(unsupportedMessage)
+      return null
     }
     this.#context = context
     // Started now, still inside the user's click; awaited further down.
@@ -99,7 +159,7 @@ export class Recorder {
       const stream = await this.#openMicrophone(deviceId)
       if (context !== this.#context) {
         stream.getTracks().forEach(track => track.stop())
-        return
+        return null
       }
       this.#stream = stream
 
@@ -111,11 +171,11 @@ export class Recorder {
           'De opnamemodule kon niet worden geladen. Herlaad de pagina en probeer het opnieuw.'
         )
       }
-      if (context !== this.#context) return
+      if (context !== this.#context) return null
 
       this.#sampleRate = context.sampleRate
       this.effectiveMaxSeconds = Math.min(
-        MAX_SECONDS,
+        this.#maxSeconds,
         Math.floor((MAX_TAKE_BYTES - 44) / (this.#sampleRate * 2))
       )
 
@@ -128,29 +188,23 @@ export class Recorder {
 
       // An unplugged microphone ends the track; keep what was recorded.
       stream.getAudioTracks().forEach(track => {
-        track.onended = () => void this.stop()
+        track.onended = () => void this.stop().then(() => this.close())
       })
 
       const running = await Promise.race([
         resumed,
         this.#env.delay(RESUME_TIMEOUT_MS).then(() => false),
       ])
-      if (context !== this.#context) return
+      if (context !== this.#context) return null
       if (!running) {
         throw new StartError('Het geluid kon niet worden gestart. Probeer het opnieuw.')
       }
-      for (this.countdownSeconds = countdown; this.countdownSeconds > 0; this.countdownSeconds--) {
-        this.#set('countdown')
-        await this.#env.delay(1000)
-        if (context !== this.#context) return
-      }
-      // The worklet marks the take when it handles 'start'; what it held before is left out.
-      worklet.port.postMessage({ type: 'start' })
-      this.#set('recording')
+      return context
     } catch (err) {
-      if (context !== this.#context) return
+      if (context !== this.#context) return null
       this.#release()
       this.#fail(err instanceof StartError ? err.message : describeStartError(err))
+      return null
     }
   }
 
@@ -163,7 +217,7 @@ export class Recorder {
 
     await this.#flush()
     if (context !== this.#context) return
-    this.#release()
+    if (!this.#keepOpen) this.#release()
 
     if (this.#sampleCount === 0) {
       this.#fail('Er is niets opgenomen. Controleer de microfoon en probeer het opnieuw.')
@@ -179,9 +233,13 @@ export class Recorder {
     this.#set('recorded')
   }
 
-  /** Throws the take or the attempt away and frees the microphone. */
+  /** Throws the take or the attempt away; frees the microphone unless it is kept open. */
   discard(): void {
-    this.#reset()
+    this.#attempt++
+    // A microphone kept open stays, but what it hears no longer belongs to a take.
+    if (this.#keepOpen && this.#worklet) this.#worklet.port.postMessage({ type: 'flush' })
+    else this.#release()
+    this.#clearTake()
     this.#set('idle')
   }
 
@@ -203,10 +261,11 @@ export class Recorder {
   #receive(message: WorkletMessage): void {
     if (message.type === 'flushed') return this.#flushed?.()
     const { samples, peak } = message
-    // Only the take is kept; #release() detaches this handler before idle, recorded or error.
+    // Only the batches the worklet marked are kept; between takes they only feed the meter.
     if (message.take) {
       this.#chunks.push(Int16Array.from(samples, toInt16))
       this.#sampleCount += samples.length
+      if (peak > this.peakLevel) this.peakLevel = peak
     }
     this.#onchange(peak)
     if (this.state === 'recording' && this.elapsedSeconds >= this.effectiveMaxSeconds) {
@@ -228,11 +287,11 @@ export class Recorder {
     }
   }
 
-  #reset(): void {
-    this.#release()
+  #clearTake(): void {
     this.take = null
     this.#chunks = []
     this.#sampleCount = 0
+    this.peakLevel = 0
     this.error = ''
   }
 
@@ -274,6 +333,16 @@ export function browserEnvironment(): RecorderEnvironment {
     createContext: () => new AudioContext(),
     createWorkletNode: context => new AudioWorkletNode(context, 'knabbel-recorder'),
     delay: ms => new Promise(resolve => setTimeout(resolve, ms)),
+  }
+}
+
+/** The microphones the browser lists; empty where it cannot tell. */
+export async function listMicrophones(env: RecorderEnvironment): Promise<MediaDeviceInfo[]> {
+  try {
+    const devices = (await env.mediaDevices?.enumerateDevices()) ?? []
+    return devices.filter(device => device.kind === 'audioinput' && device.deviceId)
+  } catch {
+    return []
   }
 }
 
