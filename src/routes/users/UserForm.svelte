@@ -62,7 +62,7 @@
     await putUsersId({ path: { id }, body: updateData })
     if (isSelfRoleChange) {
       toast.success('Je rol is bijgewerkt')
-      // invalidate would keep the session of a preloaded stories page.
+      // Loads the session again, with the new role.
       await goto(resolveInternalHref('/stories'), { refreshAll: true })
       return
     }

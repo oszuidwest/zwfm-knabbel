@@ -26,11 +26,8 @@
     </script>
     %sveltekit.head%
   </head>
-  <!-- Data loads on the click: loaded on hover, a list would miss what a save changes after it. -->
-  <body
-    data-sveltekit-preload-code="hover"
-    data-sveltekit-preload-data="tap"
-  >
+  <!-- Only code: a list loaded ahead would miss what a save changes after it. -->
+  <body data-sveltekit-preload-code="hover">
     <div style="display: contents">%sveltekit.body%</div>
   </body>
 </html>
