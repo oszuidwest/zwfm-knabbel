@@ -43,13 +43,8 @@
   }
 
   async function uploadTake(file: File): Promise<void> {
-    uploading = true
-    try {
-      await record!.onupload(file, voiceId)
-      showRecorder = false
-    } finally {
-      uploading = false
-    }
+    await record!.onupload(file, voiceId)
+    showRecorder = false
   }
 
   let scrollContainer = $state<HTMLDivElement | null>(null)
@@ -229,6 +224,7 @@
               <AudioRecorder
                 onsave={uploadTake}
                 bind:pending={pendingTake}
+                bind:saving={uploading}
                 disabled={!voiceId}
               />
             </VoicePicker>

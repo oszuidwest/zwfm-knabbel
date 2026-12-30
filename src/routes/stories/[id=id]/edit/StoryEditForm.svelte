@@ -174,7 +174,7 @@
         audioFile = null
       }
       toast.success('Bericht bijgewerkt')
-      await goto(resolveInternalHref('/stories'))
+      await goto(resolveInternalHref('/stories'), { refreshAll: true })
     } catch (err) {
       modified = isStoryModified(err)
       if (modified) return

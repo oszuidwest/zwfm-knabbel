@@ -56,7 +56,7 @@
     try {
       await putVoicesId({ path: { id: data.voice.id }, body: toVoiceApiFormat(result.data) })
       toast.success('Stem bijgewerkt')
-      await goto(resolveInternalHref('/voices'))
+      await goto(resolveInternalHref('/voices'), { refreshAll: true })
     } catch (err) {
       errors = getFieldErrors(err)
       notifyMutationError(err, 'Bijwerken mislukt')

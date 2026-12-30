@@ -40,7 +40,7 @@
       if (station) {
         await putStationsId({ path: { id: station.id }, body: form })
         toast.success('Zender bijgewerkt')
-        await goto(resolveInternalHref('/stations'))
+        await goto(resolveInternalHref('/stations'), { refreshAll: true })
       } else {
         const { id } = await postStations({ body: form })
         toast.success('Zender aangemaakt')

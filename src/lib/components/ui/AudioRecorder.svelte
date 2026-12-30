@@ -14,6 +14,8 @@
     onsave?: (file: File) => Promise<void>
     /** Leaving now would lose a recording or a take still awaiting a save. */
     pending?: boolean
+    /** The take is being saved. */
+    saving?: boolean
     disabled?: boolean
     /** Shown after the record controls, such as an upload link; told whether a take is shown. */
     children?: Snippet<[hasTake: boolean]>
@@ -23,6 +25,7 @@
     ontakechange,
     onsave,
     pending = $bindable(false),
+    saving = $bindable(false),
     disabled = false,
     children,
   }: Props = $props()
@@ -46,7 +49,6 @@
   let elapsedLabel = $state(formatDuration(0))
   let countdown = $state(0)
   let takeUrl = $state<string | undefined>()
-  let saving = $state(false)
   let announcement = $state('')
   let microphones = $state.raw<MediaDeviceInfo[]>([])
   let deviceId = $state(readPref(DEVICE_KEY))
