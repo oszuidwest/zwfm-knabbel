@@ -2,6 +2,9 @@
   import { toast } from '#lib/stores/toast.js'
   import { CircleCheckBig, CircleAlert, TriangleAlert, Info, X } from './icons'
 
+  /** Keeps the toasts clear of buttons at the bottom of the screen. */
+  let { top = false }: { top?: boolean } = $props()
+
   const iconMap = {
     success: CircleCheckBig,
     error: CircleAlert,
@@ -17,7 +20,7 @@
   }
 </script>
 
-<div class="toast toast-end z-50">
+<div class={['toast toast-end z-50', top && 'toast-top']}>
   {#each $toast as t (t.id)}
     {@const Icon = iconMap[t.type]}
     <div

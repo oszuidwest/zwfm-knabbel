@@ -276,5 +276,5 @@
   {/if}
 
   <!-- The page's own toasts are behind this dialog. -->
-  <Toast />
+  <Toast top />
 </dialog>

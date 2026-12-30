@@ -172,8 +172,10 @@
   }
 
   async function uploadTake(file: File, voiceId: number): Promise<void> {
+    // Closing read mode leaves the upload running, so the text can change meanwhile.
+    const { text } = form
     await saveTake(story.id, voiceId, file)
-    recordedText[voiceId] = form.text
+    recordedText[voiceId] = text
     toast.success('Opname opgeslagen')
     await refreshRecordings()
   }
