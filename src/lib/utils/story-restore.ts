@@ -1,7 +1,7 @@
 import { WEEKDAY_BITS_BY_DAY, type Story } from '#lib/types/index.js'
 import { formatDate, parseDate, toLocalDateString } from './format'
 
-type RestoreStory = Pick<Story, 'status' | 'start_date' | 'end_date' | 'weekdays' | 'audio_file'>
+type RestoreStory = Pick<Story, 'status' | 'start_date' | 'end_date' | 'weekdays' | 'recordings'>
 
 interface RestoreAssessment {
   suggestion: 'edit' | 'draft' | null
@@ -67,7 +67,7 @@ export function assessRestore(
   const day = firstBroadcastDay(story, today)
   if (!day) return { suggestion: null }
   const when = day === today ? 'direct' : `vanaf ${formatDay(day)}`
-  if (!story.audio_file) {
+  if (!story.recordings.length) {
     return {
       suggestion: null,
       notice: {

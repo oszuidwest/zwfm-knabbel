@@ -50,7 +50,7 @@
         <h2 class="card-title">Informatie</h2>
         <dl class="space-y-2">
           {@render info('Zender', data.bulletin.station_name, 'font-medium')}
-          {@render info('Nieuwslezer', data.stories[0]?.voice_name ?? '-')}
+          {@render info('Nieuwslezer', data.bulletin.voice_name || '-')}
           {@render info('Aangemaakt', formatDateTime(data.bulletin.created_at))}
           {@render info('Duur', formatDuration(data.bulletin.duration_seconds), 'tabular-nums')}
           <div class="flex justify-between gap-4">
@@ -117,7 +117,9 @@
               </span>
               <div class="min-w-0 flex-1">
                 <a
-                  href={resolveInternalHref(`/stories/${story.id}/edit`)}
+                  href={resolveInternalHref(
+                    story.deleted_at ? '/stories?trashed=only' : `/stories/${story.id}/edit`
+                  )}
                   class="inline-flex items-center gap-1.5 font-medium hover:text-primary hover:underline"
                 >
                   {story.title}
@@ -134,13 +136,9 @@
                     </span>
                   {/if}
                 </a>
-                <div class="mt-1 flex flex-wrap items-center gap-2 text-sm text-base-content/60">
-                  <span class="tabular-nums">{formatDuration(story.duration_seconds)}</span>
-                  {#if story.voice_name}
-                    <span>•</span>
-                    <span>{story.voice_name}</span>
-                  {/if}
-                </div>
+                {#if story.deleted_at}
+                  <span class="text-sm text-base-content/60">(in de prullenbak)</span>
+                {/if}
               </div>
             </li>
           {/each}

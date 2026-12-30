@@ -1,14 +1,20 @@
 <script lang="ts">
   import { goto, refreshAll } from '$app/navigation'
   import { page } from '$app/state'
-  import { deleteStoriesId, getVoicesId } from '#lib/api/generated/sdk.gen.js'
+  import { deleteStoriesId, getStoriesId } from '#lib/api/generated/sdk.gen.js'
   import { saveTake } from '#lib/api/stories.js'
   import { toast } from '#lib/stores/toast.js'
-  import { aiVoiceRecordHint, noVoiceUploadHint } from '#lib/utils/labels.js'
   import { getAuthContext } from '#lib/stores/auth.svelte.js'
   import { deleteWithConfirm } from '#lib/utils/crud.js'
   import { isFromWordPress } from '#lib/utils/story-origin.js'
-  import { formatDate, formatDateTime, formatRelativeTime, parseDate } from '#lib/utils/format.js'
+  import {
+    formatDate,
+    formatDateTime,
+    formatList,
+    formatRelativeTime,
+    parseDate,
+  } from '#lib/utils/format.js'
+  import { VOICE_KEY, writePref } from '#lib/utils/prefs.js'
   import { resolveInternalHref, withSearchParams } from '#lib/utils/routes.js'
   import { statusLabels, statusColors, statusOptions } from '#lib/utils/labels.js'
   import {
@@ -73,23 +79,23 @@
       successMessage: 'Bericht verplaatst naar de prullenbak',
     })
 
-  // Like the story form: recording needs a voice, and an AI voice gets its audio generated.
-  async function recordingHint(story: Story): Promise<string> {
-    if (!story.voice_id) return noVoiceUploadHint
-    try {
-      const voice = await getVoicesId({ path: { id: story.voice_id } })
-      return voice.elevenlabs_voice_id ? aiVoiceRecordHint : ''
-    } catch {
-      return 'De stem van dit bericht kon niet worden opgehaald.'
-    }
+  function filterAudio(value: string): void {
+    // Someone who looks up what a voice still has to record is about to record for it.
+    const [, voiceId] = value.split('without-')
+    if (voiceId) writePref(VOICE_KEY, voiceId)
+    updateFilters({ audio: value })
   }
 
-  async function uploadTake(story: Story, file: File): Promise<void> {
-    await saveTake(file, { id: story.id, title: story.title, hasAudio: !!story.audio_file })
-    // The open story is not reloaded; a second take there must still ask.
-    if (readModeStory?.id === story.id) readModeStory = { ...readModeStory, audio_file: file.name }
+  async function uploadTake(story: Story, file: File, voiceId: number): Promise<void> {
+    await saveTake(story.id, voiceId, file)
     toast.success(`Opname opgeslagen bij "${story.title}"`)
-    await refreshAll()
+    // Read mode stays open on this story, also when the list no longer has it.
+    const [fresh] = await Promise.all([
+      // The take is stored, so a failed refresh must not look like a failed upload.
+      getStoriesId({ path: { id: story.id } }).catch(() => story),
+      refreshAll(),
+    ])
+    if (readModeStory === story) readModeStory = fresh
   }
 
   async function handleRestored(story: Story, edit: boolean): Promise<void> {
@@ -167,14 +173,17 @@
     </div>
 
     <select
-      class="select w-44 select-sm"
+      class="select w-48 select-sm"
       value={audioFilter}
-      onchange={e => updateFilters({ audio: e.currentTarget.value })}
+      onchange={e => filterAudio(e.currentTarget.value)}
       aria-label="Filter op audio"
     >
       <option value="">Audio: alle</option>
       <option value="without">Zonder audio</option>
       <option value="with">Met audio</option>
+      {#each data.voices.filter(voice => !voice.elevenlabs_voice_id) as voice (voice.id)}
+        <option value="without-{voice.id}">Nog niet door {voice.name}</option>
+      {/each}
     </select>
 
     <button
@@ -324,6 +333,7 @@
                       {@render breakingIcon()}
                     {/if}
                   </span>
+                  {@render onlyOthers(story)}
                 </td>
                 <td>
                   <span class="badge {statusColors[story.status ?? 'draft']}">
@@ -331,8 +341,8 @@
                   </span>
                 </td>
                 <td>
-                  {#if story.audio_file}
-                    {@render audioIcon()}
+                  {#if story.recordings.length}
+                    {@render readers(story)}
                   {:else}
                     <span class="text-base-content/30">-</span>
                   {/if}
@@ -440,16 +450,17 @@
     {#if story.is_breaking}
       {@render breakingIcon()}
     {/if}
-    {#if story.audio_file}
-      {@render audioIcon()}
-    {/if}
   </div>
+  {@render onlyOthers(story)}
   <div class="mt-1 flex flex-wrap items-center gap-2 text-sm text-base-content/60">
     <span class="badge badge-sm {statusColors[story.status ?? 'draft']}">
       {statusLabels[story.status ?? 'draft']}
     </span>
     {#if story.start_date || story.end_date}
       <span>{formatCompactDateRange(story.start_date, story.end_date)}</span>
+    {/if}
+    {#if story.recordings.length}
+      {@render readers(story)}
     {/if}
   </div>
   {#if story.deleted_at}
@@ -522,7 +533,11 @@
     text={story.text}
     onclose={() => (readModeStory = null)}
     record={canWrite && !trashView
-      ? { hint: () => recordingHint(story), onupload: file => uploadTake(story, file) }
+      ? {
+          voices: data.voices,
+          recordings: story.recordings,
+          onupload: (file, voiceId) => uploadTake(story, file, voiceId),
+        }
       : undefined}
   />
 {/if}
@@ -540,14 +555,23 @@
   </span>
 {/snippet}
 
-{#snippet audioIcon()}
-  <span
-    class="text-base-content/60"
-    title="Audio aanwezig"
-  >
+{#snippet readers(story: Story)}
+  <span class="flex items-center gap-1.5 text-base-content/80">
     <Play
       aria-hidden="true"
-      class="h-4 w-4"
+      class="h-4 w-4 shrink-0 text-base-content/60"
     />
+    <span class="sr-only">Ingesproken door</span>
+    {story.recordings.map(recording => recording.voice_name).join(', ')}
   </span>
+{/snippet}
+
+{#snippet onlyOthers(story: Story)}
+  {#if audioFilter.startsWith('without-') && story.is_breaking && story.recordings.length}
+    <p class="text-sm font-normal text-(--color-primary-ink)">
+      Breaking, alleen ingesproken door {formatList(
+        story.recordings.map(recording => recording.voice_name)
+      )}
+    </p>
+  {/if}
 {/snippet}

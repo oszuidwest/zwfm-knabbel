@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { createTestServer } from './vite-server.mjs'
+
+const server = await createTestServer()
+
+const edit = '/src/routes/stations/[id=id]/edit'
+const { render } = await server.ssrLoadModule('svelte/server')
+const { default: FormatEditor } = await server.ssrLoadModule(`${edit}/FormatEditor.svelte`)
+const { newElement, moveElement, defaultBed, toFormat, groupFormatErrors } =
+  await server.ssrLoadModule(`${edit}/format.ts`)
+const { fieldErrorsFromProblem } = await server.ssrLoadModule('/src/lib/api/problems.ts')
+
+const format = {
+  version: 1,
+  elements: [
+    { id: 'opener', type: 'sound', scope: 'station', slot: 'opener', required: true },
+    {
+      id: 'intro',
+      type: 'voice',
+      scope: 'station_voice',
+      slot: 'intro',
+      required: false,
+      offset: -2.5,
+    },
+    { id: 's1', type: 'story' },
+    { id: 'silence', type: 'gap', duration: 0.5 },
+  ],
+  bed: null,
+}
+
+const renderEditor = (initial, canWrite = true) =>
+  render(FormatEditor, { props: { stationId: 1, initial, stationSlots: ['opener'], canWrite } })
+    .body
+
+test('a station without a format says it makes no bulletins', () => {
+  const html = renderEditor({ format: null })
+  assert.ok(html.includes('Nog geen formaat. Deze zender maakt geen bulletins.'))
+  assert.ok(html.includes('Nog geen blokken'))
+})
+
+test('blocks render in order with keyboard reorder buttons that stop at the edges', () => {
+  const html = renderEditor({ format })
+  assert.ok(!html.includes('Nog geen formaat'))
+  assert.match(
+    html,
+    /1\. Geluid \(opener\)[\s\S]*2\. Stem \(intro\)[\s\S]*3\. Bericht[\s\S]*4\. Stilte/
+  )
+  assert.match(html, /<button(?=[^>]*aria-label="1\. Geluid \(opener\) omhoog")(?=[^>]*disabled)/)
+  assert.match(html, /<button(?=[^>]*aria-label="4\. Stilte omlaag")(?=[^>]*disabled)/)
+  assert.match(html, /<button(?=[^>]*aria-label="2\. Stem \(intro\) omhoog")(?![^>]*disabled)/)
+  assert.match(html, /<option value="opener">/)
+})
+
+test('without write permission nothing can be changed', () => {
+  const html = renderEditor({ format }, false)
+  assert.doesNotMatch(
+    html,
+    /<button(?=[^>]*aria-label="2\. Stem \(intro\) omhoog")(?![^>]*disabled)/
+  )
+})
+
+test('new blocks get unused IDs and moves swap neighbours, not past the edges', () => {
+  const story = newElement('story', format.elements)
+  assert.deepEqual(story, { id: 'story-1', type: 'story' })
+  assert.equal(newElement('story', [...format.elements, story]).id, 'story-2')
+  assert.deepEqual(newElement('sound', []), {
+    id: 'sound-1',
+    type: 'sound',
+    scope: 'station',
+    slot: '',
+    required: true,
+  })
+  assert.equal(newElement('voice', []).scope, 'station_voice')
+
+  const ids = list => list.map(e => e.id)
+  assert.deepEqual(ids(moveElement(format.elements, 2, -1)), ['opener', 's1', 'intro', 'silence'])
+  assert.deepEqual(ids(moveElement(format.elements, 3, 1)), ids(format.elements))
+  assert.deepEqual(ids(moveElement(format.elements, 0, -1)), ids(format.elements))
+})
+
+test('an emptied lead-in is saved as zero, and a cue replaces the seconds', () => {
+  const bed = defaultBed(format.elements)
+  assert.deepEqual(toFormat(format.elements, bed), { ...format, bed })
+  assert.deepEqual(toFormat([], { ...bed, lead_in: { seconds: undefined } }).bed.lead_in, {
+    seconds: 0,
+  })
+  assert.equal(toFormat([], null).bed, null)
+})
+
+test('format errors appear at their block, the bed or the format', () => {
+  const errors = fieldErrorsFromProblem({
+    errors: [
+      {
+        field: 'elements[2].slot',
+        code: 'not_found',
+        message: 'the station has no "jingle" asset',
+      },
+      { field: 'elements[2].offset', code: 'invalid_type' },
+      { field: 'elements[0].id', code: 'duplicate' },
+      { field: 'bed.first', code: 'not_found' },
+      { field: 'elements', code: 'required' },
+    ],
+  })
+  const { blocks, bed, other } = groupFormatErrors(errors)
+  assert.deepEqual(blocks.get(2), [
+    ['Slot', 'the station has no "jingle" asset'],
+    ['Verschuiving', 'Ongeldig type'],
+  ])
+  assert.deepEqual(blocks.get(0), [['ID', 'Dubbele invoer']])
+  assert.deepEqual(bed, [['Eerste blok', 'Bestaat niet (meer)']])
+  assert.deepEqual(other, [['Blokken', 'Voeg minstens één berichtblok toe']])
+})

@@ -19,7 +19,9 @@ export async function generateBulletin(stationId: number, signal?: AbortSignal):
   if (job.status === 'failed') {
     throw new ApiError(
       0,
-      describeProblemCode(job.error_code) ?? job.error_detail ?? 'Bulletin genereren mislukt'
+      describeProblemCode(job.error_code, job.error_detail) ??
+        job.error_detail ??
+        'Bulletin genereren mislukt'
     )
   }
 

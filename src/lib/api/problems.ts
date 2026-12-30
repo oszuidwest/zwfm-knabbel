@@ -12,23 +12,26 @@ export const UPLOAD_TIMEOUT_MESSAGE = 'Upload duurde te lang'
 // Localize problem and job codes; Babbel's detail text is English.
 const problemMessages: Record<string, string> = {
   'audio.processing_failed': 'Audio verwerken mislukt',
-  'stationvoice.pair_changed':
-    'Zender of stem van deze koppeling is tijdens de upload gewijzigd, upload opnieuw',
-  'bulletin.no_stories': 'Geen actieve berichten met audio voor deze zender',
+  'stationvoice.has_dependencies':
+    'Er is intussen audio bij deze zender gekomen, herlaad de pagina en probeer opnieuw',
+  'station.has_dependencies':
+    'Een zender met bulletins kan niet worden verwijderd. Heeft deze zender geen bulletins, verwijder dan eerst de zenderaudio en ontkoppel de stemmen',
+  'bulletin.invalid_timing': 'De tijden in het formaat passen niet bij de audio',
+  'bulletin.missing_asset': 'Er ontbreekt audio die het formaat nodig heeft',
+  'bulletin.no_format': 'Nog geen formaat. Deze zender maakt geen bulletins',
   'internal.database_busy': 'De server was even bezet, herlaad de pagina en probeer het opnieuw',
   'internal.generation_failed': 'Bulletin genereren mislukt',
   'internal.retries_exhausted': 'Bulletin genereren mislukt na meerdere pogingen',
   'internal.timeout': 'De server deed er te lang over',
-  'story.audio_exists': 'Dit bericht heeft al audio',
   'story.deleted': 'Dit bericht staat in de prullenbak, herstel het daar eerst',
   'story.no_text': 'Het bericht heeft geen tekst',
-  'story.no_voice': 'Het bericht heeft geen stem',
   'story.tts_text_too_long': 'De tekst is te lang voor spraakgeneratie',
-  'story.voice_locked': 'Dit bericht heeft al audio, een andere stem kan alleen met nieuwe audio',
   'tts.not_configured': 'Spraakgeneratie is niet geconfigureerd',
   'tts.rate_limited': 'Limiet van ElevenLabs bereikt, probeer het later opnieuw',
   'tts.upstream_failed': 'ElevenLabs gaf een fout, probeer het later opnieuw',
   'user.last_admin': 'De laatste beheerder kan niet worden verwijderd, gedegradeerd of geschorst',
+  'voice.has_dependencies':
+    'Deze stem hoort nog bij berichten, opnames of zenders en kan daarom niet worden verwijderd',
   'voice.elevenlabs_not_found': 'ElevenLabs kent de voice ID van deze stem niet',
   'voice.no_elevenlabs_id': 'De stem heeft geen ElevenLabs voice ID',
 }
@@ -70,21 +73,19 @@ const fieldErrorMessages: Record<FieldError['code'], string> = {
 
 export const fieldLabels: Record<string, string> = {
   audio: 'Audiobestand',
-  bed_fade_out: 'Uitfaden',
-  bed_loop: 'Jingle herhalen',
   elevenlabs_voice_id: 'ElevenLabs voice ID',
   email: 'E-mail',
   end_date: 'Einddatum',
   full_name: 'Volledige naam',
-  intro: 'Intro',
-  jingle: 'Jingle',
-  max_stories_per_block: 'Max. berichten per blok',
+  fade_seconds: 'Uitfaden',
+  kind: 'Soort',
+  loop_end: 'Einde lus',
+  loop_start: 'Begin lus',
   mix_point: 'Mixpunt',
   name: 'Naam',
-  outro: 'Outro',
   password: 'Wachtwoord',
-  pause_seconds: 'Pauze',
   role: 'Rol',
+  slot: 'Slot',
   start_date: 'Startdatum',
   station_id: 'Zender',
   status: 'Status',
@@ -121,12 +122,48 @@ export function isProblemDetails(value: unknown): value is ProblemDetails {
   )
 }
 
-export function describeProblemCode(code: string | undefined): string | undefined {
+/**
+ * One newsreader fills every story block. Babbel's detail counts the best one, as in
+ * "2 playable stories for 3 story blocks", and the Dutch text keeps both counts.
+ */
+function describeShortage(detail = ''): string {
+  const [, playable, blocks] = /(\d+) playable stories for (\d+) story blocks/.exec(detail) ?? []
+  const needed = blocks
+    ? `${blocks} ${blocks === '1' ? 'bericht' : 'berichten'}`
+    : 'genoeg berichten'
+  const most = blocks ? `, het meeste is ${playable}` : ''
+  return `Geen bulletin gemaakt. Geen enkele nieuwslezer van deze zender heeft ${needed} voor vandaag ingesproken${most}`
+}
+
+/** Localizes a problem or job code; detail fills in the shortage counts and names the audio. */
+export function describeProblemCode(code: string | undefined, detail?: string): string | undefined {
   if (!code) return undefined
+  if (code === 'bulletin.insufficient_stories' || code === 'bulletin.no_stories') {
+    return describeShortage(detail)
+  }
+  if (detail && (code === 'bulletin.missing_asset' || code === 'bulletin.invalid_timing')) {
+    return `${problemMessages[code]} (${detail})`
+  }
   return problemMessages[code] ?? problemSuffixMessages[code.slice(code.lastIndexOf('.') + 1)]
 }
 
+// A format's asset reference (elements[i].slot or bed.slot) that is missing or of
+// the other kind; Babbel's message names the station or station-voice.
+const FORMAT_SLOT_FIELD = /^(?:elements\[\d+\]|bed)\.slot$/
+
 export function describeFieldError(error: ProblemFieldError): string | undefined {
+  if (
+    error.message &&
+    error.field &&
+    FORMAT_SLOT_FIELD.test(error.field) &&
+    (error.code === 'not_found' || error.code === 'invalid_choice')
+  ) {
+    return error.message
+  }
+  // A format without a single story block.
+  if (error.field === 'elements' && error.code === 'required') {
+    return 'Voeg minstens één berichtblok toe'
+  }
   if (error.field === 'password' && error.code === 'invalid_format') {
     // The password policy is server configuration; its message names the missing class.
     return `Voldoet niet aan het wachtwoordbeleid${error.message ? ` (${error.message})` : ''}`
@@ -140,7 +177,7 @@ export function describeProblem(status: number, problem: ProblemDetails): string
     return 'ElevenLabs weigert de API-sleutel, controleer de configuratie'
   }
 
-  const codeMessage = describeProblemCode(problem.code)
+  const codeMessage = describeProblemCode(problem.code, problem.detail)
   if (codeMessage) return codeMessage
 
   const statusMessage = statusMessages[status]
@@ -160,9 +197,11 @@ export function fieldErrorsFromProblem(problem: ProblemDetails): Record<string, 
   const result: Record<string, string> = {}
   for (const error of problem.errors ?? []) {
     const message = describeFieldError(error)
-    if (error.field && message && !result[error.field]) {
-      result[error.field] = message
-    }
+    if (!error.field || !message) continue
+    // A format slot can fail once per station-voice; keep every distinct message.
+    const earlier = result[error.field]
+    if (!earlier) result[error.field] = message
+    else if (!earlier.split('; ').includes(message)) result[error.field] = `${earlier}; ${message}`
   }
   return result
 }

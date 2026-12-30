@@ -8,11 +8,10 @@
   import { getAuthContext } from '#lib/stores/auth.svelte.js'
   import { toast } from '#lib/stores/toast.js'
   import { validateForm } from '#lib/utils/validation.js'
-  import { confirmLeave, resolveInternalHref } from '#lib/utils/routes.js'
+  import { resolveInternalHref } from '#lib/utils/routes.js'
   import { MaybeTooltip, TextInput, PageHeader } from '#lib/components/ui/index.js'
   import StationConfigDashboard from './StationConfigDashboard.svelte'
   import { X, Check } from '#lib/components/icons.js'
-  import { shouldConfirmLeave } from './station-config'
   import { createStationCard } from './station-config-controller.svelte'
   import type { PageData } from './$types'
 
@@ -24,10 +23,11 @@
   const auth = getAuthContext()
 
   const initial = untrack(() => data)
-  const stationVoices = new Map(initial.stationVoices.map(sv => [sv.station_id, sv]))
-  const cards = initial.stations.map(station =>
-    createStationCard(station, initial.voice.id, stationVoices.get(station.id))
-  )
+  const stationVoices = new Map(initial.stationVoices.map(sv => [sv.stationVoice.station_id, sv]))
+  const cards = initial.stations.map(station => {
+    const linked = stationVoices.get(station.id)
+    return createStationCard(station, initial.voice.id, linked?.stationVoice.id, linked?.assets)
+  })
   let form = $state<VoiceFormData>({
     name: initial.voice.name ?? '',
     elevenlabs_voice_id: initial.voice.elevenlabs_voice_id ?? '',
@@ -42,7 +42,7 @@
 
     if (!canWrite) return
     if (submitting) return
-    if (cards.some(c => c.saving)) return
+    if (cards.some(c => c.saving || c.assets?.saving)) return
 
     const result = validateForm(voiceSchema, form)
     if (!result.success) {
@@ -64,10 +64,6 @@
       submitting = false
     }
   }
-
-  confirmLeave('Je hebt een gekozen bestand nog niet geüpload.', to =>
-    shouldConfirmLeave(cards, to?.pathname)
-  )
 </script>
 
 <div class="space-y-6">
@@ -130,7 +126,8 @@
     <div class="card-body">
       <h2 class="card-title">Zenderconfiguratie</h2>
       <p class="page-subtitle mb-4">
-        Koppel deze stem aan zenders en configureer de jingle, intro en outro.
+        Koppel deze stem aan zenders en upload per zender de audio van deze stem, zoals jingle,
+        intro en outro. Het formaat van de zender bepaalt welke slots worden gebruikt.
       </p>
 
       <StationConfigDashboard

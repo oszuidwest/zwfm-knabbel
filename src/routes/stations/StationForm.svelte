@@ -1,5 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation'
+  import { untrack } from 'svelte'
   import { getFieldErrors, notifyMutationError } from '#lib/api/client.js'
   import { stationSchema, type StationFormData } from '#lib/schemas/station.js'
   import { postStations, putStationsId } from '#lib/api/generated/sdk.gen.js'
@@ -7,7 +8,7 @@
   import { toast } from '#lib/stores/toast.js'
   import { validateForm } from '#lib/utils/validation.js'
   import { resolveInternalHref } from '#lib/utils/routes.js'
-  import { TextInput, NumberInput, FormActions, PageHeader } from '#lib/components/ui/index.js'
+  import { TextInput, FormActions, PageHeader } from '#lib/components/ui/index.js'
   import type { Station } from '#lib/types/index.js'
 
   interface Props {
@@ -18,15 +19,7 @@
   let { station }: Props = $props()
   const auth = getAuthContext()
 
-  function initialForm(): StationFormData {
-    return {
-      name: station?.name ?? '',
-      max_stories_per_block: station?.max_stories_per_block ?? 4,
-      pause_seconds: station?.pause_seconds ?? 1,
-    }
-  }
-
-  let form = $state<StationFormData>(initialForm())
+  let form = $state<StationFormData>({ name: untrack(() => station?.name ?? '') })
   let errors = $state<Record<string, string>>({})
   let submitting = $state(false)
   const canWrite = $derived(auth.can('stations', 'write'))
@@ -47,11 +40,13 @@
       if (station) {
         await putStationsId({ path: { id: station.id }, body: form })
         toast.success('Zender bijgewerkt')
+        await goto(resolveInternalHref('/stations'))
       } else {
-        await postStations({ body: form })
+        const { id } = await postStations({ body: form })
         toast.success('Zender aangemaakt')
+        // It makes no bulletins until it has a format, which is set there.
+        await goto(resolveInternalHref(`/stations/${id}/edit`))
       }
-      await goto(resolveInternalHref('/stations'))
     } catch (err) {
       errors = getFieldErrors(err)
       notifyMutationError(err, station ? 'Bijwerken mislukt' : 'Aanmaken mislukt')
@@ -81,31 +76,6 @@
           placeholder={station ? 'Bijv. Radio ZuidWest FM' : 'Bijvoorbeeld: ZuidWest FM'}
           disabled={!canWrite}
         />
-
-        <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <NumberInput
-            id="max_stories_per_block"
-            label="Max berichten per blok"
-            bind:value={form.max_stories_per_block}
-            error={errors.max_stories_per_block}
-            min={1}
-            max={20}
-            hint="Hoeveel berichten maximaal in een bulletin"
-            disabled={!canWrite}
-          />
-
-          <NumberInput
-            id="pause_seconds"
-            label="Pauze tussen berichten (sec)"
-            bind:value={form.pause_seconds}
-            error={errors.pause_seconds}
-            min={0}
-            max={10}
-            step={0.5}
-            hint="Stilte tussen de berichten in het bulletin"
-            disabled={!canWrite}
-          />
-        </div>
 
         <FormActions
           cancelHref="/stations"

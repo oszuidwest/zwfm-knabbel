@@ -1,9 +1,8 @@
 import type { PageLoad } from './$types'
 import { getAllPages } from '#lib/api/client.js'
 import { requirePermission } from '#lib/auth/guard.js'
-import { getBulletinsId, getBulletinsIdStories, getStoriesId } from '#lib/api/generated/sdk.gen.js'
+import { getBulletinsId, getBulletinsIdStories, getStories } from '#lib/api/generated/sdk.gen.js'
 import { settleLoad, unwrapLoadResult } from '#lib/utils/load-error.js'
-import type { Story } from '#lib/types/index.js'
 
 const loadErrors = { notFound: 'Bulletin niet gevonden', failed: 'Bulletin laden mislukt' }
 
@@ -22,14 +21,13 @@ export const load: PageLoad = async ({ params, fetch, parent }) => {
 
   const [bulletin, bulletinStories] = unwrapLoadResult(await responseResult, loadErrors)
 
+  // In bulletin order, as Babbel returns them. A story can be in the trash by now.
+  const ids = bulletinStories.map(bs => bs.story_id)
+  const filter = { id: { in: ids.join(',') } }
   const storiesResult = await settleLoad(
-    Promise.all(
-      // Babbel returns them in bulletin order.
-      bulletinStories.map(bs => getStoriesId({ path: { id: bs.story_id }, fetch }))
-    )
+    getAllPages(query => getStories({ query: { ...query, trashed: 'with', filter }, fetch }))
   )
+  const stories = unwrapLoadResult(storiesResult, loadErrors)
 
-  const stories: Story[] = unwrapLoadResult(storiesResult, loadErrors)
-
-  return { bulletin, stories }
+  return { bulletin, stories: ids.flatMap(id => stories.find(story => story.id === id) ?? []) }
 }

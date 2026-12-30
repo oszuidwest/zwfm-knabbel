@@ -1,22 +1,10 @@
 import type { PageLoad } from './$types'
-import { ApiError, getAllPages } from '#lib/api/client.js'
+import { getAllPages } from '#lib/api/client.js'
 import { requirePermission } from '#lib/auth/guard.js'
 import type { BulletinFilters } from '#lib/api/bulletins.js'
-import {
-  getBulletins,
-  getBulletinsIdStories,
-  getStations,
-  getStoriesId,
-} from '#lib/api/generated/sdk.gen.js'
+import { getBulletins, getStations } from '#lib/api/generated/sdk.gen.js'
 import { settleLoad, unwrapLoadResult } from '#lib/utils/load-error.js'
 import { getPaginationParams, getPaginationInfo } from '#lib/utils/pagination.js'
-import type { Bulletin } from '#lib/types/index.js'
-
-export interface BulletinWithVoice extends Bulletin {
-  voice_name?: string
-}
-
-const loadErrors = { notFound: 'Bulletins niet gevonden', failed: 'Bulletins laden mislukt' }
 
 export const load: PageLoad = async ({ fetch, url, parent }) => {
   const stationParam = url.searchParams.get('station')
@@ -39,39 +27,13 @@ export const load: PageLoad = async ({ fetch, url, parent }) => {
   const { user } = await parent()
   requirePermission(user, 'bulletins', 'read')
 
-  const [bulletinsRes, stations] = unwrapLoadResult(await responseResult, loadErrors)
-
-  const bulletinsWithVoiceResult = await settleLoad(
-    Promise.all(
-      bulletinsRes.data.map(async bulletin => {
-        try {
-          const storiesRes = await getBulletinsIdStories({ path: { id: bulletin.id }, fetch })
-          if (storiesRes.data.length > 0) {
-            const firstStory = await getStoriesId({
-              path: { id: storiesRes.data[0].story_id },
-              fetch,
-            })
-            return { ...bulletin, voice_name: firstStory.voice_name ?? undefined }
-          }
-        } catch (err) {
-          if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-            throw err
-          }
-          console.warn('[bulletins] voice name lookup failed', err)
-          // Voice names are an enhancement; keep the bulletin list available on lookup failures.
-        }
-        return bulletin
-      })
-    )
-  )
-
-  const bulletinsWithVoice: BulletinWithVoice[] = unwrapLoadResult(
-    bulletinsWithVoiceResult,
-    loadErrors
-  )
+  const [bulletinsRes, stations] = unwrapLoadResult(await responseResult, {
+    notFound: 'Bulletins niet gevonden',
+    failed: 'Bulletins laden mislukt',
+  })
 
   return {
-    bulletins: bulletinsWithVoice,
+    bulletins: bulletinsRes.data,
     stations,
     pagination: getPaginationInfo(bulletinsRes.total, page, limit),
   }

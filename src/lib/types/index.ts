@@ -7,6 +7,7 @@ export type {
   Station,
   StationVoice,
   Story,
+  StoryRecording,
   TTSSettings,
   TTSSettingsUpdate,
   User,

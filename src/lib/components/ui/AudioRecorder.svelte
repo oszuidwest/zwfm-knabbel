@@ -5,6 +5,7 @@
   import { Check, Mic, RefreshCw, Settings2, Square, Trash2 } from '#lib/components/icons.js'
   import { browserEnvironment, Recorder, toDbfs, type RecorderState } from '#lib/audio/recorder.js'
   import { formatDuration } from '#lib/utils/format.js'
+  import { DEVICE_KEY, readPref, writePref } from '#lib/utils/prefs.js'
 
   interface Props {
     /** For forms that save later: gets each take as a WAV file when it stops, and null when it is thrown away. */
@@ -13,6 +14,8 @@
     onsave?: (file: File) => Promise<void>
     /** Leaving now would lose a recording or a take still awaiting a save. */
     pending?: boolean
+    /** The take is being saved. */
+    saving?: boolean
     disabled?: boolean
     /** Shown after the record controls, such as an upload link; told whether a take is shown. */
     children?: Snippet<[hasTake: boolean]>
@@ -22,11 +25,11 @@
     ontakechange,
     onsave,
     pending = $bindable(false),
+    saving = $bindable(false),
     disabled = false,
     children,
   }: Props = $props()
 
-  const DEVICE_KEY = 'knabbel.recorder.deviceId'
   const CLIP_HOLD_MS = 1500
   // IEC 60268-10 Type I fallback: 20 dB in 1.7 s.
   const DECAY_DB_PER_SECOND = 20 / 1.7
@@ -46,10 +49,9 @@
   let elapsedLabel = $state(formatDuration(0))
   let countdown = $state(0)
   let takeUrl = $state<string | undefined>()
-  let saving = $state(false)
   let announcement = $state('')
   let microphones = $state.raw<MediaDeviceInfo[]>([])
-  let deviceId = $state(readDeviceId())
+  let deviceId = $state(readPref(DEVICE_KEY))
   let container = $state<HTMLDivElement | null>(null)
 
   let lastMeterAt = 0
@@ -160,19 +162,7 @@
   function chooseDevice(select: HTMLSelectElement): void {
     deviceId = select.value
     select.closest('details')?.removeAttribute('open')
-    try {
-      localStorage.setItem(DEVICE_KEY, deviceId)
-    } catch {
-      // Private windows and blocked storage simply forget the choice.
-    }
-  }
-
-  function readDeviceId(): string {
-    try {
-      return globalThis.localStorage?.getItem(DEVICE_KEY) ?? ''
-    } catch {
-      return ''
-    }
+    writePref(DEVICE_KEY, deviceId)
   }
 
   // Keeps an open microphone list current when one is plugged in or out.

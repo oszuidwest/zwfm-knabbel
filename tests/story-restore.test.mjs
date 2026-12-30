@@ -19,7 +19,7 @@ function story(overrides = {}) {
     start_date: '2026-10-01',
     end_date: '2026-10-20',
     weekdays: 127,
-    audio_file: 'story_1.wav',
+    recordings: [{ voice_id: 3, voice_name: 'Anna' }],
     ...overrides,
   }
 }
@@ -58,7 +58,7 @@ test('an active story whose weekdays never fall in the period is not eligible', 
 })
 
 test('an active story without audio only gets an info notice', () => {
-  const result = assessRestore(story({ audio_file: '' }), today)
+  const result = assessRestore(story({ recordings: [] }), today)
   assert.equal(result.suggestion, null)
   assert.equal(result.notice.tone, 'info')
   assert.match(result.notice.message, /geen audio/)

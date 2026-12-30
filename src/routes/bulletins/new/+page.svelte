@@ -75,8 +75,10 @@
         <div class="rounded-lg bg-base-200 p-4">
           <h3 class="mb-2 font-medium">Wat gebeurt er?</h3>
           <ul class="list-inside list-disc space-y-1 text-sm text-base-content/70">
-            <li>Actieve berichten voor deze zender worden opgehaald</li>
-            <li>De nieuwslezer van de zender spreekt de berichten in</li>
+            <li>
+              Babbel kiest één nieuwslezer die genoeg berichten voor vandaag heeft ingesproken
+            </li>
+            <li>Alle berichten in het bulletin zijn opnames van die nieuwslezer</li>
             <li>De backend zet de generatie in de wachtrij</li>
             <li>Je gaat automatisch naar het bulletin zodra het audiobestand klaar is</li>
           </ul>

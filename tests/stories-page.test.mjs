@@ -15,7 +15,8 @@ async function storiesQuery(search, total = 100) {
     url: new URL(`https://example.test/stories${search}`),
     parent: async () => ({ user: { permissions: { stories: ['read'] } } }),
     fetch: async request => {
-      query = new URL(request.url).searchParams
+      const { pathname, searchParams } = new URL(request.url)
+      if (pathname.endsWith('/stories')) query = searchParams
       return Response.json({ data: [], total })
     },
   })
@@ -39,6 +40,16 @@ test('sorts by broadcast start date and keeps filters and pagination', async t =
       'filter[weekdays][band]': '8',
     }
   )
+})
+
+test('the audio filter can list what one voice has not recorded', async () => {
+  const base = { sort, limit: '20', offset: '0' }
+  assert.deepEqual(await storiesQuery('?audio=without-3'), {
+    ...base,
+    'filter[recorded_by][ne]': '3',
+  })
+  assert.deepEqual(await storiesQuery('?audio=without'), { ...base, 'filter[has_audio]': 'false' })
+  assert.deepEqual(await storiesQuery('?audio=without-x'), base)
 })
 
 test('"Alle statussen" sorts without a status filter', async () => {
@@ -110,6 +121,7 @@ test('forms and filters list every voice and station, not only the first page', 
   const permissions = { stories: ['read', 'write'], bulletins: ['read', 'generate'] }
   const user = { permissions: { ...permissions, voices: ['read'], stations: ['read'] } }
   const lists = {
+    stories: ['voices'],
     'stories/new': ['voices'],
     'stories/[id=id]/edit': ['voices'],
     'bulletins/new': ['stations'],
