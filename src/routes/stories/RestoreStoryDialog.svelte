@@ -75,7 +75,12 @@
     <dd>{formatWeekdays(story.weekdays)}</dd>
     <dt class="text-base-content/70">Audio</dt>
     <dd>
-      {story.audio_file ? `Ja (${formatDuration(story.duration_seconds)})` : 'Nee'}
+      {story.recordings
+        .map(
+          ({ voice_name, duration_seconds }) =>
+            `${voice_name} (${formatDuration(duration_seconds)})`
+        )
+        .join(', ') || 'Nee'}
     </dd>
   </dl>
 
@@ -87,7 +92,10 @@
     {@const { tone, message } = assessment.notice}
     {@const Icon = tone === 'warning' ? TriangleAlert : Info}
     <div
-      class={['mt-3 alert items-start alert-soft text-sm', tone === 'warning' && 'alert-warning']}
+      class={[
+        'mt-3 alert items-start alert-soft text-sm text-base-content',
+        tone === 'warning' && 'alert-warning',
+      ]}
     >
       <Icon
         aria-hidden="true"

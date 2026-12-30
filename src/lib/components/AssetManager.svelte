@@ -59,8 +59,8 @@
           <span class="text-xs text-base-content/70">{cueSummary(asset)}</span>
         {/if}
       </div>
-      <div class="flex items-center gap-3">
-        <div class="min-w-0 flex-1">
+      <div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+        <div class="min-w-0 basis-full sm:flex-1 sm:basis-0">
           <AudioPlayer
             src={getMediaUrl(`${asset.audio_url}?v=${encodeURIComponent(asset.updated_at)}`)}
             duration={asset.duration_seconds}
@@ -172,8 +172,8 @@
           {/each}
         </div>
         <p class="text-xs text-base-content/70">
-          Leeg laten mag. Een lus heeft een begin en een einde; uitfaden is de standaardduur als het
-          formaat er geen noemt.
+          Een lus heeft een begin en een einde; uitfaden is de standaardduur als het formaat er geen
+          noemt.
           {#if draft.replacing}Cues veranderen kan alleen samen met een nieuw bestand.{/if}
         </p>
       {/if}

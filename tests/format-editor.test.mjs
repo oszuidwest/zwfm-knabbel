@@ -1,12 +1,8 @@
 import assert from 'node:assert/strict'
-import { after, test } from 'node:test'
-import { createServer } from 'vite'
+import { test } from 'node:test'
+import { createTestServer } from './vite-server.mjs'
 
-const server = await createServer({
-  server: { middlewareMode: true, watch: null, ws: false },
-  appType: 'custom',
-})
-after(() => server.close())
+const server = await createTestServer()
 
 const edit = '/src/routes/stations/[id=id]/edit'
 const { render } = await server.ssrLoadModule('svelte/server')
@@ -42,7 +38,7 @@ const renderEditor = (initial, canWrite = true) =>
 
 test('a station without a format says it makes no bulletins', () => {
   const html = renderEditor({ format: null })
-  assert.ok(html.includes('Nog geen formaat: deze zender maakt geen journaals'))
+  assert.ok(html.includes('Nog geen formaat. Deze zender maakt geen bulletins.'))
   assert.ok(html.includes('Nog geen blokken'))
 })
 

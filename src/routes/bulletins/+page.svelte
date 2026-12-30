@@ -132,7 +132,7 @@
                   </div>
                 </td>
                 <td class="tabular-nums">{bulletin.story_count ?? 0}</td>
-                <td>{bulletin.voice_name ?? '-'}</td>
+                <td>{bulletin.voice_name || '-'}</td>
                 <td>
                   <a
                     href={resolveInternalHref(`/bulletins/${bulletin.id}`)}

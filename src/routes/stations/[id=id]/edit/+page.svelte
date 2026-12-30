@@ -23,8 +23,8 @@
       <div class="card-body">
         <h2 class="card-title">Formaat</h2>
         <p class="page-subtitle mb-4">
-          De volgorde van het journaal. Elk berichtblok moet gevuld worden, anders mislukt het maken
-          van een journaal.
+          De volgorde van het bulletin. Eén nieuwslezer moet elk berichtblok kunnen vullen, anders
+          komt er geen bulletin.
         </p>
         <FormatEditor
           stationId={data.station.id}

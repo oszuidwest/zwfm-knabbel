@@ -16,11 +16,6 @@ export function getRoleLabel(role: string | undefined): string {
   return roleLabels[role ?? 'viewer'] ?? 'Kijker'
 }
 
-export const noVoiceUploadHint = 'Kies eerst de stem die in de opname te horen is.'
-
-export const aiVoiceRecordHint =
-  'Dit bericht heeft een AI-stem; de audio wordt gegenereerd, niet opgenomen.'
-
 export const statusLabels: Record<string, string> = {
   draft: 'Concept',
   active: 'Actief',

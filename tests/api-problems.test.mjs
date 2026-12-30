@@ -126,37 +126,39 @@ test('a shortage keeps its counts and a missing format says so, from a 409 or a 
       }),
     })
   )
-  assert.equal(shortage.message, 'Te weinig berichten: 2 met audio voor 3 berichtblokken')
+  assert.equal(
+    shortage.message,
+    'Geen bulletin gemaakt. Geen enkele nieuwslezer van deze zender heeft 3 berichten voor vandaag ingesproken, het meeste is 2'
+  )
 
   const { generateBulletin } = await server.ssrLoadModule('/src/lib/api/bulletins.ts')
   const job = { id: 5, status: 'failed', attempt: 1, bulletin_id: null, station_id: 1 }
   for (const [failed, expected] of [
     [
       {
-        error_code: 'bulletin.insufficient_stories',
-        error_detail: '1 playable stories for 1 story blocks',
+        error_code: 'bulletin.no_stories',
+        error_detail: '0 playable stories for 1 story blocks',
       },
-      'Te weinig berichten: 1 met audio voor 1 berichtblok',
+      'Geen bulletin gemaakt. Geen enkele nieuwslezer van deze zender heeft 1 bericht voor vandaag ingesproken, het meeste is 0',
     ],
     [
-      { error_code: 'bulletin.insufficient_stories', error_detail: 'Anna: too few' },
-      'Te weinig berichten met audio voor alle berichtblokken (Anna: too few)',
+      { error_code: 'bulletin.insufficient_stories' },
+      'Geen bulletin gemaakt. Geen enkele nieuwslezer van deze zender heeft genoeg berichten voor vandaag ingesproken',
     ],
-    [{ error_code: 'bulletin.no_format' }, 'Nog geen formaat: deze zender maakt geen journaals'],
+    [{ error_code: 'bulletin.no_format' }, 'Nog geen formaat. Deze zender maakt geen bulletins'],
     [
-      { error_code: 'bulletin.no_stories', error_detail: '0 playable stories for 3 story blocks' },
-      'Te weinig berichten: 0 met audio voor 3 berichtblokken',
-    ],
-    [
-      { error_code: 'bulletin.no_stories', error_detail: 'no stories' },
-      'Geen actieve berichten met audio voor deze zender',
+      {
+        error_code: 'bulletin.missing_asset',
+        error_detail: 'Bed asset "jingle" of station-voice "Anna" has no mix point',
+      },
+      'Er ontbreekt audio die het formaat nodig heeft (Bed asset "jingle" of station-voice "Anna" has no mix point)',
     ],
     [
       {
         error_code: 'audio.processing_failed',
         error_detail: 'Audio processing failed during bulletin generation',
       },
-      'Audio processing failed during bulletin generation',
+      'Audio verwerken mislukt',
     ],
   ]) {
     const fetch = t.mock.fn(async () => Response.json({ ...job, ...failed }, { status: 202 }))
@@ -205,8 +207,8 @@ test('a missing or wrong-kind format asset keeps the owner Babbel names', async 
 
 test('silent story audio keeps its reason', async () => {
   const err = await rejection(
-    sdk.postStoriesIdAudio({
-      path: { id: 1 },
+    sdk.postStoriesIdAudioVoiceId({
+      path: { id: 1, voice_id: 3 },
       body: { audio: new Blob(['x'], { type: 'audio/wav' }) },
       fetch: problem(422, {
         errors: [{ field: 'audio', code: 'silent_audio', message: 'audio is silent' }],

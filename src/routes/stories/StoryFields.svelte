@@ -1,78 +1,22 @@
 <script lang="ts">
   import type { StoryFormData } from '#lib/schemas/story.js'
-  import { toSelectOptions } from '#lib/utils/form.js'
-  import { noVoiceUploadHint, statusOptions } from '#lib/utils/labels.js'
-  import { confirmLeave } from '#lib/utils/routes.js'
-  import AudioRecorder from '#lib/components/ui/AudioRecorder.svelte'
-  import { AUDIO_ACCEPT } from '#lib/audio/upload.js'
+  import { statusOptions } from '#lib/utils/labels.js'
   import {
-    AIAudioField,
     BreakingToggle,
     TextInput,
     TextareaInput,
-    SelectInput,
     FormField,
     fieldA11y,
-    fieldMessages,
     WeekdayCheckboxGroup,
   } from '#lib/components/ui/index.js'
-  import type { Voice } from '#lib/types/index.js'
 
   interface Props {
     form: StoryFormData
-    audioFile: File | null
     errors: Record<string, string>
-    voices: Voice[]
-    selectedVoice: Voice | undefined
-    mode: 'create' | 'edit'
-    generating: boolean
     disabled: boolean
-    /** The saved audio of the story being edited. */
-    audioUrl?: string
-    /** Whether the user may record or upload audio. */
-    canRecord?: boolean
-    /** True while the microphone is in use; the page must not save then. */
-    recording?: boolean
-    ongenerate: () => void
   }
 
-  let {
-    form = $bindable(),
-    audioFile = $bindable(),
-    errors,
-    voices,
-    selectedVoice,
-    mode,
-    generating,
-    disabled,
-    audioUrl,
-    canRecord = false,
-    recording = $bindable(false),
-    ongenerate,
-  }: Props = $props()
-
-  let fileInput = $state<HTMLInputElement | null>(null)
-  // Bumped to remount the recorder and file input, which drops the take and empties the input.
-  let recorderKey = $state(0)
-
-  // A picked file, or none on a cleared voice, replaces any take.
-  function replaceAudio(file: File | null): void {
-    audioFile = file
-    recorderKey++
-  }
-
-  const voiceOptions = $derived(toSelectOptions(voices))
-  const audioError = $derived(mode === 'edit' ? errors.audio : undefined)
-  const audioLocked = $derived(disabled || !form.voice_id)
-  const audioHint = $derived(form.voice_id ? undefined : noVoiceUploadHint)
-
-  function setVoiceId(value: string | null | undefined): void {
-    form.voice_id = value ?? ''
-    if (!form.voice_id || selectedVoice?.elevenlabs_voice_id) replaceAudio(null)
-  }
-
-  // A take or a picked file is only uploaded on save.
-  confirmLeave('De audio is nog niet opgeslagen.', () => !!audioFile)
+  let { form = $bindable(), errors, disabled }: Props = $props()
 </script>
 
 <TextInput
@@ -94,43 +38,33 @@
   {disabled}
 />
 
-<div class="grid grid-cols-1 gap-6 md:grid-cols-2">
-  <SelectInput
-    id="voice_id"
-    label="Stem"
-    bind:value={() => form.voice_id, setVoiceId}
-    options={voiceOptions}
-    error={errors.voice_id}
-    emptyOption="Geen stem geselecteerd"
-    disabled={disabled || recording}
-  />
+<div class="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr]">
+  <div class="md:col-span-2 xl:col-span-1">
+    <FormField
+      id="status"
+      label="Status"
+      error={errors.status}
+    >
+      <div class="join w-full">
+        <select
+          id="status"
+          {...fieldA11y('status', errors.status)}
+          class={['select join-item flex-1', errors.status && 'select-error']}
+          bind:value={form.status}
+          {disabled}
+        >
+          {#each statusOptions as option (option.value)}
+            <option value={option.value}>{option.label}</option>
+          {/each}
+        </select>
+        <BreakingToggle
+          bind:checked={form.is_breaking}
+          {disabled}
+        />
+      </div>
+    </FormField>
+  </div>
 
-  <FormField
-    id="status"
-    label="Status"
-    error={errors.status}
-  >
-    <div class="join w-full">
-      <select
-        id="status"
-        {...fieldA11y('status', errors.status)}
-        class={['select join-item flex-1', errors.status && 'select-error']}
-        bind:value={form.status}
-        {disabled}
-      >
-        {#each statusOptions as option (option.value)}
-          <option value={option.value}>{option.label}</option>
-        {/each}
-      </select>
-      <BreakingToggle
-        bind:checked={form.is_breaking}
-        {disabled}
-      />
-    </div>
-  </FormField>
-</div>
-
-<div class="grid grid-cols-1 gap-6 md:grid-cols-2">
   <TextInput
     id="start_date"
     label="Startdatum"
@@ -154,66 +88,3 @@
   bind:value={form.weekdays}
   {disabled}
 />
-
-{#if selectedVoice?.elevenlabs_voice_id}
-  <AIAudioField
-    voiceName={selectedVoice.name}
-    {mode}
-    {generating}
-    {disabled}
-    {audioUrl}
-    {ongenerate}
-  />
-{:else}
-  <fieldset class="fieldset">
-    <legend class="fieldset-legend text-base font-medium">Audio</legend>
-
-    {#if audioUrl && !audioFile}
-      <audio
-        controls
-        preload="metadata"
-        src={audioUrl}
-        class="mb-2 w-full"
-        aria-label="Huidige audio"
-      >
-        Je browser ondersteunt geen audio weergave.
-      </audio>
-    {/if}
-
-    {#if canRecord}
-      {#key recorderKey}
-        <!-- A take is the story's audio as soon as it stops, uploaded on save like a picked file. -->
-        <AudioRecorder
-          ontakechange={file => (audioFile = file)}
-          bind:pending={recording}
-          disabled={audioLocked}
-        >
-          {#snippet children(hasTake: boolean)}
-            <button
-              type="button"
-              class="link text-sm disabled:pointer-events-none disabled:opacity-50"
-              {...fieldA11y('audio', audioError, audioHint)}
-              onclick={() => fileInput?.click()}
-              disabled={audioLocked}
-            >
-              Bestand uploaden
-            </button>
-            {#if audioFile && !hasTake}
-              <span class="text-sm text-base-content/70">{audioFile.name}</span>
-            {/if}
-          {/snippet}
-        </AudioRecorder>
-
-        <input
-          bind:this={fileInput}
-          type="file"
-          accept={AUDIO_ACCEPT}
-          class="hidden"
-          onchange={e => replaceAudio(e.currentTarget.files?.[0] ?? null)}
-        />
-      {/key}
-    {/if}
-
-    {@render fieldMessages('audio', audioError, canRecord ? audioHint : undefined)}
-  </fieldset>
-{/if}

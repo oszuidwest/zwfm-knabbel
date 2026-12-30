@@ -25,12 +25,6 @@ test('a save sends the revision it read and returns the new one', async () => {
   assert.equal(requests[0].headers.get('If-Match'), '"7"')
 })
 
-test('a Babbel without story revisions gets an unconditional save', async () => {
-  const requests = mockApi(Response.json({ id: 1, title: 'Titel' }))
-  assert.equal(await stories.updateStory(1, { text: 'Nieuw' }, undefined), undefined)
-  assert.equal(requests[0].headers.has('If-Match'), false)
-})
-
 test('a save refused over a newer revision is told apart from other errors', async () => {
   const refusal = (status, code) =>
     Response.json(
@@ -42,19 +36,18 @@ test('a save refused over a newer revision is told apart from other errors', asy
   await assert.rejects(stories.updateStory(1, { text: 'Nieuw' }, 7), stories.isStoryModified)
   assert.equal(requests.length, 1)
 
-  mockApi(refusal(409, 'story.voice_locked'))
+  mockApi(refusal(409, 'story.duplicate'))
   await assert.rejects(
-    stories.updateStory(1, { voice_id: 4 }, 7),
+    stories.updateStory(1, { text: 'Nieuw' }, 7),
     err => !stories.isStoryModified(err)
   )
 })
 
-test('own audio takes the revision it answers only when it is one above ours', async () => {
-  mockApi(Response.json({ message: 'ok', revision: 8 }, { status: 201 }))
-  const take = new File(['take'], 'take.wav', { type: 'audio/wav' })
-  const answer = await stories.saveTake(take, { id: 1, title: 'Titel', hasAudio: false })
-  assert.equal(stories.revisionAfterAudio(7, answer), 8)
+test('own audio moves the revision one step, and another write in between does not', async () => {
+  const recordings = [{ voice_id: 3, voice_name: 'Anna' }]
+  mockApi(Response.json({ id: 1, revision: 8, recordings }))
+  assert.deepEqual(await stories.reloadRecordings(1, 7), { recordings, revision: 8 })
 
-  assert.equal(stories.revisionAfterAudio(7, { message: 'ok', revision: 9 }), 7, 'another write')
-  assert.equal(stories.revisionAfterAudio(7, { message: 'ok' }), 7, 'answer without a revision')
+  mockApi(Response.json({ id: 1, revision: 9, recordings }))
+  assert.deepEqual(await stories.reloadRecordings(1, 7), { recordings, revision: 7 })
 })

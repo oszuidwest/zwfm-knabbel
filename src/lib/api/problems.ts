@@ -15,9 +15,10 @@ const problemMessages: Record<string, string> = {
   'stationvoice.has_dependencies':
     'Er is intussen audio bij deze zender gekomen, herlaad de pagina en probeer opnieuw',
   'station.has_dependencies':
-    'Een zender met journaalgeschiedenis kan niet worden verwijderd. Heeft deze zender geen journaals, verwijder dan eerst de zenderaudio en ontkoppel de stemmen',
-  'bulletin.no_format': 'Nog geen formaat: deze zender maakt geen journaals',
-  'bulletin.no_stories': 'Geen actieve berichten met audio voor deze zender',
+    'Een zender met bulletins kan niet worden verwijderd. Heeft deze zender geen bulletins, verwijder dan eerst de zenderaudio en ontkoppel de stemmen',
+  'bulletin.invalid_timing': 'De tijden in het formaat passen niet bij de audio',
+  'bulletin.missing_asset': 'Er ontbreekt audio die het formaat nodig heeft',
+  'bulletin.no_format': 'Nog geen formaat. Deze zender maakt geen bulletins',
   'internal.database_busy': 'De server was even bezet, herlaad de pagina en probeer het opnieuw',
   'internal.generation_failed': 'Bulletin genereren mislukt',
   'internal.retries_exhausted': 'Bulletin genereren mislukt na meerdere pogingen',
@@ -25,13 +26,13 @@ const problemMessages: Record<string, string> = {
   'story.audio_exists': 'Dit bericht heeft al audio',
   'story.deleted': 'Dit bericht staat in de prullenbak, herstel het daar eerst',
   'story.no_text': 'Het bericht heeft geen tekst',
-  'story.no_voice': 'Het bericht heeft geen stem',
   'story.tts_text_too_long': 'De tekst is te lang voor spraakgeneratie',
-  'story.voice_locked': 'Dit bericht heeft al audio, een andere stem kan alleen met nieuwe audio',
   'tts.not_configured': 'Spraakgeneratie is niet geconfigureerd',
   'tts.rate_limited': 'Limiet van ElevenLabs bereikt, probeer het later opnieuw',
   'tts.upstream_failed': 'ElevenLabs gaf een fout, probeer het later opnieuw',
   'user.last_admin': 'De laatste beheerder kan niet worden verwijderd, gedegradeerd of geschorst',
+  'voice.has_dependencies':
+    'Deze stem heeft nog opnames, berichten of zenders. Verwijder of ontkoppel die eerst',
   'voice.elevenlabs_not_found': 'ElevenLabs kent de voice ID van deze stem niet',
   'voice.no_elevenlabs_id': 'De stem heeft geen ElevenLabs voice ID',
 }
@@ -123,25 +124,26 @@ export function isProblemDetails(value: unknown): value is ProblemDetails {
 }
 
 /**
- * Babbel's shortage detail reads "2 playable stories for 3 story blocks"; the
- * Dutch text keeps both counts. Another detail is shown as Babbel wrote it.
+ * One newsreader fills every story block. Babbel's detail counts the best one, as in
+ * "2 playable stories for 3 story blocks", and the Dutch text keeps both counts.
  */
-function describeShortage(detail: string | undefined): string {
-  const counts = /(\d+) playable stories for (\d+) story blocks/.exec(detail ?? '')
-  if (!counts) {
-    return `Te weinig berichten met audio voor alle berichtblokken${detail ? ` (${detail})` : ''}`
-  }
-  const [, playable, blocks] = counts
-  return `Te weinig berichten: ${playable} met audio voor ${blocks} ${blocks === '1' ? 'berichtblok' : 'berichtblokken'}`
+function describeShortage(detail = ''): string {
+  const [, playable, blocks] = /(\d+) playable stories for (\d+) story blocks/.exec(detail) ?? []
+  const needed = blocks
+    ? `${blocks} ${blocks === '1' ? 'bericht' : 'berichten'}`
+    : 'genoeg berichten'
+  const most = blocks ? `, het meeste is ${playable}` : ''
+  return `Geen bulletin gemaakt. Geen enkele nieuwslezer van deze zender heeft ${needed} voor vandaag ingesproken${most}`
 }
 
-/** Localizes a problem or job code; detail fills in the shortage counts. */
+/** Localizes a problem or job code; detail fills in the shortage counts and names the audio. */
 export function describeProblemCode(code: string | undefined, detail?: string): string | undefined {
   if (!code) return undefined
-  if (code === 'bulletin.insufficient_stories') return describeShortage(detail)
-  // Babbel 2.0 gives the block count for zero stories too.
-  if (code === 'bulletin.no_stories' && detail && /story blocks$/.test(detail)) {
+  if (code === 'bulletin.insufficient_stories' || code === 'bulletin.no_stories') {
     return describeShortage(detail)
+  }
+  if (detail && (code === 'bulletin.missing_asset' || code === 'bulletin.invalid_timing')) {
+    return `${problemMessages[code]} (${detail})`
   }
   return problemMessages[code] ?? problemSuffixMessages[code.slice(code.lastIndexOf('.') + 1)]
 }

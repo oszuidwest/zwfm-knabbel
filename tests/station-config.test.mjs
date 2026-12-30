@@ -166,10 +166,10 @@ test('an upload without a valid, new slot or a file is not sent', async () => {
   list.edit()
   list.draft.slot = 'Jingle 2'
   await list.upload()
-  assert.deepEqual(Object.keys(list.errors).sort(), ['audio', 'slot'])
+  assert.deepEqual(Object.keys(list.errors).sort(), ['audio', 'mix_point', 'slot'])
 
   // Adding must not replace an existing slot behind the operator's back.
-  list.draft.slot = 'jingle'
+  Object.assign(list.draft, { slot: 'jingle', mix_point: 1 })
   list.selectFile(wav('j.wav'))
   await list.upload()
   assert.equal(list.errors.slot, 'Dit slot bestaat al, gebruik Vervang')
@@ -180,13 +180,33 @@ test('an upload without a valid, new slot or a file is not sent', async () => {
   assert.deepEqual(calls, [])
 })
 
+test('a jingle is not sent without its mix point, and 0 counts as one', async () => {
+  const { config, calls } = setup(() => Response.json(jingle), linkedCard([jingle]))
+  const list = config.assets
+  list.edit(jingle)
+  Object.assign(list.draft, { mix_point: null, file: wav('j.wav') })
+  await list.upload()
+  assert.deepEqual(list.errors, { mix_point: 'Vul in waar de nieuwslezer begint' })
+  assert.deepEqual(calls, [])
+
+  list.draft.mix_point = 0
+  await list.upload()
+  assert.equal((await calls[0].formData()).get('mix_point'), '0')
+})
+
 test('a rejected upload keeps the form and shows the field errors', async () => {
   const { config } = setup(() =>
     Response.json({ errors: [{ field: 'loop_end', code: 'out_of_range' }] }, { status: 422 })
   )
   const list = config.assets
   list.edit()
-  Object.assign(list.draft, { slot: 'bed', loop_start: 1, loop_end: 99, file: wav('b.wav') })
+  Object.assign(list.draft, {
+    slot: 'bed',
+    mix_point: 1,
+    loop_start: 1,
+    loop_end: 99,
+    file: wav('b.wav'),
+  })
 
   await list.upload()
 

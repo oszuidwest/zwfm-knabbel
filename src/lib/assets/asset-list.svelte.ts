@@ -86,6 +86,10 @@ export function createAssetList(
       errors.slot = 'Dit slot bestaat al, gebruik Vervang'
     }
     if (!draft.file) errors.audio = 'Kies een audiobestand'
+    // A new file drops the old cues, and a bulletin fails on a jingle without this one.
+    if (scope === 'station_voice' && draft.kind === 'sound' && draft.mix_point == null) {
+      errors.mix_point = 'Vul in waar de nieuwslezer begint'
+    }
     list.errors = errors
     if (!draft.file || Object.keys(errors).length > 0) return
 

@@ -94,7 +94,7 @@
 
   // An expired session moves to the login page and must not be held up.
   confirmLeave(
-    'Het formaat heeft wijzigingen die niet zijn opgeslagen. Pagina verlaten?',
+    'Het formaat heeft wijzigingen die niet zijn opgeslagen.',
     to => dirty && to?.pathname !== resolveInternalHref('/login')
   )
 </script>
@@ -187,7 +187,7 @@
       role="status"
       class="alert alert-warning"
     >
-      Nog geen formaat: deze zender maakt geen journaals
+      Nog geen formaat. Deze zender maakt geen bulletins.
     </div>
   {/if}
   {@render errorList('format-errors', grouped.other)}

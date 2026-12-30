@@ -1,7 +1,8 @@
 import type { PageLoad } from './$types'
 import { redirect } from '@sveltejs/kit'
 import { requirePermission } from '#lib/auth/guard.js'
-import { getStories } from '#lib/api/generated/sdk.gen.js'
+import { getAllPages } from '#lib/api/client.js'
+import { getStories, getVoices } from '#lib/api/generated/sdk.gen.js'
 import type { StoryFilters } from '#lib/api/stories.js'
 import { settleLoad, unwrapLoadResult } from '#lib/utils/load-error.js'
 import { toLocalDateString } from '#lib/utils/format.js'
@@ -65,14 +66,21 @@ export const load: PageLoad = async ({ fetch, url, parent }) => {
     filter.has_audio = true
   } else if (audioFilter === 'without') {
     filter.has_audio = false
+  } else if (/^without-\d+$/.test(audioFilter)) {
+    filter.recorded_by = { ne: Number(audioFilter.slice('without-'.length)) }
   }
 
-  const responseResult = settleLoad(getStories({ query: params, fetch }))
+  const responseResult = settleLoad(
+    Promise.all([
+      getStories({ query: params, fetch }),
+      getAllPages(query => getVoices({ query, fetch })),
+    ])
+  )
 
   const { user } = await parent()
   requirePermission(user, 'stories', 'read')
 
-  const response = unwrapLoadResult(await responseResult, {
+  const [response, voices] = unwrapLoadResult(await responseResult, {
     notFound: 'Berichten niet gevonden',
     failed: 'Berichten laden mislukt',
   })
@@ -88,6 +96,7 @@ export const load: PageLoad = async ({ fetch, url, parent }) => {
 
   return {
     stories: response.data,
+    voices,
     pagination,
   }
 }

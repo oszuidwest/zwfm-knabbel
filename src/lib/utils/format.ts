@@ -45,6 +45,9 @@ export function formatRelativeTime(dateString: string | undefined): string {
   return rtf.format(Math.round(hours / 24), 'day')
 }
 
+/** Joins names as in "Anna, Bart en Carla". */
+export const formatList = (names: string[]): string => new Intl.ListFormat('nl-NL').format(names)
+
 export function formatFileSize(bytes: number | undefined): string {
   if (!bytes) return '-'
   if (bytes < 1024) return `${bytes} B`

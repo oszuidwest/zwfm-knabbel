@@ -9,58 +9,81 @@ const { default: NewStory } = await server.ssrLoadModule('/src/routes/stories/ne
 const { default: StoryEditForm } = await server.ssrLoadModule(
   '/src/routes/stories/[id=id]/edit/StoryEditForm.svelte'
 )
+const { VOICE_KEY } = await server.ssrLoadModule('/src/lib/utils/prefs.ts')
 
-const voices = [{ id: 3, name: 'Anna' }]
-const noVoiceHint = 'Kies eerst de stem die in de opname te horen is.'
+const voices = [
+  { id: 3, name: 'Anna' },
+  { id: 4, name: 'Bart' },
+  { id: 5, name: 'Noor', elevenlabs_voice_id: 'x' },
+]
+const recording = voice => ({
+  voice_id: voice.id,
+  voice_name: voice.name,
+  duration_seconds: 5,
+  audio_url: `/stories/1/audio/${voice.id}`,
+})
 
 // The disabled attribute, not a disabled: class.
 const disabled = /\sdisabled[\s>=]/
 
-function renderPage(page, data) {
-  const html = render(EditorPage, { props: { page, data } }).body
+function renderPage(page, data, lastVoice = '') {
+  globalThis.localStorage = { getItem: key => (key === VOICE_KEY ? String(lastVoice) : null) }
+  const html = render(EditorPage, { props: { page, data: { voices, ...data } } }).body
+  delete globalThis.localStorage
   const button = text =>
-    html.match(new RegExp(`<button[^>]*>(?=(?:(?!</button>)[\\s\\S])*${text})`))[0]
-  return { html, uploadLink: button('Bestand uploaden'), recordButton: button('Opnemen') }
+    html.match(new RegExp(`<button[^>]*>(?=(?:(?!</button>)[\\s\\S])*${text})`))?.[0]
+  return { html, button }
 }
 
-function editData(story) {
-  return {
-    story: {
-      id: 1,
-      title: 'Titel',
-      text: 'Tekst',
-      status: 'draft',
-      start_date: '2026-11-01',
-      end_date: '2026-11-30',
-      weekdays: 127,
-      ...story,
+const editPage = (recordings, lastVoice) =>
+  renderPage(
+    StoryEditForm,
+    {
+      story: {
+        id: 1,
+        title: 'Titel',
+        text: 'Tekst',
+        status: 'draft',
+        start_date: '2026-11-01',
+        end_date: '2026-11-30',
+        weekdays: 127,
+        revision: 7,
+        recordings,
+      },
+      bulletins: [],
+      bulletinsTotal: 0,
+      bulletinsPageSize: 20,
     },
-    voices,
-    bulletins: [],
-    bulletinsTotal: 0,
-    bulletinsPageSize: 20,
-  }
-}
+    lastVoice
+  )
 
-test('a new story offers no audio upload before a voice is chosen', () => {
-  const { html, uploadLink, recordButton } = renderPage(NewStory, { voices })
-  assert.match(uploadLink, disabled)
-  assert.match(recordButton, disabled)
-  assert.ok(html.includes(noVoiceHint))
+test('audio needs a voice first, and the voice last used is already chosen', () => {
+  for (const lastVoice of ['', 99]) {
+    const { button } = renderPage(NewStory, {}, lastVoice)
+    assert.match(button('Opnemen'), disabled)
+    assert.match(button('Bestand uploaden'), disabled)
+  }
+  const { button } = renderPage(NewStory, {}, 3)
+  assert.doesNotMatch(button('Opnemen'), disabled)
+  assert.doesNotMatch(button('Bestand uploaden'), disabled)
 })
 
-test('editing a story blocks a new upload until it has a voice, and keeps its audio playable', () => {
-  const withoutVoice = renderPage(
-    StoryEditForm,
-    editData({ voice_id: null, audio_file: 'story_1.wav', audio_url: '/stories/1/audio' })
-  )
-  assert.match(withoutVoice.uploadLink, disabled)
-  assert.match(withoutVoice.recordButton, disabled)
-  assert.ok(withoutVoice.html.includes(noVoiceHint))
-  assert.match(withoutVoice.html, /<audio controls[^>]*src="[^"]*\/stories\/1\/audio"/)
+test('an AI voice generates its audio instead of recording it', () => {
+  const { button } = renderPage(NewStory, {}, 5)
+  assert.ok(button('Audio genereren'))
+  assert.equal(button('Opnemen'), undefined)
+})
 
-  const withVoice = renderPage(StoryEditForm, editData({ voice_id: 3 }))
-  assert.doesNotMatch(withVoice.uploadLink, disabled)
-  assert.doesNotMatch(withVoice.recordButton, disabled)
-  assert.ok(!withVoice.html.includes(noVoiceHint))
+test('a story lists a player per voice and says when a new recording replaces one', () => {
+  const replaces = 'Anna heeft al een opname.'
+  const { html, button } = editPage(voices.slice(0, 2).map(recording), 3)
+  assert.match(html, /<audio[^>]*src="[^"]*\/stories\/1\/audio\/3\?v=7"/)
+  assert.match(html, /<audio[^>]*src="[^"]*\/stories\/1\/audio\/4\?v=7"/)
+  assert.ok(html.includes('aria-label="Opname van Bart verwijderen"'))
+  assert.ok(html.includes(replaces))
+  assert.doesNotMatch(button('Opnemen'), disabled)
+
+  const other = editPage([recording(voices[1])], 3).html
+  assert.ok(!other.includes(replaces))
+  assert.ok(editPage([]).html.includes('Nog niemand heeft dit bericht ingesproken.'))
 })

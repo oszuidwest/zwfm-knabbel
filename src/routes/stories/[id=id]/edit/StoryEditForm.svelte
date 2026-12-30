@@ -1,22 +1,17 @@
 <script lang="ts">
   import { goto } from '$app/navigation'
   import { untrack } from 'svelte'
-  import {
-    getFieldErrors,
-    getMediaUrl,
-    getUploadFailure,
-    notifyMutationError,
-  } from '#lib/api/client.js'
+  import { getFieldErrors, getUploadFailure, notifyMutationError } from '#lib/api/client.js'
   import { storySchema, type StoryFormData } from '#lib/schemas/story.js'
   import {
+    deleteStoriesIdAudioVoiceId,
     getStoriesIdBulletins,
-    postStoriesIdAudio,
+    postStoriesIdAudioVoiceId,
     postStoriesIdTts,
   } from '#lib/api/generated/sdk.gen.js'
   import {
     isStoryModified,
-    revisionAfterAudio,
-    revisionOf,
+    reloadRecordings,
     saveTake,
     toStoryApiFormat,
     updateStory,
@@ -24,15 +19,16 @@
   import { getAuthContext } from '#lib/stores/auth.svelte.js'
   import { toast } from '#lib/stores/toast.js'
   import { validateForm } from '#lib/utils/validation.js'
-  import { toStringOrEmpty } from '#lib/utils/form.js'
-  import { aiVoiceRecordHint, noVoiceUploadHint } from '#lib/utils/labels.js'
-  import { formatDateTime, formatDuration } from '#lib/utils/format.js'
+  import { deleteWithConfirm } from '#lib/utils/crud.js'
+  import { formatDateTime, formatDuration, formatList } from '#lib/utils/format.js'
+  import { rememberedVoice } from '#lib/utils/prefs.js'
   import { resolveInternalHref } from '#lib/utils/routes.js'
   import { FormActions, LoadErrorAlert, PageHeader } from '#lib/components/ui/index.js'
-  import { CassetteTape, Eye, Podcast } from '#lib/components/icons.js'
+  import { CassetteTape, Eye, Podcast, TriangleAlert } from '#lib/components/icons.js'
   import ReadMode from '#lib/components/ReadMode.svelte'
   import WordPressLink from '#lib/components/WordPressLink.svelte'
-  import { maskToWeekdays, type Bulletin } from '#lib/types/index.js'
+  import { maskToWeekdays, type Bulletin, type StoryRecording } from '#lib/types/index.js'
+  import StoryAudio from '../../StoryAudio.svelte'
   import StoryFields from '../../StoryFields.svelte'
   import type { PageData } from './$types'
 
@@ -48,23 +44,17 @@
   let recording = $state(false)
   let showReadMode = $state(false)
 
-  function cacheBust(url: string | undefined): string | undefined {
-    if (!url) return undefined
-    return `${url}${url.includes('?') ? '&' : '?'}v=${Date.now()}`
-  }
-
   // The page remounts this form for another story, so the state starts from the first data.
   const initial = untrack(() => data)
   const story = initial.story
   const path = { id: story.id }
   // The form saves every field, so any change made elsewhere since this revision stops a save.
-  let revision = revisionOf(story)
+  let revision = $state(story.revision)
   let modified = $state(false)
 
   let form = $state<StoryFormData>({
     title: story.title ?? '',
     text: story.text ?? '',
-    voice_id: toStringOrEmpty(story.voice_id),
     status: story.status ?? 'draft',
     start_date: story.start_date,
     end_date: story.end_date,
@@ -74,13 +64,24 @@
   let errors = $state<Record<string, string>>({})
   let submitting = $state(false)
   let generating = $state(false)
-  let currentAudioUrl = $state(story.audio_file ? getMediaUrl(story.audio_url) : undefined)
+
+  let voiceId = $state(rememberedVoice(initial.voices))
+  let recordings = $state.raw(story.recordings)
+  // The text a recording made here was read from; the others have the text this page loaded.
+  const recordedText = $state<Record<number, string>>({})
+  let removeOutdated = $state(false)
 
   let bulletins = $state.raw<Bulletin[]>(initial.bulletins)
   let bulletinsTotal = $state(initial.bulletinsTotal)
   let loadingMore = $state(false)
 
-  const selectedVoice = $derived(data.voices.find(voice => String(voice.id) === form.voice_id))
+  // Audio waiting to be saved replaces its voice's recording, so that one is left out.
+  const outdated = $derived(
+    recordings.filter(
+      ({ voice_id }) =>
+        (recordedText[voice_id] ?? story.text) !== form.text && !(audioFile && voice_id === voiceId)
+    )
+  )
   const hasMoreBulletins = $derived(bulletins.length < bulletinsTotal)
   const canWrite = $derived(auth.can('stories', 'write'))
   const formDisabled = $derived(!canWrite || submitting || generating)
@@ -112,6 +113,21 @@
     notifyMutationError(err, message)
   }
 
+  async function refreshRecordings(): Promise<void> {
+    ;({ recordings, revision } = await reloadRecordings(story.id, revision))
+  }
+
+  /** Saves the fields, and removes the outdated recordings when asked to. */
+  async function saveStory(data: StoryFormData): Promise<void> {
+    revision = await updateStory(story.id, toStoryApiFormat(data), revision)
+    if (!removeOutdated) return
+    for (const { voice_id } of outdated) {
+      await deleteStoriesIdAudioVoiceId({ path: { ...path, voice_id } })
+      await refreshRecordings()
+    }
+    removeOutdated = false
+  }
+
   async function handleSubmit(e: Event): Promise<void> {
     e.preventDefault()
     if (!canWrite) return
@@ -129,15 +145,12 @@
 
     submitting = true
     try {
-      // New audio carries its voice, so the PUT leaves it out.
-      const { voice_id, ...body } = toStoryApiFormat(result.data)
-      revision = await updateStory(story.id, audioFile ? body : { ...body, voice_id }, revision)
+      await saveStory(result.data)
 
       if (audioFile) {
         try {
-          await postStoriesIdAudio({
-            path,
-            query: { voice_id: voice_id ?? undefined },
+          await postStoriesIdAudioVoiceId({
+            path: { ...path, voice_id: voiceId },
             body: { audio: audioFile },
           })
         } catch (err) {
@@ -162,28 +175,23 @@
     }
   }
 
-  async function recordingHint(): Promise<string> {
-    if (!form.voice_id) return noVoiceUploadHint
-    if (selectedVoice?.elevenlabs_voice_id) return aiVoiceRecordHint
-    // Saving pending form audio later would overwrite a take saved here.
-    return audioFile || recording ? 'Sla eerst de audio in het formulier op.' : ''
+  async function uploadTake(file: File, voiceId: number): Promise<void> {
+    await saveTake(story.id, voiceId, file)
+    recordedText[voiceId] = form.text
+    toast.success('Opname opgeslagen')
+    await refreshRecordings()
   }
 
-  async function uploadTake(file: File): Promise<void> {
-    const voiceId = Number(form.voice_id)
-    const answer = await saveTake(file, {
-      id: story.id,
-      title: form.title,
-      hasAudio: !!currentAudioUrl,
-      voiceId,
+  const handleDeleteRecording = ({ voice_id, voice_name }: StoryRecording) =>
+    deleteWithConfirm({
+      name: `Opname van ${voice_name}`,
+      deleteFn: () => deleteStoriesIdAudioVoiceId({ path: { ...path, voice_id } }),
+      onSuccess: refreshRecordings,
+      successMessage: 'Opname verwijderd',
     })
-    revision = revisionAfterAudio(revision, answer)
-    currentAudioUrl = cacheBust(getMediaUrl(data.story.audio_url))
-    toast.success('Opname opgeslagen')
-  }
 
   async function handleGenerateAudio(): Promise<void> {
-    if (!canWrite || !selectedVoice?.elevenlabs_voice_id || submitting || generating) return
+    if (formDisabled) return
 
     const result = validateForm(storySchema, form)
     if (!result.success) {
@@ -192,20 +200,14 @@
       return
     }
 
-    if (currentAudioUrl && !confirm('Bestaande audio vervangen door nieuw gegenereerde audio?'))
-      return
     errors = {}
     generating = true
     try {
-      const { voice_id, ...body } = toStoryApiFormat(result.data)
-      revision = await updateStory(story.id, body, revision)
-      const answer = await postStoriesIdTts({
-        path,
-        query: { force: !!currentAudioUrl, voice_id: voice_id ?? undefined },
-      })
-      revision = revisionAfterAudio(revision, answer)
-
-      currentAudioUrl = cacheBust(getMediaUrl(data.story.audio_url))
+      await saveStory(result.data)
+      // The page says that new audio replaces the voice's recording.
+      await postStoriesIdTts({ path, query: { voice_id: voiceId, force: true } })
+      recordedText[voiceId] = form.text
+      await refreshRecordings()
       toast.success('Audio gegenereerd')
     } catch (err) {
       writeFailed(err, 'Audio genereren mislukt')
@@ -244,18 +246,52 @@
       >
         <StoryFields
           bind:form
-          bind:audioFile
-          canRecord={canWrite}
-          bind:recording
           {errors}
-          voices={data.voices}
-          {selectedVoice}
-          mode="edit"
-          {generating}
           disabled={formDisabled}
-          audioUrl={currentAudioUrl}
-          ongenerate={handleGenerateAudio}
         />
+
+        <StoryAudio
+          voices={data.voices}
+          bind:voiceId
+          bind:audioFile
+          bind:recording
+          {recordings}
+          {revision}
+          {canWrite}
+          disabled={formDisabled}
+          {generating}
+          error={errors.audio}
+          ongenerate={handleGenerateAudio}
+          ondelete={handleDeleteRecording}
+        >
+          {#if outdated.length}
+            {@const one = outdated.length === 1}
+            <div class="alert items-start alert-soft text-sm alert-warning text-base-content">
+              <TriangleAlert
+                aria-hidden="true"
+                class="h-5 w-5 shrink-0 text-warning"
+              />
+              <div class="space-y-2">
+                <p>
+                  De tekst is aangepast. {one ? 'De opname' : 'De opnames'} van {formatList(
+                    outdated.map(recording => recording.voice_name)
+                  )}
+                  {one ? 'heeft nog de oude tekst en kan' : 'hebben nog de oude tekst en kunnen'} in een
+                  bulletin komen.
+                </p>
+                <label class="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    class="checkbox checkbox-sm"
+                    bind:checked={removeOutdated}
+                    disabled={formDisabled}
+                  />
+                  Verwijder {one ? 'deze opname' : 'deze opnames'} bij opslaan
+                </label>
+              </div>
+            </div>
+          {/if}
+        </StoryAudio>
 
         {#if modified}
           <LoadErrorAlert
@@ -342,6 +378,14 @@
   <ReadMode
     text={form.text}
     onclose={() => (showReadMode = false)}
-    record={canWrite ? { hint: recordingHint, onupload: uploadTake } : undefined}
+    record={canWrite
+      ? {
+          voices: data.voices,
+          recordings,
+          // Saving the form's audio later would overwrite a take saved here.
+          hint: audioFile || recording ? 'Sla eerst de audio in het formulier op.' : undefined,
+          onupload: uploadTake,
+        }
+      : undefined}
   />
 {/if}

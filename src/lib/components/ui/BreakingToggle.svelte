@@ -16,7 +16,7 @@
 
 <div
   class="sm:tooltip sm:tooltip-bottom"
-  data-tip="Wordt in elk bulletin opgenomen"
+  data-tip="Krijgt voorrang in bulletins"
 >
   <button
     type="button"

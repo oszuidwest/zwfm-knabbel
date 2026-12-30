@@ -1,14 +1,20 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { X, TriangleAlert, Mic } from './icons'
   import AudioRecorder from './ui/AudioRecorder.svelte'
+  import VoicePicker from './ui/VoicePicker.svelte'
   import { showModal } from '#lib/utils/dialog.js'
   import { formatDuration } from '#lib/utils/format.js'
+  import { rememberedVoice } from '#lib/utils/prefs.js'
+  import type { StoryRecording, Voice } from '#lib/types/index.js'
 
   interface RecordOptions {
-    /** Why this story cannot be recorded for, such as a missing or AI voice; empty when it can. */
-    hint: () => Promise<string>
-    /** Uploads the take as the story's audio; rejects when that failed or was declined. */
-    onupload: (file: File) => Promise<void>
+    voices: Voice[]
+    recordings: StoryRecording[]
+    /** Why this story cannot be recorded for now. */
+    hint?: string
+    /** Uploads the take as the voice's recording; rejects when that failed. */
+    onupload: (file: File, voiceId: number) => Promise<void>
   }
 
   interface Props {
@@ -21,8 +27,9 @@
   let { text, onclose, record }: Props = $props()
 
   let showRecorder = $state(false)
-  // Asked when the recorder first opens, so the voice is only looked up for a take.
-  let hint = $state<Promise<string>>()
+  // AI voices get their audio generated.
+  const voices = $derived(record?.voices.filter(voice => !voice.elevenlabs_voice_id) ?? [])
+  let voiceId = $state(untrack(() => rememberedVoice(voices)))
   let pendingTake = $state(false)
 
   function dropsTake(): boolean {
@@ -34,7 +41,7 @@
   }
 
   async function uploadTake(file: File): Promise<void> {
-    await record!.onupload(file)
+    await record!.onupload(file, voiceId)
     showRecorder = false
   }
 
@@ -203,18 +210,22 @@
           role="region"
           aria-label="Opnemen"
         >
-          {#await hint}
-            <p class="font-mono text-sm text-base-content/70">Stem ophalen…</p>
-          {:then message}
-            {#if message}
-              <p class="font-mono text-sm text-base-content/70">{message}</p>
-            {:else}
+          {#if record.hint}
+            <p class="font-mono text-sm text-base-content/70">{record.hint}</p>
+          {:else}
+            <VoicePicker
+              bind:voiceId
+              {voices}
+              recordings={record.recordings}
+              busy={pendingTake}
+            >
               <AudioRecorder
                 onsave={uploadTake}
                 bind:pending={pendingTake}
+                disabled={!voiceId}
               />
-            {/if}
-          {/await}
+            </VoicePicker>
+          {/if}
         </div>
       {/if}
 
@@ -225,7 +236,6 @@
         ]}
         onclick={() => {
           if (showRecorder && dropsTake()) return
-          hint ??= record.hint()
           showRecorder = !showRecorder
         }}
         aria-label={showRecorder ? 'Opnemen verbergen' : 'Opnemen'}
