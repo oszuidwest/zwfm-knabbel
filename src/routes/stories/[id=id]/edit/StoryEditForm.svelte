@@ -65,7 +65,8 @@
   let audioVersion = $state(revision)
   // The text a recording made here was read from; the others have the text this page loaded.
   const recordedText = $state<Record<number, string>>({})
-  let removeOutdated = $state(false)
+  // The recordings the box was ticked for; one that joins the warning later unticks it.
+  let ticked = $state.raw<StoryRecording[]>([])
 
   let bulletins = $state.raw<Bulletin[]>(initial.bulletins)
   let bulletinsTotal = $state(initial.bulletinsTotal)
@@ -79,6 +80,7 @@
         (recordedText[voice_id] ?? story.text) !== form.text && !(replacing && voice_id === voiceId)
     )
   )
+  const removeOutdated = $derived(outdated.every(recording => ticked.includes(recording)))
   const hasMoreBulletins = $derived(bulletins.length < bulletinsTotal)
   const canWrite = $derived(auth.can('stories', 'write'))
   const formDisabled = $derived(!canWrite || submitting || generating)
@@ -101,15 +103,6 @@
     }
   }
 
-  function writeFailed(err: unknown, message: string): void {
-    if (isStoryModified(err)) {
-      modified = true
-      return
-    }
-    errors = getFieldErrors(err)
-    notifyMutationError(err, message)
-  }
-
   /** After new audio: only Babbel knows its length. */
   async function refreshRecordings(): Promise<void> {
     audioVersion = ++revision
@@ -122,17 +115,9 @@
     recordings = recordings.filter(recording => recording.voice_id !== voice_id)
   }
 
-  /** Saves the fields, and removes the outdated recordings when asked to. */
-  async function saveStory(data: StoryFormData): Promise<void> {
-    revision = await updateStory(story.id, toStoryApiFormat(data), revision)
-    if (!removeOutdated) return
-    for (const { voice_id } of outdated) await deleteRecording(voice_id)
-    removeOutdated = false
-  }
-
-  async function handleSubmit(e: Event): Promise<void> {
-    e.preventDefault()
-    if (!canWrite) return
+  /** Saves the fields and removes the ticked recordings, then uploads or generates audio. */
+  async function saveStory(generateAudio: boolean): Promise<void> {
+    if (formDisabled) return
     if (recording) {
       toast.warning('Stop eerst de opname, dan kun je opslaan.')
       return
@@ -141,13 +126,25 @@
     const result = validateForm(storySchema, form)
     if (!result.success) {
       errors = result.errors
+      toast.error('Controleer de velden')
       return
     }
-    errors = {}
 
-    submitting = true
+    errors = {}
+    generating = generateAudio
+    submitting = !generateAudio
     try {
-      await saveStory(result.data)
+      revision = await updateStory(story.id, toStoryApiFormat(result.data), revision)
+      for (const { voice_id } of removeOutdated ? outdated : []) await deleteRecording(voice_id)
+
+      if (generateAudio) {
+        // The page says that new audio replaces the voice's recording.
+        await postStoriesIdTts({ path, query: { voice_id: voiceId, force: true } })
+        recordedText[voiceId] = form.text
+        await refreshRecordings()
+        toast.success('Audio gegenereerd')
+        return
+      }
 
       if (audioFile) {
         await saveTake(
@@ -159,22 +156,22 @@
         // Uploaded, so leaving no longer asks.
         audioFile = null
       }
-
       toast.success('Bericht bijgewerkt')
       await goto(resolveInternalHref('/stories'))
     } catch (err) {
-      writeFailed(err, 'Bijwerken mislukt')
+      modified = isStoryModified(err)
+      if (modified) return
+      errors = getFieldErrors(err)
+      notifyMutationError(err, generateAudio ? 'Audio genereren mislukt' : 'Bijwerken mislukt')
     } finally {
       submitting = false
+      generating = false
     }
   }
 
-  async function uploadTake(file: File, readVoiceId: number): Promise<void> {
-    await saveTake(story.id, readVoiceId, file)
-    voiceId = readVoiceId
+  async function uploadTake(file: File, voiceId: number): Promise<void> {
+    await saveTake(story.id, voiceId, file)
     recordedText[voiceId] = form.text
-    // A later edit makes this take outdated too, and the box was not ticked for it.
-    removeOutdated = false
     toast.success('Opname opgeslagen')
     await refreshRecordings()
   }
@@ -185,32 +182,6 @@
       deleteFn: () => deleteRecording(voice_id),
       successMessage: 'Opname verwijderd',
     })
-
-  async function handleGenerateAudio(): Promise<void> {
-    if (formDisabled) return
-
-    const result = validateForm(storySchema, form)
-    if (!result.success) {
-      errors = result.errors
-      toast.error('Controleer de velden')
-      return
-    }
-
-    errors = {}
-    generating = true
-    try {
-      await saveStory(result.data)
-      // The page says that new audio replaces the voice's recording.
-      await postStoriesIdTts({ path, query: { voice_id: voiceId, force: true } })
-      recordedText[voiceId] = form.text
-      await refreshRecordings()
-      toast.success('Audio gegenereerd')
-    } catch (err) {
-      writeFailed(err, 'Audio genereren mislukt')
-    } finally {
-      generating = false
-    }
-  }
 </script>
 
 <div class="space-y-6">
@@ -222,6 +193,7 @@
           type="button"
           class="btn btn-outline"
           onclick={() => (showReadMode = true)}
+          disabled={submitting || generating}
           aria-label="Open leesmodus"
         >
           <CassetteTape
@@ -237,7 +209,10 @@
   <div class="card bg-base-100">
     <div class="card-body">
       <form
-        onsubmit={handleSubmit}
+        onsubmit={e => {
+          e.preventDefault()
+          saveStory(false)
+        }}
         class="space-y-6"
       >
         <StoryFields
@@ -256,8 +231,8 @@
           {canWrite}
           disabled={formDisabled}
           {generating}
-          error={errors.audio}
-          ongenerate={handleGenerateAudio}
+          bind:error={errors.audio}
+          ongenerate={() => saveStory(true)}
           ondelete={handleDeleteRecording}
         >
           {#if outdated.length}
@@ -279,7 +254,7 @@
                   <input
                     type="checkbox"
                     class="checkbox checkbox-sm"
-                    bind:checked={removeOutdated}
+                    bind:checked={() => removeOutdated, on => (ticked = on ? outdated : [])}
                     disabled={formDisabled}
                   />
                   Verwijder {one ? 'deze opname' : 'deze opnames'} bij opslaan
@@ -373,7 +348,11 @@
 {#if showReadMode}
   <ReadMode
     text={form.text}
-    onclose={() => (showReadMode = false)}
+    onclose={() => {
+      showReadMode = false
+      // Read mode may have changed the voice, which must not move audio waiting here.
+      if (!audioFile && !recording) voiceId = rememberedVoice(data.voices)
+    }}
     record={canWrite
       ? {
           voices: data.voices,

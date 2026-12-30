@@ -130,7 +130,7 @@
           {canWrite}
           disabled={formDisabled}
           {generating}
-          error={errors.audio}
+          bind:error={errors.audio}
           ongenerate={() => saveStory(true)}
         />
 

@@ -1,4 +1,4 @@
-import { createAssetList, type AssetList } from '#lib/assets/asset-list.svelte.js'
+import { createAssetList } from '#lib/assets/asset-list.svelte.js'
 import type { Asset } from '#lib/assets/assets.js'
 import type { Station } from '#lib/types/index.js'
 import { notifyMutationError } from '#lib/api/client.js'
@@ -20,7 +20,7 @@ export function createStationCard(
   const config = $state({
     station,
     /** The assets of the station-voice; null while the station is not linked. */
-    assets: (stationVoiceId ? linkedTo(stationVoiceId, assets) : null) as AssetList | null,
+    assets: stationVoiceId ? linkedTo(stationVoiceId, assets) : null,
     saving: false,
     toggle,
   })

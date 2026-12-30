@@ -41,7 +41,7 @@
     canWrite,
     disabled,
     generating,
-    error,
+    error = $bindable(),
     ongenerate,
     ondelete,
     children,
@@ -53,9 +53,15 @@
 
   const isAi = (id: number) => !!voices.find(voice => voice.id === id)?.elevenlabs_voice_id
 
+  // The error is about the audio sent last.
+  function setAudio(file: File | null): void {
+    audioFile = file
+    error = undefined
+  }
+
   // A picked file replaces any take.
   function pickFile(file: File | null): void {
-    audioFile = file
+    setAudio(file)
     recorderKey++
   }
 
@@ -139,7 +145,7 @@
             {#key recorderKey}
               <!-- A take is the story's audio as soon as it stops, uploaded on save like a picked file. -->
               <AudioRecorder
-                ontakechange={file => (audioFile = file)}
+                ontakechange={setAudio}
                 bind:pending={recording}
                 disabled={disabled || !voiceId}
               >

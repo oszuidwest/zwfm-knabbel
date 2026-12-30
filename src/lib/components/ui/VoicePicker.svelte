@@ -25,6 +25,7 @@
     children,
   }: Props = $props()
 
+  const replacesId = $props.id()
   const replaces = $derived(recordings.find(recording => recording.voice_id === voiceId))
 
   function choose(id: number): void {
@@ -39,6 +40,7 @@
     <select
       class="select w-40"
       bind:value={() => voiceId, choose}
+      aria-describedby={replaces ? replacesId : undefined}
       {disabled}
     >
       <option
@@ -57,6 +59,7 @@
     </select>
   </label>
   <div
+    id={replacesId}
     role="status"
     class="contents"
   >

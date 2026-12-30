@@ -279,6 +279,5 @@ test('unlinking without audio clears the assets and linking again starts empty',
   ])
   assert.deepEqual(await calls[1].json(), { station_id: 7, voice_id: 2 })
   assert.equal(config.assets.ownerId, 9)
-  assert.equal(config.assets.ownerId, 9)
   assert.deepEqual(config.assets.assets, [])
 })

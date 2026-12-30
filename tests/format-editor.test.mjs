@@ -9,10 +9,7 @@ const { render } = await server.ssrLoadModule('svelte/server')
 const { default: FormatEditor } = await server.ssrLoadModule(`${edit}/FormatEditor.svelte`)
 const { newElement, moveElement, defaultBed, toFormat, groupFormatErrors } =
   await server.ssrLoadModule(`${edit}/format.ts`)
-const sdk = await server.ssrLoadModule('/src/lib/api/generated/sdk.gen.ts')
-const api = await server.ssrLoadModule('/src/lib/api/client.ts')
-const { client } = await server.ssrLoadModule('/src/lib/api/generated/client.gen.ts')
-client.setConfig({ baseUrl: 'https://api.example.test' })
+const { fieldErrorsFromProblem } = await server.ssrLoadModule('/src/lib/api/problems.ts')
 
 const format = {
   version: 1,
@@ -91,35 +88,21 @@ test('an emptied lead-in is saved as zero, and a cue replaces the seconds', () =
   assert.equal(toFormat([], null).bed, null)
 })
 
-test('a rejected PUT puts each field error at its block, the bed or the format', async () => {
-  const err = await sdk
-    .putStationsIdFormat({
-      path: { id: 1 },
-      body: format,
-      fetch: async () =>
-        Response.json(
-          {
-            status: 422,
-            errors: [
-              {
-                field: 'elements[2].slot',
-                code: 'not_found',
-                message: 'the station has no "jingle" asset',
-              },
-              { field: 'elements[2].offset', code: 'invalid_type', message: 'x' },
-              { field: 'elements[0].id', code: 'duplicate', message: 'x' },
-              { field: 'bed.first', code: 'not_found', message: 'x' },
-              { field: 'elements', code: 'required', message: 'x' },
-            ],
-          },
-          { status: 422, headers: { 'Content-Type': 'application/problem+json' } }
-        ),
-    })
-    .then(
-      () => assert.fail('expected the request to fail'),
-      e => e
-    )
-  const { blocks, bed, other } = groupFormatErrors(api.getFieldErrors(err))
+test('format errors appear at their block, the bed or the format', () => {
+  const errors = fieldErrorsFromProblem({
+    errors: [
+      {
+        field: 'elements[2].slot',
+        code: 'not_found',
+        message: 'the station has no "jingle" asset',
+      },
+      { field: 'elements[2].offset', code: 'invalid_type' },
+      { field: 'elements[0].id', code: 'duplicate' },
+      { field: 'bed.first', code: 'not_found' },
+      { field: 'elements', code: 'required' },
+    ],
+  })
+  const { blocks, bed, other } = groupFormatErrors(errors)
   assert.deepEqual(blocks.get(2), [
     ['Slot', 'the station has no "jingle" asset'],
     ['Verschuiving', 'Ongeldig type'],

@@ -1,4 +1,5 @@
 import { getFieldErrors, notifyMutationError } from '#lib/api/client.js'
+import type { AssetUpload } from '#lib/api/generated/types.gen.js'
 import { audioFileProblem } from '#lib/audio/upload.js'
 import { toast } from '#lib/stores/toast.js'
 import { deleteWithConfirm } from '#lib/utils/crud.js'
@@ -76,10 +77,7 @@ export function createAssetList(
     list.errors = errors
     if (!draft.file || Object.keys(errors).length > 0) return
 
-    const body: Parameters<(typeof assetApi)[AssetScope]['upload']>[0]['body'] = {
-      audio: draft.file,
-      kind: draft.kind,
-    }
+    const body: AssetUpload = { audio: draft.file, kind: draft.kind }
     // Babbel only takes cues on sound.
     if (draft.kind === 'sound') {
       for (const cue of CUES) {
