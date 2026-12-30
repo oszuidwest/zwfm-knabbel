@@ -36,7 +36,7 @@
     try {
       await postVoices({ body: toVoiceApiFormat(result.data) })
       toast.success('Stem aangemaakt')
-      await goto(resolveInternalHref('/voices'), { refreshAll: true })
+      await goto(resolveInternalHref('/voices'))
     } catch (err) {
       errors = getFieldErrors(err)
       notifyMutationError(err, 'Aanmaken mislukt')

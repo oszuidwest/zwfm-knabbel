@@ -46,7 +46,7 @@
       },
     })
     toast.success('Gebruiker aangemaakt')
-    await goto(resolveInternalHref('/users'), { refreshAll: true })
+    await goto(resolveInternalHref('/users'))
   }
 
   async function updateUser(id: number): Promise<void> {
@@ -68,7 +68,7 @@
     }
 
     toast.success('Gebruiker bijgewerkt')
-    await goto(resolveInternalHref('/users'), { refreshAll: true })
+    await goto(resolveInternalHref('/users'))
   }
 
   async function handleSubmit(e: Event): Promise<void> {

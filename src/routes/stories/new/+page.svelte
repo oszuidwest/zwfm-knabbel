@@ -93,7 +93,7 @@
       }
 
       toast.success('Bericht aangemaakt')
-      await goto(resolveInternalHref('/stories'), { refreshAll: true })
+      await goto(resolveInternalHref('/stories'))
     } catch (err) {
       errors = getFieldErrors(err)
       notifyMutationError(err, 'Opslaan mislukt')
