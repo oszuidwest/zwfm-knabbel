@@ -90,7 +90,11 @@
     await saveTake(story.id, voiceId, file)
     toast.success(`Opname opgeslagen bij "${story.title}"`)
     // Read mode stays open on this story, also when the list no longer has it.
-    const [fresh] = await Promise.all([getStoriesId({ path: { id: story.id } }), refreshAll()])
+    const [fresh] = await Promise.all([
+      // The take is stored, so a failed refresh must not look like a failed upload.
+      getStoriesId({ path: { id: story.id } }).catch(() => story),
+      refreshAll(),
+    ])
     if (readModeStory === story) readModeStory = fresh
   }
 

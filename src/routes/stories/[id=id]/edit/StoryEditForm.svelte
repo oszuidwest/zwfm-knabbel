@@ -106,7 +106,22 @@
   /** After new audio: only Babbel knows its length. */
   async function refreshRecordings(): Promise<void> {
     audioVersion = ++revision
-    recordings = (await getStoriesId({ path })).recordings
+    try {
+      recordings = (await getStoriesId({ path })).recordings
+    } catch (err) {
+      // The audio is stored, so this must not look like a failed upload.
+      notifyMutationError(err, 'Opnames laden mislukt', 'Opnames laden')
+    }
+  }
+
+  /** Locks the form during an audio write, so that a save never overlaps it. */
+  async function writeAudio(write: () => Promise<void>): Promise<void> {
+    submitting = true
+    try {
+      await write()
+    } finally {
+      submitting = false
+    }
   }
 
   async function deleteRecording(voice_id: number): Promise<void> {
@@ -171,19 +186,18 @@
     }
   }
 
-  async function uploadTake(file: File, voiceId: number): Promise<void> {
-    // Closing read mode leaves the upload running, so the text can change meanwhile.
-    const { text } = form
-    await saveTake(story.id, voiceId, file)
-    recordedText[voiceId] = text
-    toast.success('Opname opgeslagen')
-    await refreshRecordings()
-  }
+  const uploadTake = (file: File, voiceId: number) =>
+    writeAudio(async () => {
+      await saveTake(story.id, voiceId, file)
+      recordedText[voiceId] = form.text
+      toast.success('Opname opgeslagen')
+      await refreshRecordings()
+    })
 
   const handleDeleteRecording = ({ voice_id, voice_name }: StoryRecording) =>
     deleteWithConfirm({
       name: `Opname van ${voice_name}`,
-      deleteFn: () => deleteRecording(voice_id),
+      deleteFn: () => writeAudio(() => deleteRecording(voice_id)),
       successMessage: 'Opname verwijderd',
     })
 </script>
