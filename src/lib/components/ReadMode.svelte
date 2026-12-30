@@ -32,6 +32,7 @@
   const voices = $derived(record?.voices.filter(voice => !voice.elevenlabs_voice_id) ?? [])
   let voiceId = $state(untrack(() => rememberedVoice(voices)))
   let pendingTake = $state(false)
+  let uploading = $state(false)
 
   function dropsTake(): boolean {
     return pendingTake && !confirm('De opname is nog niet opgeslagen. Toch sluiten?')
@@ -42,8 +43,13 @@
   }
 
   async function uploadTake(file: File): Promise<void> {
-    await record!.onupload(file, voiceId)
-    showRecorder = false
+    uploading = true
+    try {
+      await record!.onupload(file, voiceId)
+      showRecorder = false
+    } finally {
+      uploading = false
+    }
   }
 
   let scrollContainer = $state<HTMLDivElement | null>(null)
@@ -239,6 +245,7 @@
           if (showRecorder && dropsTake()) return
           showRecorder = !showRecorder
         }}
+        disabled={uploading}
         aria-label={showRecorder ? 'Opnemen verbergen' : 'Opnemen'}
         aria-expanded={showRecorder}
       >
