@@ -179,7 +179,7 @@
   onMount(() => env.mediaDevices && on(env.mediaDevices, 'devicechange', refreshMicrophones))
 
   // Leaving the page while recording, or with a take not handed over, asks first.
-  confirmLeave('De opname is nog niet opgeslagen. Pagina verlaten?', () => pending)
+  confirmLeave('De opname is nog niet opgeslagen.', () => pending)
 
   onDestroy(() => {
     recorder.dispose()

@@ -108,6 +108,8 @@
           // Keep the form and its audio, so saving again retries the upload.
           return
         }
+        // Uploaded, so leaving no longer asks.
+        audioFile = null
       }
 
       toast.success('Bericht aangemaakt')

@@ -12,11 +12,12 @@ class RecorderProcessor extends AudioWorkletProcessor {
     this.buffer = new Float32Array(BATCH_FRAMES)
     this.filled = 0
     this.peak = 0
-    this.port.onmessage = event => {
-      if (event.data?.type === 'flush') {
-        this.send()
-        this.port.postMessage({ type: 'flushed' })
-      }
+    this.take = false
+    // Audio buffered before 'start' is only for the meter.
+    this.port.onmessage = ({ data }) => {
+      this.send()
+      if (data?.type === 'start') this.take = true
+      else this.port.postMessage({ type: 'flushed' })
     }
   }
 
@@ -41,7 +42,9 @@ class RecorderProcessor extends AudioWorkletProcessor {
   send() {
     if (this.filled === 0) return
     const samples = this.buffer.slice(0, this.filled)
-    this.port.postMessage({ type: 'samples', samples, peak: this.peak }, [samples.buffer])
+    this.port.postMessage({ type: 'samples', samples, peak: this.peak, take: this.take }, [
+      samples.buffer,
+    ])
     this.filled = 0
     this.peak = 0
   }

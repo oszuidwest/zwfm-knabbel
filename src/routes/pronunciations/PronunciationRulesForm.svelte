@@ -326,7 +326,7 @@
     }
   }
 
-  confirmLeave('Je hebt niet-opgeslagen wijzigingen. Pagina verlaten?', () => isDirty)
+  confirmLeave('Je hebt niet-opgeslagen wijzigingen.', () => isDirty)
 </script>
 
 {#snippet textInput(

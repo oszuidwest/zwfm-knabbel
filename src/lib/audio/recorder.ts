@@ -144,9 +144,8 @@ export class Recorder {
         await this.#env.delay(1000)
         if (context !== this.#context) return
       }
-      // The last countdown batch is still in the worklet; flushed now, it is left out.
-      if (countdown) await this.#flush()
-      if (context !== this.#context) return
+      // The worklet marks the take when it handles 'start'; what it held before is left out.
+      worklet.port.postMessage({ type: 'start' })
       this.#set('recording')
     } catch (err) {
       if (context !== this.#context) return
@@ -205,7 +204,7 @@ export class Recorder {
     if (message.type === 'flushed') return this.#flushed?.()
     const { samples, peak } = message
     // Only the take is kept; #release() detaches this handler before idle, recorded or error.
-    if (this.state === 'recording' || this.state === 'stopping') {
+    if (message.take) {
       this.#chunks.push(Int16Array.from(samples, toInt16))
       this.#sampleCount += samples.length
     }
@@ -261,7 +260,8 @@ export class Recorder {
   }
 }
 
-type WorkletMessage = { type: 'samples'; samples: Float32Array; peak: number } | { type: 'flushed' }
+type WorkletMessage =
+  { type: 'samples'; samples: Float32Array; peak: number; take: boolean } | { type: 'flushed' }
 
 const unsupportedMessage =
   'Deze browser kan niet opnemen. Gebruik een recente versie van Chrome, Edge, Firefox of Safari.'
