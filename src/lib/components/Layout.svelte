@@ -48,8 +48,11 @@
     return activePathname === path || activePathname.startsWith(`${path}/`)
   }
 
-  beforeNavigate(({ type, cancel }) => {
-    if (!canLeave('Pagina verlaten?', type === 'leave')) cancel()
+  beforeNavigate(({ to, type, cancel }) => {
+    const question = to?.url.searchParams.has('expired')
+      ? 'Je sessie is verlopen. Naar de inlogpagina?'
+      : 'Pagina verlaten?'
+    if (!canLeave(question, type === 'leave')) cancel()
   })
 
   // Logout clears the session, and with it the page, before it navigates.
