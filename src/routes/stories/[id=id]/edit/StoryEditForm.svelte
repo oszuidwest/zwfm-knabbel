@@ -72,8 +72,8 @@
   let bulletinsTotal = $state(initial.bulletinsTotal)
   let loadingMore = $state(false)
 
-  // New audio for the chosen voice replaces its recording, so that one is left out.
-  const replacing = $derived(generating || (audioFile && !errors.audio))
+  // Audio waiting to be saved replaces its voice's recording, so that one is left out.
+  const replacing = $derived(audioFile && !errors.audio)
   const outdated = $derived(
     recordings.filter(
       ({ voice_id }) =>
@@ -130,12 +130,14 @@
       return
     }
 
+    // Decided first, because clearing the errors can change what the box stands for.
+    const remove = removeOutdated ? outdated : []
     errors = {}
     generating = generateAudio
     submitting = !generateAudio
     try {
       revision = await updateStory(story.id, toStoryApiFormat(result.data), revision)
-      for (const { voice_id } of removeOutdated ? outdated : []) await deleteRecording(voice_id)
+      for (const { voice_id } of remove) await deleteRecording(voice_id)
 
       if (generateAudio) {
         // The page says that new audio replaces the voice's recording.

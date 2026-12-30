@@ -133,6 +133,7 @@ test('a shortage keeps its counts and a missing format says so, from a 409 or a 
 
   const { generateBulletin } = await server.ssrLoadModule('/src/lib/api/bulletins.ts')
   const job = { id: 5, status: 'failed', attempt: 1, bulletin_id: null, station_id: 1 }
+  t.after(() => client.setConfig({ fetch: undefined }))
   for (const [failed, expected] of [
     [
       {
@@ -161,11 +162,8 @@ test('a shortage keeps its counts and a missing format says so, from a 409 or a 
       'Audio verwerken mislukt',
     ],
   ]) {
-    const fetch = t.mock.fn(async () => Response.json({ ...job, ...failed }, { status: 202 }))
-    const { client } = await server.ssrLoadModule('/src/lib/api/generated/client.gen.ts')
-    client.setConfig({ fetch })
+    client.setConfig({ fetch: async () => Response.json({ ...job, ...failed }, { status: 202 }) })
     const err = await rejection(generateBulletin(1))
-    client.setConfig({ fetch: globalThis.fetch })
     assert.equal(err.message, expected)
   }
 })

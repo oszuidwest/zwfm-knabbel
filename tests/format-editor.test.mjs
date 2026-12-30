@@ -109,5 +109,5 @@ test('format errors appear at their block, the bed or the format', () => {
   ])
   assert.deepEqual(blocks.get(0), [['ID', 'Dubbele invoer']])
   assert.deepEqual(bed, [['Eerste blok', 'Bestaat niet (meer)']])
-  assert.deepEqual(other, [['Blokken', 'Verplicht']])
+  assert.deepEqual(other, [['Blokken', 'Voeg minstens één berichtblok toe']])
 })

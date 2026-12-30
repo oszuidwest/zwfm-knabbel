@@ -160,6 +160,10 @@ export function describeFieldError(error: ProblemFieldError): string | undefined
   ) {
     return error.message
   }
+  // A format without a single story block.
+  if (error.field === 'elements' && error.code === 'required') {
+    return 'Voeg minstens één berichtblok toe'
+  }
   if (error.field === 'password' && error.code === 'invalid_format') {
     // The password policy is server configuration; its message names the missing class.
     return `Voldoet niet aan het wachtwoordbeleid${error.message ? ` (${error.message})` : ''}`
