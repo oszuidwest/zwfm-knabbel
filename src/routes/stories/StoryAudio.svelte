@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte'
   import { getMediaUrl } from '#lib/api/client.js'
   import { AUDIO_ACCEPT } from '#lib/audio/upload.js'
-  import { AudioLines, Trash2 } from '#lib/components/icons.js'
+  import { AudioLines, Trash2, X } from '#lib/components/icons.js'
   import AudioRecorder from '#lib/components/ui/AudioRecorder.svelte'
   import VoicePicker from '#lib/components/ui/VoicePicker.svelte'
   import { AudioPlayer, fieldA11y, fieldMessages } from '#lib/components/ui/index.js'
@@ -19,8 +19,8 @@
     recording: boolean
     /** What a saved story has, one recording per voice. */
     recordings?: StoryRecording[]
-    /** The story's revision, which changes the address of a replaced recording. */
-    revision?: number
+    /** Changes the players' address, so they load new audio. */
+    audioVersion?: number
     canWrite: boolean
     disabled: boolean
     generating: boolean
@@ -37,7 +37,7 @@
     audioFile = $bindable(),
     recording = $bindable(),
     recordings,
-    revision,
+    audioVersion,
     canWrite,
     disabled,
     generating,
@@ -81,7 +81,7 @@
             </span>
             <div class="order-last min-w-0 basis-full sm:order-0 sm:flex-1 sm:basis-0">
               <AudioPlayer
-                src={getMediaUrl(`${entry.audio_url}?v=${revision}`)}
+                src={getMediaUrl(`${entry.audio_url}?v=${audioVersion}`)}
                 duration={entry.duration_seconds}
                 {label}
                 size="sm"
@@ -155,6 +155,18 @@
                   </button>
                   {#if audioFile && !hasTake}
                     <span class="text-sm text-base-content/70">{audioFile.name}</span>
+                    <button
+                      type="button"
+                      class="btn btn-square btn-ghost btn-sm"
+                      aria-label="{audioFile.name} weggooien"
+                      onclick={() => pickFile(null)}
+                      {disabled}
+                    >
+                      <X
+                        aria-hidden="true"
+                        class="h-4 w-4"
+                      />
+                    </button>
                   {/if}
                 {/snippet}
               </AudioRecorder>

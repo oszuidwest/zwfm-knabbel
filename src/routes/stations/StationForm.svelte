@@ -1,5 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation'
+  import { untrack } from 'svelte'
   import { getFieldErrors, notifyMutationError } from '#lib/api/client.js'
   import { stationSchema, type StationFormData } from '#lib/schemas/station.js'
   import { postStations, putStationsId } from '#lib/api/generated/sdk.gen.js'
@@ -18,13 +19,7 @@
   let { station }: Props = $props()
   const auth = getAuthContext()
 
-  function initialForm(): StationFormData {
-    return {
-      name: station?.name ?? '',
-    }
-  }
-
-  let form = $state<StationFormData>(initialForm())
+  let form = $state<StationFormData>({ name: untrack(() => station?.name ?? '') })
   let errors = $state<Record<string, string>>({})
   let submitting = $state(false)
   const canWrite = $derived(auth.can('stations', 'write'))
@@ -45,11 +40,13 @@
       if (station) {
         await putStationsId({ path: { id: station.id }, body: form })
         toast.success('Zender bijgewerkt')
+        await goto(resolveInternalHref('/stations'))
       } else {
-        await postStations({ body: form })
+        const { id } = await postStations({ body: form })
         toast.success('Zender aangemaakt')
+        // It makes no bulletins until it has a format, which is set there.
+        await goto(resolveInternalHref(`/stations/${id}/edit`))
       }
-      await goto(resolveInternalHref('/stations'))
     } catch (err) {
       errors = getFieldErrors(err)
       notifyMutationError(err, station ? 'Bijwerken mislukt' : 'Aanmaken mislukt')

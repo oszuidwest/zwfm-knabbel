@@ -50,8 +50,6 @@
   const statusFilter = $derived(page.url.searchParams.get('status') ?? '')
   const dateFilter = $derived(page.url.searchParams.get('date') ?? '')
   const audioFilter = $derived(page.url.searchParams.get('audio') ?? '')
-  // The voice the list shows the unrecorded stories of.
-  const missingVoice = $derived(data.voices.find(voice => audioFilter === `without-${voice.id}`))
   const searchQuery = $derived(page.url.searchParams.get('q') ?? '')
   const trashView = $derived(page.url.searchParams.get('trashed') === 'only')
 
@@ -92,9 +90,8 @@
     await saveTake(story.id, voiceId, file)
     toast.success(`Opname opgeslagen bij "${story.title}"`)
     // Read mode stays open on this story, also when the list no longer has it.
-    const fresh = await getStoriesId({ path: { id: story.id } })
+    const [fresh] = await Promise.all([getStoriesId({ path: { id: story.id } }), refreshAll()])
     if (readModeStory === story) readModeStory = fresh
-    await refreshAll()
   }
 
   async function handleRestored(story: Story, edit: boolean): Promise<void> {
@@ -566,7 +563,7 @@
 {/snippet}
 
 {#snippet onlyOthers(story: Story)}
-  {#if missingVoice && story.is_breaking && story.recordings.length}
+  {#if audioFilter.startsWith('without-') && story.is_breaking && story.recordings.length}
     <p class="text-sm font-normal text-(--color-primary-ink)">
       Breaking, alleen ingesproken door {formatList(
         story.recordings.map(recording => recording.voice_name)

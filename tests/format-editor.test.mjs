@@ -82,45 +82,12 @@ test('new blocks get unused IDs and moves swap neighbours, not past the edges', 
   assert.deepEqual(ids(moveElement(format.elements, 0, -1)), ids(format.elements))
 })
 
-test('the saved document keeps only the fields of each block type', () => {
-  const elements = [
-    { id: 's1', type: 'story', scope: 'station', slot: 'left over', offset: undefined },
-    { id: 'g', type: 'gap', duration: 1, slot: 'x', offset: 0 },
-    { id: 'v', type: 'voice', scope: 'station_voice', slot: 'intro', required: false, offset: NaN },
-  ]
-  const bed = {
-    ...defaultBed(elements),
-    lead_in: { seconds: 2, cue: undefined },
-    end: 'cut',
-    fade_seconds: 3,
-  }
-  assert.deepEqual(toFormat(elements, bed), {
-    version: 1,
-    elements: [
-      { id: 's1', type: 'story' },
-      { id: 'g', type: 'gap', duration: 1, offset: 0 },
-      { id: 'v', type: 'voice', scope: 'station_voice', slot: 'intro', required: false },
-    ],
-    bed: {
-      scope: 'station_voice',
-      slot: 'jingle',
-      required: false,
-      first: 's1',
-      last: 'v',
-      lead_in: { seconds: 2 },
-      gain: 0,
-      loop: false,
-      end: 'cut',
-      fade_seconds: 3,
-    },
+test('an emptied lead-in is saved as zero, and a cue replaces the seconds', () => {
+  const bed = defaultBed(format.elements)
+  assert.deepEqual(toFormat(format.elements, bed), { ...format, bed })
+  assert.deepEqual(toFormat([], { ...bed, lead_in: { seconds: undefined } }).bed.lead_in, {
+    seconds: 0,
   })
-  assert.deepEqual(toFormat(elements, { ...bed, end: 'fade', lead_in: { cue: 'mix_point' } }).bed, {
-    ...toFormat(elements, bed).bed,
-    end: 'fade',
-    fade_seconds: 3,
-    lead_in: { cue: 'mix_point' },
-  })
-  assert.equal(toFormat(elements, { ...bed, fade_seconds: undefined }).bed.fade_seconds, null)
   assert.equal(toFormat([], null).bed, null)
 })
 

@@ -22,20 +22,20 @@ export function withSearchParams(url: string | URL, params: Record<string, strin
   return next
 }
 
-const leaveChecks = new Set<{ reason: string; isDirty: (to?: URL) => boolean }>()
+const leaveChecks = new Set<{ reason: string; isDirty: () => boolean }>()
 
 /**
- * Whether the user may leave: the first mounted form with unsaved work for the destination
- * asks its reason plus the question, so nested forms ask once. Logout passes no destination.
+ * Whether the user may leave: the first mounted form with unsaved work asks its reason plus
+ * the question, so nested forms ask once.
  * An unload with unsaved work only gets false, since cancelling it makes the browser ask.
  */
-export function canLeave(question: string, to?: URL, unloading = false): boolean {
-  const dirty = [...leaveChecks].find(check => check.isDirty(to))
+export function canLeave(question: string, unloading = false): boolean {
+  const dirty = [...leaveChecks].find(check => check.isDirty())
   return !dirty || (!unloading && confirm(`${dirty.reason} ${question}`))
 }
 
 /** Registers a leave check for canLeave while mounted. Call it while a component initializes. */
-export function confirmLeave(reason: string, isDirty: (to?: URL) => boolean): void {
+export function confirmLeave(reason: string, isDirty: () => boolean): void {
   const check = { reason, isDirty }
   onMount(() => {
     leaveChecks.add(check)

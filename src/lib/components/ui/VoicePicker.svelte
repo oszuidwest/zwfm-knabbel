@@ -56,11 +56,16 @@
       {/each}
     </select>
   </label>
-  {#if replaces}
-    <p class={['basis-full text-sm text-base-content/70', !busy && 'order-last']}>
-      {replaces.voice_name} heeft al een opname. Een nieuwe komt daarvoor in de plaats.
-    </p>
-  {/if}
+  <div
+    role="status"
+    class="contents"
+  >
+    {#if replaces}
+      <p class={['basis-full text-sm text-base-content/70', !busy && 'order-last']}>
+        {replaces.voice_name} heeft al een opname. Een nieuwe komt daarvoor in de plaats.
+      </p>
+    {/if}
+  </div>
   <div class={[busy && 'basis-full']}>
     {@render children()}
   </div>

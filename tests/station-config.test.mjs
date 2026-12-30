@@ -13,7 +13,6 @@ const { default: StationConfigDashboard } = await server.ssrLoadModule(
 const { createStationCard } = await server.ssrLoadModule(
   `${edit}/station-config-controller.svelte.ts`
 )
-const { shouldConfirmLeave } = await server.ssrLoadModule(`${edit}/station-config.ts`)
 const { audioFileProblem } = await server.ssrLoadModule('/src/lib/audio/upload.ts')
 const { client } = await server.ssrLoadModule('/src/lib/api/generated/client.gen.ts')
 const { toast } = await server.ssrLoadModule('/src/lib/stores/toast.ts')
@@ -67,16 +66,6 @@ test('the upload form offers cues for sound only', () => {
   assert.ok(renderDashboard(card).includes('Mixpunt (s)'))
   card.assets.draft.kind = 'speech'
   assert.ok(!renderDashboard(card).includes('Mixpunt (s)'))
-})
-
-test('leaving with a chosen file asks, except for the login page', () => {
-  const card = linkedCard()
-  card.assets.edit()
-  card.assets.selectFile(new File(['x'], 'a.wav'))
-  assert.equal(shouldConfirmLeave([card], '/voices'), true)
-  assert.equal(shouldConfirmLeave([card], '/login'), false)
-  card.assets.draft = null
-  assert.equal(shouldConfirmLeave([card], '/voices'), false)
 })
 
 test('a file is accepted by audio type or extension, up to 100 MB', () => {
@@ -215,7 +204,7 @@ test('a rejected upload keeps the form and shows the field errors', async () => 
   assert.equal(list.saving, false)
   assert.partialDeepStrictEqual(lastToast(), {
     type: 'error',
-    message: 'Radio: Lus einde: buiten het toegestane bereik',
+    message: 'Radio: Einde lus: buiten het toegestane bereik',
   })
 })
 
@@ -254,7 +243,7 @@ test('unlinking asks about stored and chosen audio and keeps the link on decline
     confirm.mock.calls[0].arguments[0],
     'Radio ontkoppelen? De audio van deze zender gaat verloren: intro, jingle en het gekozen bestand o.wav.'
   )
-  assert.equal(config.stationVoiceId, 4)
+  assert.equal(config.assets.ownerId, 4)
   assert.deepEqual(calls, [])
 
   // Only stored slots are named; a slot added since makes Babbel refuse.
@@ -270,18 +259,17 @@ test('unlinking asks about stored and chosen audio and keeps the link on decline
 test('a failed link or unlink keeps the original station-voice', async () => {
   const unlink = setup(offline)
   await unlink.config.toggle()
-  assert.equal(unlink.config.stationVoiceId, 4)
+  assert.equal(unlink.config.assets.ownerId, 4)
 
   const link = setup(offline, createStationCard(radio, 2))
   await link.config.toggle()
-  assert.equal(link.config.stationVoiceId, null)
+  assert.equal(link.config.assets, null)
 })
 
 test('unlinking without audio clears the assets and linking again starts empty', async () => {
   const { config, calls } = setup()
 
   await config.toggle()
-  assert.equal(config.stationVoiceId, null)
   assert.equal(config.assets, null)
 
   await config.toggle()
@@ -290,7 +278,7 @@ test('unlinking without audio clears the assets and linking again starts empty',
     'POST /api/v1/station-voices',
   ])
   assert.deepEqual(await calls[1].json(), { station_id: 7, voice_id: 2 })
-  assert.equal(config.stationVoiceId, 9)
+  assert.equal(config.assets.ownerId, 9)
   assert.equal(config.assets.ownerId, 9)
   assert.deepEqual(config.assets.assets, [])
 })

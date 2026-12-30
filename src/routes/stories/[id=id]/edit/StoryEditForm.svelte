@@ -1,21 +1,15 @@
 <script lang="ts">
   import { goto } from '$app/navigation'
   import { untrack } from 'svelte'
-  import { getFieldErrors, getUploadFailure, notifyMutationError } from '#lib/api/client.js'
+  import { getFieldErrors, notifyMutationError } from '#lib/api/client.js'
   import { storySchema, type StoryFormData } from '#lib/schemas/story.js'
   import {
     deleteStoriesIdAudioVoiceId,
+    getStoriesId,
     getStoriesIdBulletins,
-    postStoriesIdAudioVoiceId,
     postStoriesIdTts,
   } from '#lib/api/generated/sdk.gen.js'
-  import {
-    isStoryModified,
-    reloadRecordings,
-    saveTake,
-    toStoryApiFormat,
-    updateStory,
-  } from '#lib/api/stories.js'
+  import { isStoryModified, saveTake, toStoryApiFormat, updateStory } from '#lib/api/stories.js'
   import { getAuthContext } from '#lib/stores/auth.svelte.js'
   import { toast } from '#lib/stores/toast.js'
   import { validateForm } from '#lib/utils/validation.js'
@@ -49,7 +43,8 @@
   const story = initial.story
   const path = { id: story.id }
   // The form saves every field, so any change made elsewhere since this revision stops a save.
-  let revision = $state(story.revision)
+  // Own audio raises it by one, here as in Babbel.
+  let revision = story.revision
   let modified = $state(false)
 
   let form = $state<StoryFormData>({
@@ -67,6 +62,7 @@
 
   let voiceId = $state(rememberedVoice(initial.voices))
   let recordings = $state.raw(story.recordings)
+  let audioVersion = $state(revision)
   // The text a recording made here was read from; the others have the text this page loaded.
   const recordedText = $state<Record<number, string>>({})
   let removeOutdated = $state(false)
@@ -75,11 +71,12 @@
   let bulletinsTotal = $state(initial.bulletinsTotal)
   let loadingMore = $state(false)
 
-  // Audio waiting to be saved replaces its voice's recording, so that one is left out.
+  // New audio for the chosen voice replaces its recording, so that one is left out.
+  const replacing = $derived(generating || (audioFile && !errors.audio))
   const outdated = $derived(
     recordings.filter(
       ({ voice_id }) =>
-        (recordedText[voice_id] ?? story.text) !== form.text && !(audioFile && voice_id === voiceId)
+        (recordedText[voice_id] ?? story.text) !== form.text && !(replacing && voice_id === voiceId)
     )
   )
   const hasMoreBulletins = $derived(bulletins.length < bulletinsTotal)
@@ -113,18 +110,23 @@
     notifyMutationError(err, message)
   }
 
+  /** After new audio: only Babbel knows its length. */
   async function refreshRecordings(): Promise<void> {
-    ;({ recordings, revision } = await reloadRecordings(story.id, revision))
+    audioVersion = ++revision
+    recordings = (await getStoriesId({ path })).recordings
+  }
+
+  async function deleteRecording(voice_id: number): Promise<void> {
+    await deleteStoriesIdAudioVoiceId({ path: { ...path, voice_id } })
+    revision++
+    recordings = recordings.filter(recording => recording.voice_id !== voice_id)
   }
 
   /** Saves the fields, and removes the outdated recordings when asked to. */
   async function saveStory(data: StoryFormData): Promise<void> {
     revision = await updateStory(story.id, toStoryApiFormat(data), revision)
     if (!removeOutdated) return
-    for (const { voice_id } of outdated) {
-      await deleteStoriesIdAudioVoiceId({ path: { ...path, voice_id } })
-      await refreshRecordings()
-    }
+    for (const { voice_id } of outdated) await deleteRecording(voice_id)
     removeOutdated = false
   }
 
@@ -148,20 +150,12 @@
       await saveStory(result.data)
 
       if (audioFile) {
-        try {
-          await postStoriesIdAudioVoiceId({
-            path: { ...path, voice_id: voiceId },
-            body: { audio: audioFile },
-          })
-        } catch (err) {
-          // The story is saved; keep the form open to retry the upload.
-          const reason = getUploadFailure(err)
-          if (reason) {
-            errors = { audio: reason }
-            toast.warning('Bericht bijgewerkt, maar audio upload mislukt')
-          }
-          return
-        }
+        await saveTake(
+          story.id,
+          voiceId,
+          audioFile,
+          'Bericht bijgewerkt, maar audio upload mislukt'
+        )
         // Uploaded, so leaving no longer asks.
         audioFile = null
       }
@@ -175,9 +169,12 @@
     }
   }
 
-  async function uploadTake(file: File, voiceId: number): Promise<void> {
-    await saveTake(story.id, voiceId, file)
+  async function uploadTake(file: File, readVoiceId: number): Promise<void> {
+    await saveTake(story.id, readVoiceId, file)
+    voiceId = readVoiceId
     recordedText[voiceId] = form.text
+    // A later edit makes this take outdated too, and the box was not ticked for it.
+    removeOutdated = false
     toast.success('Opname opgeslagen')
     await refreshRecordings()
   }
@@ -185,8 +182,7 @@
   const handleDeleteRecording = ({ voice_id, voice_name }: StoryRecording) =>
     deleteWithConfirm({
       name: `Opname van ${voice_name}`,
-      deleteFn: () => deleteStoriesIdAudioVoiceId({ path: { ...path, voice_id } }),
-      onSuccess: refreshRecordings,
+      deleteFn: () => deleteRecording(voice_id),
       successMessage: 'Opname verwijderd',
     })
 
@@ -256,7 +252,7 @@
           bind:audioFile
           bind:recording
           {recordings}
-          {revision}
+          {audioVersion}
           {canWrite}
           disabled={formDisabled}
           {generating}

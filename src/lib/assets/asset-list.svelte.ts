@@ -2,19 +2,13 @@ import { getFieldErrors, notifyMutationError } from '#lib/api/client.js'
 import { audioFileProblem } from '#lib/audio/upload.js'
 import { toast } from '#lib/stores/toast.js'
 import { deleteWithConfirm } from '#lib/utils/crud.js'
-import { CUES, SLOT_PATTERN, assetApi, type Asset, type AssetKind, type AssetScope } from './assets'
+import { CUES, SLOT_PATTERN, assetApi, type Asset, type AssetScope, type Cue } from './assets'
 
 /** An upload being prepared: a new slot, or a replacement for an existing one. */
-export interface AssetDraft {
-  slot: string
-  kind: AssetKind
+interface AssetDraft extends Pick<Asset, 'slot' | 'kind' | Cue> {
   /** True when the slot already has audio, so the slot name is fixed. */
   replacing: boolean
   file: File | null
-  mix_point: number | null
-  loop_start: number | null
-  loop_end: number | null
-  fade_seconds: number | null
 }
 
 export type AssetList = ReturnType<typeof createAssetList>
@@ -46,27 +40,16 @@ export function createAssetList(
   /** Opens the form for a new slot, or for replacing asset's audio. */
   function edit(asset?: Asset): void {
     list.errors = {}
-    list.draft = asset
-      ? {
-          slot: asset.slot,
-          kind: asset.kind,
-          replacing: true,
-          file: null,
-          mix_point: asset.mix_point,
-          loop_start: asset.loop_start,
-          loop_end: asset.loop_end,
-          fade_seconds: asset.fade_seconds,
-        }
-      : {
-          slot: '',
-          kind: 'sound',
-          replacing: false,
-          file: null,
-          mix_point: null,
-          loop_start: null,
-          loop_end: null,
-          fade_seconds: null,
-        }
+    list.draft = {
+      slot: asset?.slot ?? '',
+      kind: asset?.kind ?? 'sound',
+      replacing: !!asset,
+      file: null,
+      mix_point: asset?.mix_point ?? null,
+      loop_start: asset?.loop_start ?? null,
+      loop_end: asset?.loop_end ?? null,
+      fade_seconds: asset?.fade_seconds ?? null,
+    }
   }
 
   function selectFile(file: File | null): void {
@@ -101,7 +84,7 @@ export function createAssetList(
     if (draft.kind === 'sound') {
       for (const cue of CUES) {
         const value = draft[cue]
-        if (value != null && Number.isFinite(value)) body[cue] = value
+        if (value != null) body[cue] = value
       }
     }
 

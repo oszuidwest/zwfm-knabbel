@@ -22,7 +22,7 @@
 {:else}
   <div class="space-y-4">
     {#each cards as config (config.station.id)}
-      {@const linked = config.stationVoiceId !== null}
+      {@const linked = config.assets !== null}
       {@const locked = disabled || config.saving || !!config.assets?.saving}
       <div
         class={[

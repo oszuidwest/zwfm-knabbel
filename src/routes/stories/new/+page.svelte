@@ -1,15 +1,10 @@
 <script lang="ts">
   import { goto } from '$app/navigation'
   import { untrack } from 'svelte'
-  import { getFieldErrors, getUploadFailure, notifyMutationError } from '#lib/api/client.js'
+  import { getFieldErrors, notifyMutationError } from '#lib/api/client.js'
   import { storySchema, type StoryFormData } from '#lib/schemas/story.js'
-  import {
-    postStories,
-    postStoriesIdAudioVoiceId,
-    postStoriesIdTts,
-    putStoriesId,
-  } from '#lib/api/generated/sdk.gen.js'
-  import { toStoryApiFormat } from '#lib/api/stories.js'
+  import { postStories, postStoriesIdTts, putStoriesId } from '#lib/api/generated/sdk.gen.js'
+  import { saveTake, toStoryApiFormat } from '#lib/api/stories.js'
   import { getAuthContext } from '#lib/stores/auth.svelte.js'
   import { toast } from '#lib/stores/toast.js'
   import { validateForm } from '#lib/utils/validation.js'
@@ -92,19 +87,7 @@
       }
 
       if (audioFile) {
-        try {
-          await postStoriesIdAudioVoiceId({
-            path: { id: storyId, voice_id: voiceId },
-            body: { audio: audioFile },
-          })
-        } catch (err) {
-          const reason = getUploadFailure(err)
-          if (reason) {
-            toast.warning(`Bericht aangemaakt, maar audio upload mislukt: ${reason}`)
-          }
-          // Keep the form and its audio, so saving again retries the upload.
-          return
-        }
+        await saveTake(storyId, voiceId, audioFile, 'Bericht aangemaakt, maar audio upload mislukt')
         // Uploaded, so leaving no longer asks.
         audioFile = null
       }
@@ -147,6 +130,7 @@
           {canWrite}
           disabled={formDisabled}
           {generating}
+          error={errors.audio}
           ongenerate={() => saveStory(true)}
         />
 

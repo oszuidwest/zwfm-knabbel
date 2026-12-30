@@ -1,6 +1,10 @@
 import type { PageLoad } from './$types'
-import { getStationVoices, getStations, getVoicesId } from '#lib/api/generated/sdk.gen.js'
-import { listAssets, type Asset } from '#lib/assets/assets.js'
+import {
+  getStationVoices,
+  getStationVoicesIdAssets,
+  getStations,
+  getVoicesId,
+} from '#lib/api/generated/sdk.gen.js'
 import { requirePermission } from '#lib/auth/guard.js'
 import { getAllPages } from '#lib/api/client.js'
 import { settleLoad, unwrapLoadResult } from '#lib/utils/load-error.js'
@@ -15,8 +19,10 @@ export const load: PageLoad = async ({ params, fetch, parent }) => {
       getAllPages(query =>
         getStationVoices({ query: { ...query, filter: { voice_id: voiceId } }, fetch })
       ).then(async data => {
-        const assets = await Promise.all(data.map(sv => listAssets('station_voice', sv.id, fetch)))
-        return data.map((stationVoice, i) => ({ stationVoice, assets: assets[i] as Asset[] }))
+        const assets = await Promise.all(
+          data.map(sv => getStationVoicesIdAssets({ path: { id: sv.id }, fetch }))
+        )
+        return data.map((stationVoice, i) => ({ stationVoice, assets: assets[i].data }))
       }),
     ])
   )

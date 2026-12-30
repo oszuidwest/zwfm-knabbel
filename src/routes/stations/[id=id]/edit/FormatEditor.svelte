@@ -6,7 +6,7 @@
   import { ChevronLeft, ChevronRight, Check, Plus, Trash2 } from '#lib/components/icons.js'
   import { MaybeTooltip } from '#lib/components/ui/index.js'
   import { toast } from '#lib/stores/toast.js'
-  import { confirmLeave, resolveInternalHref } from '#lib/utils/routes.js'
+  import { confirmLeave } from '#lib/utils/routes.js'
   import {
     MAX_ELEMENTS,
     MAX_STORIES,
@@ -16,7 +16,6 @@
     moveElement,
     newElement,
     toFormat,
-    type ElementType,
     type FormatBed,
     type FormatElement,
   } from './format'
@@ -31,22 +30,18 @@
 
   let { stationId, initial, stationSlots, canWrite }: Props = $props()
 
-  const start = untrack(() => initial)
-  let elements = $state<FormatElement[]>(structuredClone(start.format?.elements ?? []))
-  let bed = $state<FormatBed | null>(structuredClone(start.format?.bed ?? null))
-  let hasFormat = $state(start.format !== null)
-  let saved = $state(snapshot(start))
-
-  /** The stored format as the editor would send it, to tell whether there are changes. */
-  function snapshot({ format }: StationFormat): string {
-    return JSON.stringify(toFormat(format?.elements ?? [], format?.bed ?? null))
-  }
+  let stored = $state.raw(untrack(() => initial.format))
+  let elements = $state<FormatElement[]>(untrack(() => stored?.elements ?? []))
+  let bed = $state<FormatBed | null>(untrack(() => stored?.bed ?? null))
   let errors = $state<Record<string, string>>({})
   let saving = $state(false)
 
   const disabled = $derived(!canWrite || saving)
   const grouped = $derived(groupFormatErrors(errors))
-  const dirty = $derived(JSON.stringify(toFormat(elements, bed)) !== saved)
+  const dirty = $derived(
+    JSON.stringify(toFormat(elements, bed)) !==
+      JSON.stringify(toFormat(stored?.elements ?? [], stored?.bed ?? null))
+  )
   const storyCount = $derived(elements.filter(e => e.type === 'story').length)
 
   function label(element: FormatElement, index: number): string {
@@ -76,12 +71,10 @@
     const body = toFormat(elements, bed)
     saving = true
     try {
-      const result = await putStationsIdFormat({ path: { id: stationId }, body })
       // Babbel fills in defaults, so the editor continues from what it stored.
-      elements = structuredClone(result.format?.elements ?? [])
-      bed = structuredClone(result.format?.bed ?? null)
-      saved = snapshot(result)
-      hasFormat = result.format !== null
+      stored = (await putStationsIdFormat({ path: { id: stationId }, body })).format
+      elements = stored?.elements ?? []
+      bed = stored?.bed ?? null
       errors = {}
       toast.success('Formaat opgeslagen')
     } catch (err) {
@@ -92,11 +85,7 @@
     }
   }
 
-  // An expired session moves to the login page and must not be held up.
-  confirmLeave(
-    'Het formaat heeft wijzigingen die niet zijn opgeslagen.',
-    to => dirty && to?.pathname !== resolveInternalHref('/login')
-  )
+  confirmLeave('Het formaat heeft wijzigingen die niet zijn opgeslagen.', () => dirty)
 </script>
 
 {#snippet errorList(id: string, entries: [string, string][] | undefined)}
@@ -124,11 +113,7 @@
       type="number"
       class="input w-full input-sm"
       {...attrs}
-      value={value ?? ''}
-      oninput={e => {
-        const raw = e.currentTarget.value
-        set(raw === '' ? undefined : Number(raw))
-      }}
+      bind:value={() => value ?? null, v => set(v ?? undefined)}
       {disabled}
     />
   </label>
@@ -182,7 +167,7 @@
   onsubmit={save}
   class="space-y-4"
 >
-  {#if !hasFormat}
+  {#if !stored}
     <div
       role="status"
       class="alert alert-warning"
@@ -277,7 +262,7 @@
       <button
         type="button"
         class="btn btn-outline btn-sm"
-        onclick={() => setElements([...elements, newElement(type as ElementType, elements)])}
+        onclick={() => setElements([...elements, newElement(type, elements)])}
         disabled={disabled ||
           elements.length >= MAX_ELEMENTS ||
           (type === 'story' && storyCount >= MAX_STORIES)}
@@ -303,10 +288,7 @@
       />
     </label>
     {#if bed}
-      {@const anchors = elements.map((element, index) => ({
-        value: element.id,
-        label: label(element, index),
-      }))}
+      {@const target = bed}
       <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
         {@render slotFields(bed, 'bed')}
         <span></span>
@@ -318,8 +300,8 @@
               bind:value={bed[key]}
               {disabled}
             >
-              {#each anchors as anchor (anchor.value)}
-                <option value={anchor.value}>{anchor.label}</option>
+              {#each elements as element, index (element.id)}
+                <option value={element.id}>{label(element, index)}</option>
               {/each}
             </select>
           </label>
@@ -330,10 +312,8 @@
             class="select w-full select-sm"
             value={bed.lead_in.cue ? 'cue' : 'seconds'}
             onchange={e => {
-              if (bed) {
-                bed.lead_in =
-                  e.currentTarget.value === 'cue' ? { cue: 'mix_point' } : { seconds: 0 }
-              }
+              target.lead_in =
+                e.currentTarget.value === 'cue' ? { cue: 'mix_point' } : { seconds: 0 }
             }}
             {disabled}
           >
@@ -345,11 +325,11 @@
           {@render numberField(
             'Aanloop (s)',
             bed.lead_in.seconds,
-            v => bed && (bed.lead_in = { seconds: v }),
+            v => (target.lead_in = { seconds: v }),
             { min: 0, step: 'any' }
           )}
         {/if}
-        {@render numberField('Volume (dB)', bed.gain, v => bed && (bed.gain = v), {
+        {@render numberField('Volume (dB)', bed.gain, v => (target.gain = v), {
           min: -60,
           max: 12,
           step: 'any',
@@ -358,7 +338,7 @@
           <input
             type="checkbox"
             class="checkbox checkbox-sm"
-            bind:checked={() => bed?.loop ?? false, v => bed && (bed.loop = v)}
+            bind:checked={() => target.loop ?? false, v => (target.loop = v)}
             {disabled}
           />
           <span class="text-sm">Lus herhalen</span>
@@ -379,7 +359,7 @@
           {@render numberField(
             'Uitfaden (s)',
             bed.fade_seconds,
-            v => bed && (bed.fade_seconds = v ?? null),
+            v => (target.fade_seconds = v ?? null),
             { min: 0, step: 'any', placeholder: 'standaard van de audio' }
           )}
         {/if}

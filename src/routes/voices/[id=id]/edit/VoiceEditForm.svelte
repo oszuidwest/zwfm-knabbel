@@ -8,11 +8,10 @@
   import { getAuthContext } from '#lib/stores/auth.svelte.js'
   import { toast } from '#lib/stores/toast.js'
   import { validateForm } from '#lib/utils/validation.js'
-  import { confirmLeave, resolveInternalHref } from '#lib/utils/routes.js'
+  import { resolveInternalHref } from '#lib/utils/routes.js'
   import { MaybeTooltip, TextInput, PageHeader } from '#lib/components/ui/index.js'
   import StationConfigDashboard from './StationConfigDashboard.svelte'
   import { X, Check } from '#lib/components/icons.js'
-  import { shouldConfirmLeave } from './station-config'
   import { createStationCard } from './station-config-controller.svelte'
   import type { PageData } from './$types'
 
@@ -65,10 +64,6 @@
       submitting = false
     }
   }
-
-  confirmLeave('Je hebt een gekozen bestand nog niet geüpload.', to =>
-    shouldConfirmLeave(cards, to?.pathname)
-  )
 </script>
 
 <div class="space-y-6">

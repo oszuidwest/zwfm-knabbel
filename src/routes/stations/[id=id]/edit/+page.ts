@@ -1,6 +1,9 @@
 import type { PageLoad } from './$types'
-import { getStationsId, getStationsIdFormat } from '#lib/api/generated/sdk.gen.js'
-import { listAssets } from '#lib/assets/assets.js'
+import {
+  getStationsId,
+  getStationsIdAssets,
+  getStationsIdFormat,
+} from '#lib/api/generated/sdk.gen.js'
 import { requirePermission } from '#lib/auth/guard.js'
 import { settleLoad, unwrapLoadResult } from '#lib/utils/load-error.js'
 
@@ -11,7 +14,7 @@ export const load: PageLoad = async ({ params, fetch, parent }) => {
     Promise.all([
       getStationsId({ path: { id: stationId }, fetch }),
       getStationsIdFormat({ path: { id: stationId }, fetch }),
-      listAssets('station', stationId, fetch),
+      getStationsIdAssets({ path: { id: stationId }, fetch }),
     ])
   )
 
@@ -23,5 +26,5 @@ export const load: PageLoad = async ({ params, fetch, parent }) => {
     failed: 'Zender laden mislukt',
   })
 
-  return { station, format, assets }
+  return { station, format, assets: assets.data }
 }

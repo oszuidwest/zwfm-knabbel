@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { X, TriangleAlert, Mic } from './icons'
+  import Toast from './Toast.svelte'
   import AudioRecorder from './ui/AudioRecorder.svelte'
   import VoicePicker from './ui/VoicePicker.svelte'
   import { showModal } from '#lib/utils/dialog.js'
@@ -273,4 +274,7 @@
       </button>
     </div>
   {/if}
+
+  <!-- The page's own toasts are behind this dialog. -->
+  <Toast />
 </dialog>

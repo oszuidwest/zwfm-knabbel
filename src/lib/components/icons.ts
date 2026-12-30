@@ -21,7 +21,6 @@ export {
   LogOut,
   Menu,
   Mic,
-  Music,
   Pause,
   Pencil,
   Play,

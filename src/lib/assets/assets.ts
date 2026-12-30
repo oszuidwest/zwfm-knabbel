@@ -1,8 +1,6 @@
 import {
   deleteStationVoicesIdAssetsSlot,
   deleteStationsIdAssetsSlot,
-  getStationVoicesIdAssets,
-  getStationsIdAssets,
   postStationVoicesIdAssetsSlot,
   postStationsIdAssetsSlot,
 } from '#lib/api/generated/sdk.gen.js'
@@ -22,26 +20,14 @@ export type Cue = (typeof CUES)[number]
 /** The asset routes of a scope; both take the owner's ID as path id. */
 export const assetApi = {
   station: {
-    list: getStationsIdAssets,
     upload: postStationsIdAssetsSlot,
     remove: deleteStationsIdAssetsSlot,
   },
   station_voice: {
-    list: getStationVoicesIdAssets,
     upload: postStationVoicesIdAssetsSlot,
     remove: deleteStationVoicesIdAssetsSlot,
   },
 } as const
-
-/** Lists the assets of an owner, sorted by slot. */
-export async function listAssets(
-  scope: AssetScope,
-  ownerId: number,
-  fetch?: typeof globalThis.fetch
-): Promise<Asset[]> {
-  const { data } = await assetApi[scope].list({ path: { id: ownerId }, fetch })
-  return data.toSorted((a, b) => a.slot.localeCompare(b.slot))
-}
 
 /** Seconds with one decimal, the way cues and lengths are shown. */
 export function formatSeconds(seconds: number): string {

@@ -42,12 +42,3 @@ test('a save refused over a newer revision is told apart from other errors', asy
     err => !stories.isStoryModified(err)
   )
 })
-
-test('own audio moves the revision one step, and another write in between does not', async () => {
-  const recordings = [{ voice_id: 3, voice_name: 'Anna' }]
-  mockApi(Response.json({ id: 1, revision: 8, recordings }))
-  assert.deepEqual(await stories.reloadRecordings(1, 7), { recordings, revision: 8 })
-
-  mockApi(Response.json({ id: 1, revision: 9, recordings }))
-  assert.deepEqual(await stories.reloadRecordings(1, 7), { recordings, revision: 7 })
-})

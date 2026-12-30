@@ -83,27 +83,15 @@ export function defaultBed(elements: FormatElement[]): FormatBed {
   }
 }
 
-const finite = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value)
-
-/** The document Babbel stores: only the fields each block type takes, no empty numbers. */
-export function toFormat(elements: FormatElement[], bed: FormatBed | null): Format {
-  return {
-    version: 1,
-    elements: elements.map(({ id, type, scope, slot, required, duration, offset }) => ({
-      id,
-      type,
-      ...((type === 'voice' || type === 'sound') && { scope, slot, required }),
-      ...(type === 'gap' && { duration }),
-      ...(finite(offset) && { offset }),
-    })),
-    bed: bed && {
-      ...bed,
-      lead_in: bed.lead_in.cue ? { cue: 'mix_point' } : { seconds: bed.lead_in.seconds ?? 0 },
-      fade_seconds: finite(bed.fade_seconds) ? bed.fade_seconds : null,
-    },
-  }
-}
+/** The document Babbel stores; an emptied lead-in is zero. */
+export const toFormat = (elements: FormatElement[], bed: FormatBed | null): Format => ({
+  version: 1,
+  elements,
+  bed: bed && {
+    ...bed,
+    lead_in: bed.lead_in.cue ? { cue: 'mix_point' } : { seconds: bed.lead_in.seconds ?? 0 },
+  },
+})
 
 /**
  * Splits field errors of a format PUT by where they belong: each block's

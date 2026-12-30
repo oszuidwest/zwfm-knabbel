@@ -23,7 +23,6 @@ const problemMessages: Record<string, string> = {
   'internal.generation_failed': 'Bulletin genereren mislukt',
   'internal.retries_exhausted': 'Bulletin genereren mislukt na meerdere pogingen',
   'internal.timeout': 'De server deed er te lang over',
-  'story.audio_exists': 'Dit bericht heeft al audio',
   'story.deleted': 'Dit bericht staat in de prullenbak, herstel het daar eerst',
   'story.no_text': 'Het bericht heeft geen tekst',
   'story.tts_text_too_long': 'De tekst is te lang voor spraakgeneratie',
@@ -32,7 +31,7 @@ const problemMessages: Record<string, string> = {
   'tts.upstream_failed': 'ElevenLabs gaf een fout, probeer het later opnieuw',
   'user.last_admin': 'De laatste beheerder kan niet worden verwijderd, gedegradeerd of geschorst',
   'voice.has_dependencies':
-    'Deze stem heeft nog opnames, berichten of zenders. Verwijder of ontkoppel die eerst',
+    'Deze stem hoort nog bij berichten, opnames of zenders en kan daarom niet worden verwijderd',
   'voice.elevenlabs_not_found': 'ElevenLabs kent de voice ID van deze stem niet',
   'voice.no_elevenlabs_id': 'De stem heeft geen ElevenLabs voice ID',
 }
@@ -80,8 +79,8 @@ export const fieldLabels: Record<string, string> = {
   full_name: 'Volledige naam',
   fade_seconds: 'Uitfaden',
   kind: 'Soort',
-  loop_end: 'Lus einde',
-  loop_start: 'Lus begin',
+  loop_end: 'Einde lus',
+  loop_start: 'Begin lus',
   mix_point: 'Mixpunt',
   name: 'Naam',
   password: 'Wachtwoord',
@@ -148,10 +147,9 @@ export function describeProblemCode(code: string | undefined, detail?: string): 
   return problemMessages[code] ?? problemSuffixMessages[code.slice(code.lastIndexOf('.') + 1)]
 }
 
-// A format's asset reference (elements[i].slot or bed.slot, below format. on a
-// new station) that is missing or of the other kind; Babbel's message names
-// the station or station-voice.
-const FORMAT_SLOT_FIELD = /^(?:format\.)?(?:elements\[\d+\]|bed)\.slot$/
+// A format's asset reference (elements[i].slot or bed.slot) that is missing or of
+// the other kind; Babbel's message names the station or station-voice.
+const FORMAT_SLOT_FIELD = /^(?:elements\[\d+\]|bed)\.slot$/
 
 export function describeFieldError(error: ProblemFieldError): string | undefined {
   if (
