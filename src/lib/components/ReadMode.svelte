@@ -220,6 +220,7 @@
               {voices}
               recordings={record.recordings}
               busy={pendingTake}
+              showLabel
             >
               <AudioRecorder
                 onsave={uploadTake}
