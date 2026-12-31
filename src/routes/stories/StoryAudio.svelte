@@ -62,7 +62,7 @@
   // The controls take the focus, because the button that opened them can be gone.
   async function add(id: number): Promise<void> {
     voiceId = id
-    if (id) writePref(VOICE_KEY, String(id))
+    writePref(VOICE_KEY, String(id))
     adding = true
     await tick()
     controls?.querySelector('select')?.focus()
