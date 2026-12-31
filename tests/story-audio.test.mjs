@@ -9,6 +9,9 @@ const { default: NewStory } = await server.ssrLoadModule('/src/routes/stories/ne
 const { default: StoryEditForm } = await server.ssrLoadModule(
   '/src/routes/stories/[id=id]/edit/StoryEditForm.svelte'
 )
+const { default: VoicePicker } = await server.ssrLoadModule(
+  '/src/lib/components/ui/VoicePicker.svelte'
+)
 const { VOICE_KEY } = await server.ssrLoadModule('/src/lib/utils/prefs.ts')
 
 const voices = [
@@ -74,16 +77,26 @@ test('an AI voice generates its audio instead of recording it', () => {
   assert.equal(button('Opnemen'), undefined)
 })
 
-test('a story lists a player per voice and says when a new recording replaces one', () => {
-  const replaces = 'Anna heeft al een opname.'
-  const { html, button } = editPage(voices.slice(0, 2).map(recording), 3)
+test('a story lists a player per voice and offers new audio behind a button', () => {
+  const { html, button } = editPage(voices.map(recording), 3)
   assert.match(html, /<audio[^>]*src="[^"]*\/stories\/1\/audio\/3\?v=7"/)
   assert.match(html, /<audio[^>]*src="[^"]*\/stories\/1\/audio\/4\?v=7"/)
+  assert.ok(html.includes('Noor (AI-stem)'))
   assert.ok(html.includes('aria-label="Opname van Bart verwijderen"'))
-  assert.ok(html.includes(replaces))
-  assert.doesNotMatch(button('Opnemen'), disabled)
+  assert.ok(html.includes('aria-label="Opname van Bart opnieuw maken"'))
+  assert.ok(button('Opname toevoegen'))
+  assert.equal(button('Opnemen'), undefined)
 
-  const other = editPage([recording(voices[1])], 3).html
-  assert.ok(!other.includes(replaces))
-  assert.ok(editPage([]).html.includes('Nog niemand heeft dit bericht ingesproken.'))
+  const empty = editPage([], 3)
+  assert.doesNotMatch(empty.button('Opnemen'), disabled)
+  assert.equal(empty.button('Opname toevoegen'), undefined)
+})
+
+test('the voice picker says when a new recording replaces one', () => {
+  const picker = voiceId =>
+    render(VoicePicker, {
+      props: { voiceId, voices, recordings: [recording(voices[0])], busy: false, children() {} },
+    }).body
+  assert.ok(picker(3).includes('Anna heeft al een opname.'))
+  assert.ok(!picker(4).includes('heeft al een opname.'))
 })

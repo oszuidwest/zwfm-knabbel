@@ -35,29 +35,27 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-3">
-  <label class="flex items-center gap-3 text-sm font-medium">
-    Opname door
-    <select
-      class="select w-40"
-      bind:value={() => voiceId, choose}
-      aria-describedby={replaces ? replacesId : undefined}
-      {disabled}
+  <select
+    aria-label="Opname door"
+    class="select w-56"
+    bind:value={() => voiceId, choose}
+    aria-describedby={replaces ? replacesId : undefined}
+    {disabled}
+  >
+    <option
+      value={0}
+      disabled
     >
-      <option
-        value={0}
-        disabled
-      >
-        Kies een stem
-      </option>
-      {#each voices as voice (voice.id)}
-        {#if !busy || !voice.elevenlabs_voice_id}
-          <option value={voice.id}>
-            {voice.name}{voice.elevenlabs_voice_id ? ' (AI-stem)' : ''}
-          </option>
-        {/if}
-      {/each}
-    </select>
-  </label>
+      Kies een stem
+    </option>
+    {#each voices as voice (voice.id)}
+      {#if !busy || !voice.elevenlabs_voice_id}
+        <option value={voice.id}>
+          {voice.name}{voice.elevenlabs_voice_id ? ' (AI-stem)' : ''}
+        </option>
+      {/if}
+    {/each}
+  </select>
   <div
     id={replacesId}
     role="status"

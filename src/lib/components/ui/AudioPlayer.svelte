@@ -7,12 +7,14 @@
     /** Known length in seconds, shown until the browser has read the file. */
     duration?: number | null
     label: string
+    /** Shown above the bar, for a list of recordings. */
+    title?: string
     /** `md` for a page's main audio, `sm` inside cards and rows, `icon` in table cells. */
     size?: 'md' | 'sm' | 'icon'
     disabled?: boolean
   }
 
-  let { src, duration = null, label, size = 'md', disabled = false }: Props = $props()
+  let { src, duration = null, label, title, size = 'md', disabled = false }: Props = $props()
 
   let audio = $state<HTMLAudioElement | null>(null)
   let paused = $state(true)
@@ -77,8 +79,46 @@
   onerror={() => (failedSrc = src)}
 ></audio>
 
+{#snippet bar()}
+  {#if unavailable}
+    <span class="text-sm text-base-content/60">Audio niet beschikbaar</span>
+  {:else}
+    <input
+      type="range"
+      class="range w-full min-w-0 flex-1 range-primary range-xs"
+      min="0"
+      max={total || 1}
+      step="0.1"
+      value={currentTime}
+      oninput={seek}
+      disabled={disabled || !total}
+      aria-label="Positie in {label}"
+    />
+  {/if}
+{/snippet}
+
+{#snippet time()}
+  {#if !unavailable}
+    <span class="shrink-0 text-xs text-base-content/60 tabular-nums">
+      {#if !title || currentTime}{formatDuration(currentTime)} /{/if}
+      {formatDuration(total)}
+    </span>
+  {/if}
+{/snippet}
+
 {#if size === 'icon'}
   {@render playButton()}
+{:else if title}
+  <div class="flex items-center gap-3">
+    {@render playButton()}
+    <div class="min-w-0 flex-1">
+      <div class="flex items-baseline justify-between gap-3">
+        <span class="min-w-0 text-sm font-medium wrap-break-word">{title}</span>
+        {@render time()}
+      </div>
+      {@render bar()}
+    </div>
+  </div>
 {:else}
   <div
     class={[
@@ -87,23 +127,7 @@
     ]}
   >
     {@render playButton()}
-    {#if unavailable}
-      <span class="text-sm text-base-content/60">Audio niet beschikbaar</span>
-    {:else}
-      <input
-        type="range"
-        class="range min-w-0 flex-1 range-primary range-xs"
-        min="0"
-        max={total || 1}
-        step="0.1"
-        value={currentTime}
-        oninput={seek}
-        disabled={disabled || !total}
-        aria-label="Positie in {label}"
-      />
-      <span class="shrink-0 text-xs text-base-content/60 tabular-nums">
-        {formatDuration(currentTime)} / {formatDuration(total)}
-      </span>
-    {/if}
+    {@render bar()}
+    {@render time()}
   </div>
 {/if}
