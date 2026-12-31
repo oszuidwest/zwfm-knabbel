@@ -12,6 +12,8 @@
     /** A recording runs or waits to be saved, so it needs the room and a human voice. */
     busy: boolean
     disabled?: boolean
+    /** Shows the label on screen too, for where nothing around the list says what it is for. */
+    showLabel?: boolean
     /** Records or generates the audio of the chosen voice. */
     children: Snippet
   }
@@ -22,6 +24,7 @@
     recordings = [],
     busy,
     disabled = false,
+    showLabel = false,
     children,
   }: Props = $props()
 
@@ -35,27 +38,29 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-3">
-  <select
-    aria-label="Opname door"
-    class="select w-56"
-    bind:value={() => voiceId, choose}
-    aria-describedby={replaces ? replacesId : undefined}
-    {disabled}
-  >
-    <option
-      value={0}
-      disabled
+  <label class="flex flex-wrap items-center gap-3">
+    <span class={['text-sm font-medium', !showLabel && 'sr-only']}>Opname door</span>
+    <select
+      class="select w-56"
+      bind:value={() => voiceId, choose}
+      aria-describedby={replaces ? replacesId : undefined}
+      {disabled}
     >
-      Kies een stem
-    </option>
-    {#each voices as voice (voice.id)}
-      {#if !busy || !voice.elevenlabs_voice_id}
-        <option value={voice.id}>
-          {voice.name}{voice.elevenlabs_voice_id ? ' (AI-stem)' : ''}
-        </option>
-      {/if}
-    {/each}
-  </select>
+      <option
+        value={0}
+        disabled
+      >
+        Kies een stem
+      </option>
+      {#each voices as voice (voice.id)}
+        {#if !busy || !voice.elevenlabs_voice_id}
+          <option value={voice.id}>
+            {voice.name}{voice.elevenlabs_voice_id ? ' (AI-stem)' : ''}
+          </option>
+        {/if}
+      {/each}
+    </select>
+  </label>
   <div
     id={replacesId}
     role="status"
