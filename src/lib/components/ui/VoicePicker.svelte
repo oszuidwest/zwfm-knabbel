@@ -38,7 +38,7 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-3">
-  <label class="flex flex-wrap items-center gap-3">
+  <label class="contents">
     <span class={['text-sm font-medium', !showLabel && 'sr-only']}>Opname door</span>
     <select
       class="select w-56"
