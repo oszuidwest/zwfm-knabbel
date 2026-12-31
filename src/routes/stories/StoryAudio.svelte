@@ -54,8 +54,9 @@
 
   let controls = $state<HTMLDivElement | null>(null)
   const busy = $derived(recording || !!audioFile)
-  // Closes again when the recordings change; audio still waiting for a save keeps the controls open.
-  let adding = $derived(!recordings?.length)
+  // The audio version the controls were opened for, so that only newly stored audio closes them.
+  let openedFor = $state<number>()
+  const adding = $derived(!recordings?.length || openedFor === audioVersion)
 
   const isAi = (id: number) => !!voices.find(voice => voice.id === id)?.elevenlabs_voice_id
 
@@ -63,7 +64,7 @@
   async function add(id: number): Promise<void> {
     voiceId = id
     writePref(VOICE_KEY, String(id))
-    adding = true
+    openedFor = audioVersion
     await tick()
     controls?.querySelector('select')?.focus()
   }
@@ -121,7 +122,7 @@
                 class="btn btn-square btn-ghost btn-sm hover:text-error"
                 aria-label="{label} verwijderen"
                 onclick={() => ondelete?.(entry)}
-                disabled={disabled || recording}
+                {disabled}
               >
                 <Trash2
                   aria-hidden="true"
@@ -136,7 +137,7 @@
       <p class="text-sm text-base-content/60">Nog niemand heeft dit bericht ingesproken.</p>
     {/if}
 
-    {#if canWrite && (adding || busy || generating)}
+    {#if canWrite && adding}
       <div
         bind:this={controls}
         class="flex flex-col gap-3"
