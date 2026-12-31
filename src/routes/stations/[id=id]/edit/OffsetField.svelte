@@ -26,15 +26,13 @@
     ? { direct: 'Direct', pause: 'Eerst stil' }
     : { overlap: 'Overlap', direct: 'Direct', pause: 'Pauze' }}
   value={mode}
-  onpick={next => {
-    typing = undefined
-    onchange({ overlap: -0.5, direct: undefined, pause: 1 }[next])
-  }}
+  onpick={next => onchange({ overlap: -0.5, direct: undefined, pause: 1 }[next])}
 >
   {#if mode !== 'direct'}
     <SecondsInput
       label={mode === 'pause' ? 'Seconden pauze' : 'Seconden overlap'}
       value={value && Math.abs(value)}
+      onblur={() => (typing = undefined)}
       onchange={v => {
         typing = mode
         onchange(v && (mode === 'pause' ? Math.abs(v) : -Math.abs(v)))

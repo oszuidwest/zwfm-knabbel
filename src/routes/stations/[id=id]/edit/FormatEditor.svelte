@@ -196,10 +196,7 @@
   </label>
 {/snippet}
 
-<form
-  onsubmit={save}
-  class="space-y-4"
->
+<div class="space-y-4">
   <div class="flex flex-wrap items-baseline justify-between gap-x-4">
     <h2 class="card-title">Formaat</h2>
     {#if elements.length > 0}
@@ -263,98 +260,104 @@
       </ul>
     {/if}
 
-    {#if element || (selected === BED && bed)}
-      <fieldset
-        class="min-w-0 space-y-4 rounded-xl border border-base-300 p-4"
-        {disabled}
-      >
-        <div class="flex items-center gap-1">
-          <span class="flex-1 font-medium">
-            {element ? elementLabel(element, elements) : 'Muziek onder het bulletin'}
-          </span>
-          {#if element}
-            {#each [['Eerder', ChevronLeft, at - 1], ['Later', ChevronRight, at + 1]] as const as [label, Icon, to] (label)}
-              <!-- Not disabled at an edge, which would drop the focus. -->
-              <button
-                type="button"
-                class="btn btn-square btn-ghost btn-sm"
-                aria-disabled={!elements[to]}
-                aria-label={label}
-                title={label}
-                onclick={() => elements[to] && arrange(moveElement(elements, at, to))}
-              >
-                <Icon
-                  class="h-4 w-4"
-                  aria-hidden="true"
-                />
-              </button>
-            {/each}
-          {/if}
-          <button
-            type="button"
-            class="btn btn-square btn-ghost text-error btn-sm"
-            aria-label="Verwijderen"
-            title="Verwijderen"
-            onclick={remove}
-          >
-            <Trash2
-              class="h-4 w-4"
-              aria-hidden="true"
-            />
-          </button>
-        </div>
-
-        <div class="flex flex-wrap items-start gap-x-6 gap-y-4">
-          {#key selected}
-            {#if element}
-              {#if element.type === 'gap'}
-                <div class="space-y-1">
-                  <span class="block text-sm font-medium">Duur</span>
-                  <SecondsInput
-                    label="Duur"
-                    value={element.duration}
-                    onchange={v => (element.duration = v)}
-                  />
-                </div>
-              {:else if element.type !== 'story'}
-                {@render audioFields(element, 'Audio')}
-              {/if}
-              <OffsetField
-                value={element.offset}
-                first={at === 0}
-                onchange={v => (element.offset = v)}
-              />
-            {:else if bed}
-              {@render bedFields(bed)}
-            {/if}
-          {/key}
-        </div>
-      </fieldset>
-    {:else}
-      <p class="text-sm text-base-content/70">
-        Klik op een blok, een pauze of de muziek om die aan te passen. Sleep om te verplaatsen.
-      </p>
-    {/if}
-
-    <div class="flex justify-end">
-      <MaybeTooltip
-        when={!canWrite}
-        tip="Geen rechten"
-        placement="tooltip-left"
-      >
-        <button
-          type="submit"
-          class="btn btn-primary"
-          disabled={disabled || !dirty}
+    <!-- Only the panel: a closed menu in the timeline must not hold up saving. -->
+    <form
+      onsubmit={save}
+      class="space-y-4"
+    >
+      {#if element || (selected === BED && bed)}
+        <fieldset
+          class="min-w-0 space-y-4 rounded-xl border border-base-300 p-4"
+          {disabled}
         >
-          {#if saving}
-            <span class="loading loading-sm loading-spinner"></span>
-          {:else}
-            <Check class="h-5 w-5" />
-          {/if}
-          Formaat opslaan
-        </button>
-      </MaybeTooltip>
-    </div>
+          <div class="flex items-center gap-1">
+            <span class="flex-1 font-medium">
+              {element ? elementLabel(element, elements) : 'Muziek onder het bulletin'}
+            </span>
+            {#if element}
+              {#each [['Eerder', ChevronLeft, at - 1], ['Later', ChevronRight, at + 1]] as const as [label, Icon, to] (label)}
+                <!-- Not disabled at an edge, which would drop the focus. -->
+                <button
+                  type="button"
+                  class="btn btn-square btn-ghost btn-sm"
+                  aria-disabled={!elements[to]}
+                  aria-label={label}
+                  title={label}
+                  onclick={() => elements[to] && arrange(moveElement(elements, at, to))}
+                >
+                  <Icon
+                    class="h-4 w-4"
+                    aria-hidden="true"
+                  />
+                </button>
+              {/each}
+            {/if}
+            <button
+              type="button"
+              class="btn btn-square btn-ghost text-error btn-sm"
+              aria-label="Verwijderen"
+              title="Verwijderen"
+              onclick={remove}
+            >
+              <Trash2
+                class="h-4 w-4"
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-start gap-x-6 gap-y-4">
+            {#key selected}
+              {#if element}
+                {#if element.type === 'gap'}
+                  <div class="space-y-1">
+                    <span class="block text-sm font-medium">Duur</span>
+                    <SecondsInput
+                      label="Duur"
+                      value={element.duration}
+                      onchange={v => (element.duration = v)}
+                    />
+                  </div>
+                {:else if element.type !== 'story'}
+                  {@render audioFields(element, 'Audio')}
+                {/if}
+                <OffsetField
+                  value={element.offset}
+                  first={at === 0}
+                  onchange={v => (element.offset = v)}
+                />
+              {:else if bed}
+                {@render bedFields(bed)}
+              {/if}
+            {/key}
+          </div>
+        </fieldset>
+      {:else}
+        <p class="text-sm text-base-content/70">
+          Klik op een blok, een pauze of de muziek om die aan te passen. Sleep om te verplaatsen.
+        </p>
+      {/if}
+
+      <div class="flex justify-end">
+        <MaybeTooltip
+          when={!canWrite}
+          tip="Geen rechten"
+          placement="tooltip-left"
+        >
+          <button
+            type="submit"
+            class="btn btn-primary"
+            disabled={disabled || !dirty}
+          >
+            {#if saving}
+              <span class="loading loading-sm loading-spinner"></span>
+            {:else}
+              <Check class="h-5 w-5" />
+            {/if}
+            Formaat opslaan
+          </button>
+        </MaybeTooltip>
+      </div>
+    </form>
   {/if}
-</form>
+</div>

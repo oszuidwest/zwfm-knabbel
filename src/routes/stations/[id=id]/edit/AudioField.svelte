@@ -12,7 +12,7 @@
   let { label, value, options, onchange }: Props = $props()
 
   const key = (ref: Partial<AudioRef>): string => `${ref.scope}/${ref.slot}`
-  // Stays set while someone types a name that starts with a listed one.
+  // Keeps the name field open while someone types a name that starts with a listed one.
   let picked = $state(false)
   const typing = $derived(picked || !options.some(o => key(o) === key(value)))
 
@@ -31,12 +31,8 @@
       value={typing ? 'other' : key(value)}
       onchange={e => pick(e.currentTarget.value)}
     >
-      {#each Object.entries(OWNER_LABELS) as [scope, owner] (scope)}
-        <optgroup label="Van de {owner}">
-          {#each options.filter(o => o.scope === scope) as option (option.slot)}
-            <option value={key(option)}>{slotLabel(option.slot)}</option>
-          {/each}
-        </optgroup>
+      {#each options as option (key(option))}
+        <option value={key(option)}>{slotLabel(option.slot)} ({OWNER_LABELS[option.scope]})</option>
       {/each}
       <option value="other">Andere naam…</option>
     </select>
@@ -51,6 +47,7 @@
         pattern={SLOT_PATTERN.source}
         title="Kleine letters, cijfers en _, beginnend met een letter"
         value={value.slot}
+        onfocus={() => (picked = true)}
         oninput={e => onchange({ slot: e.currentTarget.value })}
       />
       <select

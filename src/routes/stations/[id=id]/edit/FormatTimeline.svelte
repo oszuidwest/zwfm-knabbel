@@ -75,12 +75,12 @@
       .join(' ') + ' 56px'
   )
 
-  /** Where the add menu puts a block; -1 while it is closed. */
-  let addAt = $state(-1)
+  /** Where the add menu puts a block. */
+  let addAt = $state(0)
   /** The dragged block: its index, the index it would get, and where the pointer was and is. */
   let drag = $state<{ from: number; to: number; startX: number; x: number }>()
-  /** The other end of the bed while one end is dragged. */
-  let anchor: string | undefined
+  /** The dragged end of the bed: its side, the block at the other end, and how far off it was held. */
+  let pull: { side: 'left' | 'right'; other: string; grip: number } | undefined
 
   /** Where every block is on screen. */
   const boxes = () =>
@@ -106,10 +106,11 @@
   }
 
   function stretchTo(x: number): void {
-    if (!anchor) return
-    // The block under the pointer, or the nearest one next to a pause.
-    const at = boxes().findIndex((b, i, all) => !all[i + 1] || x < (b.right + all[i + 1].left) / 2)
-    onstretch([anchor, elements[at].id])
+    if (!pull) return
+    const { side, other, grip } = pull
+    // The block whose edge on that side is nearest to the dragged end.
+    const gaps = boxes().map(b => Math.abs(b[side] - x - grip))
+    onstretch([other, elements[gaps.indexOf(Math.min(...gaps))].id])
   }
 
   const canAdd = (type: ElementType): boolean =>
@@ -133,6 +134,8 @@
     title={label}
     {disabled}
     onclick={e => {
+      // Still open when the next one is opened by keyboard.
+      menu.hidePopover()
       addAt = at
       menu.showPopover({ source: e.currentTarget })
     }}
@@ -286,12 +289,12 @@
           </span>
         </span>
       </button>
-      {#each [['justify-self-start', first, bed.last], ['justify-self-end', last, bed.first]] as const as [side, at, other] (side)}
+      {#each [['left', first, bed.last], ['right', last, bed.first]] as const as [side, at, other] (side)}
         <!-- The panel of the bed has the same choice as two lists. -->
         <span
           class={[
             'z-10 row-start-3 mt-2 grid w-3.5 cursor-ew-resize touch-none place-items-center rounded-md bg-secondary text-secondary-content',
-            side,
+            side === 'left' ? 'justify-self-start' : 'justify-self-end',
             disabled && 'hidden',
           ]}
           style:grid-column={2 * at + 2}
@@ -299,10 +302,10 @@
           onpointerdown={e => {
             if (e.button) return
             e.currentTarget.setPointerCapture(e.pointerId)
-            anchor = other
+            pull = { side, other, grip: boxes()[at][side] - e.clientX }
           }}
           onpointermove={e => stretchTo(e.clientX)}
-          onlostpointercapture={() => (anchor = undefined)}
+          onlostpointercapture={() => (pull = undefined)}
         >
           <GripVertical class="h-3.5 w-3.5" />
         </span>
@@ -322,27 +325,22 @@
   </div>
 </div>
 
-<!-- No fade: its content goes as soon as it closes. -->
+<!-- No fade: it would show the next block while closing. -->
 <div
   bind:this={menu}
   popover="auto"
   inert={disabled}
-  ontoggle={e => {
-    if (e.newState === 'closed') addAt = -1
-  }}
   role="dialog"
   aria-label="Tussen de blokken"
   class="dropdown dropdown-center w-86 max-w-[calc(100vw-1rem)] space-y-4 rounded-xl border border-base-300 bg-base-100 p-4 shadow-xl transition-none"
   style:position-try-fallbacks="flip-block"
 >
   {#if elements[addAt]}
-    {#key addAt}
-      <OffsetField
-        value={elements[addAt].offset}
-        first={addAt === 0}
-        onchange={v => (elements[addAt].offset = v)}
-      />
-    {/key}
+    <OffsetField
+      value={elements[addAt].offset}
+      first={addAt === 0}
+      onchange={v => (elements[addAt].offset = v)}
+    />
   {/if}
   <fieldset>
     <legend class="mb-1 text-sm font-medium">Hier toevoegen</legend>
