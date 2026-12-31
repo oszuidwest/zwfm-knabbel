@@ -121,7 +121,7 @@
                 class="btn btn-square btn-ghost btn-sm hover:text-error"
                 aria-label="{label} verwijderen"
                 onclick={() => ondelete?.(entry)}
-                {disabled}
+                disabled={disabled || recording}
               >
                 <Trash2
                   aria-hidden="true"
