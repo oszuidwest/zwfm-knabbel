@@ -104,7 +104,7 @@ test('the bed stays under its blocks when they move or go', () => {
   const under = idsUnderBed(elements, bed)
   assert.deepEqual(under, ['intro', 's1'])
 
-  const moved = moveElement(elements, 'intro', 3)
+  const moved = moveElement(elements, 1, 3)
   assert.deepEqual(ids(moved), ['opener', 's1', 'silence', 'intro'])
   const stretched = stretchBed(bed, moved, under)
   assert.deepEqual([stretched.first, stretched.last], ['s1', 'intro'])
@@ -125,7 +125,7 @@ test('a bed that starts before the first block moves the bulletin back', () => {
   assert.equal(schedule(elements, { ...own, fade_seconds: null }, assets).total, 28)
 })
 
-test('an emptied lead-in is saved as zero, and a cue replaces the seconds', () => {
+test('an emptied lead-in is saved as zero', () => {
   const bed = defaultBed(format.elements)
   assert.deepEqual(toFormat(format.elements, bed), { ...format, bed })
   assert.deepEqual(toFormat([], { ...bed, lead_in: { seconds: undefined } }).bed.lead_in, {

@@ -10,13 +10,6 @@ export type { FormatBed, FormatElement }
 export type ElementType = FormatElement['type']
 export type AudioRef = Pick<FormatBed, 'scope' | 'slot'>
 
-export const TYPE_LABELS: Record<ElementType, string> = {
-  story: 'Bericht',
-  voice: 'Stem',
-  sound: 'Geluid',
-  gap: 'Stilte',
-}
-
 export const OWNER_LABELS = { station_voice: 'nieuwslezer', station: 'zender' } as const
 
 export const MAX_ELEMENTS = 50
@@ -87,18 +80,14 @@ export function newElement(
     const next = [elements[at], elements[at - 1]].find(e => e?.type === 'story')
     return { id, type, offset: Math.max(0, next?.offset ?? 0) || undefined }
   }
-  const scope = type === 'voice' ? 'station_voice' : 'station'
-  const options = audioOptions(type === 'voice' ? 'speech' : 'sound', assets)
-  const slot = options.find(o => o.scope === scope)?.slot ?? ''
-  return { id, type, scope, slot, required: true }
+  if (type === 'voice') return { id, type, scope: 'station_voice', slot: 'intro', required: true }
+  const slot = assets.find(a => a.kind === 'sound')?.slot ?? ''
+  return { id, type, scope: 'station', slot, required: true }
 }
 
-/** A copy of elements with the block moved to index to. */
-export function moveElement(elements: FormatElement[], id: string, to: number): FormatElement[] {
-  const moved = elements.filter(e => e.id !== id)
-  moved.splice(to, 0, ...elements.filter(e => e.id === id))
-  return moved
-}
+/** A copy of elements with one block moved to another index. */
+export const moveElement = (elements: FormatElement[], from: number, to: number): FormatElement[] =>
+  elements.toSpliced(from, 1).toSpliced(to, 0, elements[from])
 
 /** The IDs of the blocks the bed plays under. */
 export function idsUnderBed(elements: FormatElement[], bed: FormatBed | null): string[] {
@@ -126,7 +115,7 @@ export function defaultBed(elements: FormatElement[]): FormatBed {
     last: elements.at(-1)?.id ?? '',
     lead_in: { cue: 'mix_point' },
     gain: 0,
-    loop: false,
+    loop: true,
     end: 'fade',
     fade_seconds: null,
   }

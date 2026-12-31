@@ -8,7 +8,6 @@
     MAX_ELEMENTS,
     MAX_STORIES,
     OWNER_LABELS,
-    TYPE_LABELS,
     elementLabel,
     offsetLabel,
     schedule,
@@ -29,7 +28,7 @@
     invalid: (string | null)[]
     disabled: boolean
     onadd: (type: ElementType, at: number) => void
-    onmove: (id: string, to: number) => void
+    onmove: (from: number, to: number) => void
     /** Puts the bed under two blocks and everything between them. */
     onstretch: (ids: string[]) => void
   }
@@ -47,14 +46,16 @@
   }: Props = $props()
 
   const LOOKS = {
-    story: { icon: FileText, tone: 'bg-primary text-primary-content', width: 62 },
+    story: { label: 'Bericht', icon: FileText, tone: 'bg-primary text-primary-content', width: 62 },
     voice: {
+      label: 'Stem',
       icon: Mic,
       tone: 'bg-neutral text-neutral-content dark:bg-base-content dark:text-base-100',
       width: 96,
     },
-    sound: { icon: Music, tone: 'bg-secondary text-secondary-content', width: 96 },
+    sound: { label: 'Geluid', icon: Music, tone: 'bg-secondary text-secondary-content', width: 96 },
     gap: {
+      label: 'Stilte',
       icon: VolumeX,
       tone: 'border border-dashed border-base-content/30 text-base-content/70',
       width: 58,
@@ -63,7 +64,6 @@
 
   let grid: HTMLElement
   let menu: HTMLElement
-  const uid = $props.id()
 
   /** A column for the time before each block and one for the block, as wide as it lasts. */
   const columns = $derived(
@@ -77,17 +77,10 @@
 
   /** Where the add menu puts a block. */
   let addAt = $state(0)
-  let drag = $state<{ id: string; from: number; x: number; to: number }>()
+  /** The dragged block: its index, the index it would get, and where the pointer was and is. */
+  let drag = $state<{ from: number; to: number; startX: number; x: number }>()
   /** The other end of the bed while one end is dragged. */
   let anchor: string | undefined
-
-  // The block the dragged one lands in front of, counted with the dragged one in place.
-  const landing = $derived.by(() => {
-    if (!drag) return
-    const { id, to } = drag
-    const from = elements.findIndex(e => e.id === id)
-    return to === from ? undefined : to < from ? to : to + 1
-  })
 
   /** The middle of every block on screen. */
   const middles = () =>
@@ -97,20 +90,21 @@
     })
 
   // Touch scrolls the timeline; the buttons Eerder and Later move a block there.
-  function grab(e: PointerEvent & { currentTarget: HTMLElement }, id: string, index: number): void {
+  function grab(e: PointerEvent & { currentTarget: HTMLElement }, index: number): void {
     if (disabled || e.button || e.pointerType === 'touch') return
     e.currentTarget.setPointerCapture(e.pointerId)
-    drag = { id, from: e.clientX, x: e.clientX, to: index }
+    drag = { from: index, to: index, startX: e.clientX, x: e.clientX }
   }
 
   function dragTo(x: number): void {
     if (!drag) return
-    const { id } = drag
-    drag = { ...drag, x, to: middles().filter(m => m.id !== id && m.x < x).length }
+    const { from } = drag
+    drag.x = x
+    drag.to = middles().filter((m, i) => i !== from && m.x < x).length
   }
 
   function drop(): void {
-    if (drag && landing !== undefined) onmove(drag.id, drag.to)
+    if (drag && drag.to !== drag.from) onmove(drag.from, drag.to)
     drag = undefined
   }
 
@@ -136,14 +130,13 @@
     type="button"
     class={style}
     style:grid-column={2 * at + 1}
-    style:anchor-name="--{uid}-{at}"
     aria-label={label}
     aria-haspopup="dialog"
     title={label}
     {disabled}
-    onclick={() => {
+    onclick={e => {
       addAt = at
-      menu.showPopover()
+      menu.showPopover({ source: e.currentTarget })
     }}
   >
     {@render content()}
@@ -179,15 +172,15 @@
           tone,
           outline(element.id),
           offset < 0 && '-ml-4 shadow-[-3px_0_0_var(--color-base-100)]',
-          drag?.id === element.id && 'relative z-20 cursor-grabbing opacity-80',
+          drag?.from === i && 'relative z-20 cursor-grabbing opacity-80',
         ]}
         style:grid-column={2 * i + 2}
-        style:translate={drag?.id === element.id ? `${drag.x - drag.from}px` : undefined}
+        style:translate={drag?.from === i ? `${drag.x - drag.startX}px` : undefined}
         aria-pressed={selected === element.id}
         aria-label={note ? `${name}, ${note}` : name}
         title={name}
         onclick={() => (selected = element.id)}
-        onpointerdown={e => grab(e, element.id, i)}
+        onpointerdown={e => grab(e, i)}
         onpointermove={e => dragTo(e.clientX)}
         onpointerup={drop}
         onlostpointercapture={() => (drag = undefined)}
@@ -257,12 +250,13 @@
       elements.length,
       'Blok toevoegen',
       plus,
-      'row-start-2 ml-3 grid cursor-pointer place-items-center rounded-lg border border-dashed border-base-content/30 hover:border-base-content'
+      'row-start-2 ml-3 grid place-items-center rounded-lg border border-dashed border-base-content/30 enabled:cursor-pointer enabled:hover:border-base-content'
     )}
-    {#if landing !== undefined}
+    {#if drag && drag.to !== drag.from}
+      <!-- The columns still count the dragged block in its old place. -->
       <span
         class="z-30 row-start-2 w-0.5 justify-self-center bg-base-content"
-        style:grid-column={2 * landing + 1}
+        style:grid-column={2 * (drag.to < drag.from ? drag.to : drag.to + 1) + 1}
       ></span>
     {/if}
 
@@ -317,7 +311,7 @@
     {:else}
       <button
         type="button"
-        class="row-start-3 mt-2 flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-base-content/30 text-sm hover:border-base-content"
+        class="row-start-3 mt-2 flex items-center justify-center gap-2 rounded-lg border border-dashed border-base-content/30 text-sm enabled:cursor-pointer enabled:hover:border-base-content"
         style:grid-column="2 / -2"
         {disabled}
         onclick={() => onstretch(elements.map(e => e.id))}
@@ -335,7 +329,6 @@
   role="dialog"
   aria-label="Tussen de blokken"
   class="dropdown dropdown-center w-86 max-w-[calc(100vw-1rem)] space-y-4 rounded-xl border border-base-300 bg-base-100 p-4 shadow-xl"
-  style:position-anchor="--{uid}-{addAt}"
   style:position-try-fallbacks="flip-block"
 >
   {#if elements[addAt]}
@@ -350,7 +343,7 @@
   <fieldset>
     <legend class="mb-1 text-sm font-medium">Hier toevoegen</legend>
     <div class="grid grid-cols-2 gap-2">
-      {#each Object.entries(LOOKS) as [type, { icon: Icon }] (type)}
+      {#each Object.entries(LOOKS) as [type, { icon: Icon, label }] (type)}
         <button
           type="button"
           class="btn justify-start btn-sm"
@@ -364,7 +357,7 @@
             class="h-4 w-4"
             aria-hidden="true"
           />
-          {TYPE_LABELS[type as ElementType]}
+          {label}
         </button>
       {/each}
     </div>

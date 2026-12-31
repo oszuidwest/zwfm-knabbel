@@ -17,11 +17,7 @@
     step="any"
     aria-label={label}
     {placeholder}
-    {value}
-    oninput={({ currentTarget: { validity, valueAsNumber } }) => {
-      // Safari reports a half-typed "0." as no value; writing that back would drop it.
-      if (!validity.badInput) onchange(Number.isNaN(valueAsNumber) ? undefined : valueAsNumber)
-    }}
+    bind:value={() => value ?? null, v => onchange(v ?? undefined)}
   />
   <span class="text-base-content/70">s</span>
 </label>

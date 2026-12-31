@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { SLOT_PATTERN } from '#lib/assets/assets.js'
   import { OWNER_LABELS, slotLabel, type AudioRef } from './format'
 
   interface Props {
@@ -18,7 +19,7 @@
   function pick(choice: string): void {
     const option = options.find(o => key(o) === choice)
     picked = !option
-    onchange(option ? { ...option } : { slot: '' })
+    onchange(option ?? { slot: '' })
   }
 </script>
 
@@ -47,8 +48,7 @@
         aria-label="Slot"
         placeholder="Slot"
         required
-        pattern="[a-z][a-z0-9_]*"
-        maxlength="64"
+        pattern={SLOT_PATTERN.source}
         title="Kleine letters, cijfers en _, beginnend met een letter"
         value={value.slot}
         oninput={e => onchange({ slot: e.currentTarget.value })}

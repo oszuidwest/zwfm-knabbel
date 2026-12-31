@@ -68,7 +68,7 @@
   function add(type: ElementType, index: number): void {
     const block = newElement(type, elements, index, assets)
     const under = idsUnderBed(elements, bed)
-    // A story next to a story with music gets the music too.
+    // A story next to a block with music gets the music too.
     const joins = [elements[index - 1], elements[index]].some(e => under.includes(e?.id))
     if (type === 'story' && joins) under.push(block.id)
     arrange(elements.toSpliced(index, 0, block), under)
@@ -124,6 +124,76 @@
   />
 {/snippet}
 
+{#snippet bedFields(bed: FormatBed)}
+  {@render audioFields(bed, 'Muziek')}
+  <fieldset>
+    <legend class="mb-1 text-sm font-medium">Loopt van en tot en met</legend>
+    <div class="flex gap-2">
+      {#each [['first', 'Eerste blok'], ['last', 'Laatste blok']] as const as [end, label] (end)}
+        <select
+          class="select w-32 min-w-0 shrink select-sm"
+          aria-label={label}
+          bind:value={() => bed[end], id => stretch([id, end === 'first' ? bed.last : bed.first])}
+        >
+          {#each elements as option (option.id)}
+            <option value={option.id}>{elementLabel(option, elements)}</option>
+          {/each}
+        </select>
+      {/each}
+    </div>
+  </fieldset>
+  <Segments
+    legend="Muziek vooraf"
+    options={{ cue: 'Tot het mixpunt', seconds: 'Vaste tijd' }}
+    value={bed.lead_in.cue ? 'cue' : 'seconds'}
+    onpick={v => (bed.lead_in = v === 'cue' ? { cue: 'mix_point' } : { seconds: times.bed?.lead })}
+  >
+    {#if !bed.lead_in.cue}
+      <SecondsInput
+        label="Seconden vooraf"
+        value={bed.lead_in.seconds}
+        onchange={seconds => (bed.lead_in = { seconds })}
+      />
+    {/if}
+  </Segments>
+  <label class="space-y-1">
+    <span class="block text-sm font-medium">Volume</span>
+    <span class="input w-24 input-sm">
+      <input
+        type="number"
+        min="-60"
+        max="12"
+        step="any"
+        bind:value={() => bed.gain ?? null, v => (bed.gain = v ?? undefined)}
+      />
+      <span class="text-base-content/70">dB</span>
+    </span>
+  </label>
+  <Segments
+    legend="Einde"
+    options={{ cut: 'Afkappen', fade: 'Uitfaden', backtime: 'Eigen einde' }}
+    value={bed.end}
+    onpick={v => (bed.end = v)}
+  >
+    {#if bed.end === 'fade'}
+      <SecondsInput
+        label="Seconden uitfaden"
+        placeholder="auto"
+        value={bed.fade_seconds}
+        onchange={v => (bed.fade_seconds = v ?? null)}
+      />
+    {/if}
+  </Segments>
+  <label class="flex h-8 items-center gap-2 self-end">
+    <input
+      type="checkbox"
+      class="toggle toggle-primary toggle-sm"
+      bind:checked={bed.loop}
+    />
+    <span class="text-sm">Lus herhalen als de muziek te kort is</span>
+  </label>
+{/snippet}
+
 <form
   onsubmit={save}
   class="space-y-4"
@@ -147,10 +217,7 @@
           type="button"
           class="cursor-pointer space-y-3 rounded-xl border border-base-300 p-4 text-left hover:border-primary"
           {disabled}
-          onclick={() => {
-            elements = structuredClone(example.elements)
-            bed = structuredClone(example.bed)
-          }}
+          onclick={() => ({ elements, bed } = example)}
         >
           <span class="block font-medium">{example.name}</span>
           <span class="flex h-6 gap-1">
@@ -176,7 +243,7 @@
       invalid={errors.map(e => e.id)}
       {disabled}
       onadd={add}
-      onmove={(id, to) => arrange(moveElement(elements, id, to))}
+      onmove={(from, to) => arrange(moveElement(elements, from, to))}
       onstretch={stretch}
     />
 
@@ -208,11 +275,11 @@
               <!-- Not disabled at an edge, which would drop the focus. -->
               <button
                 type="button"
-                class={['btn btn-square btn-ghost btn-sm', !elements[to] && 'btn-disabled']}
+                class="btn btn-square btn-ghost btn-sm"
                 aria-disabled={!elements[to]}
                 aria-label={label}
                 title={label}
-                onclick={() => elements[to] && arrange(moveElement(elements, element.id, to))}
+                onclick={() => elements[to] && arrange(moveElement(elements, at, to))}
               >
                 <Icon
                   class="h-4 w-4"
@@ -256,78 +323,7 @@
                 onchange={v => (element.offset = v)}
               />
             {:else if bed}
-              {@render audioFields(bed, 'Muziek')}
-              <fieldset>
-                <legend class="mb-1 text-sm font-medium">Loopt van en tot en met</legend>
-                <div class="flex gap-2">
-                  {#each [['first', 'Eerste blok'], ['last', 'Laatste blok']] as const as [end, label] (end)}
-                    <select
-                      class="select w-32 min-w-0 shrink select-sm"
-                      aria-label={label}
-                      bind:value={
-                        () => bed?.[end],
-                        id => id && stretch([id, end === 'first' ? bed!.last : bed!.first])
-                      }
-                    >
-                      {#each elements as option (option.id)}
-                        <option value={option.id}>{elementLabel(option, elements)}</option>
-                      {/each}
-                    </select>
-                  {/each}
-                </div>
-              </fieldset>
-              <Segments
-                legend="Muziek vooraf"
-                options={{ cue: 'Tot het mixpunt', seconds: 'Vaste tijd' }}
-                value={bed.lead_in.cue ? 'cue' : 'seconds'}
-                onpick={v =>
-                  (bed!.lead_in =
-                    v === 'cue' ? { cue: 'mix_point' } : { seconds: times.bed?.lead })}
-              >
-                {#if !bed.lead_in.cue}
-                  <SecondsInput
-                    label="Seconden vooraf"
-                    value={bed.lead_in.seconds}
-                    onchange={seconds => (bed!.lead_in = { seconds })}
-                  />
-                {/if}
-              </Segments>
-              <label class="space-y-1">
-                <span class="block text-sm font-medium">Volume</span>
-                <span class="input w-24 input-sm">
-                  <input
-                    type="number"
-                    min="-60"
-                    max="12"
-                    step="any"
-                    bind:value={bed.gain}
-                  />
-                  <span class="text-base-content/70">dB</span>
-                </span>
-              </label>
-              <Segments
-                legend="Einde"
-                options={{ cut: 'Afkappen', fade: 'Uitfaden', backtime: 'Eigen einde' }}
-                value={bed.end}
-                onpick={v => (bed!.end = v)}
-              >
-                {#if bed.end === 'fade'}
-                  <SecondsInput
-                    label="Seconden uitfaden"
-                    placeholder="auto"
-                    value={bed.fade_seconds}
-                    onchange={v => (bed!.fade_seconds = v ?? null)}
-                  />
-                {/if}
-              </Segments>
-              <label class="flex h-8 items-center gap-2 self-end">
-                <input
-                  type="checkbox"
-                  class="toggle toggle-primary toggle-sm"
-                  bind:checked={bed.loop}
-                />
-                <span class="text-sm">Lus herhalen als de muziek te kort is</span>
-              </label>
+              {@render bedFields(bed)}
             {/if}
           {/key}
         </div>
