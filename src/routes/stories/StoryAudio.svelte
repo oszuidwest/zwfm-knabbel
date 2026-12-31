@@ -6,6 +6,7 @@
   import AudioRecorder from '#lib/components/ui/AudioRecorder.svelte'
   import VoicePicker from '#lib/components/ui/VoicePicker.svelte'
   import { AudioPlayer, fieldA11y, fieldMessages } from '#lib/components/ui/index.js'
+  import { VOICE_KEY, writePref } from '#lib/utils/prefs.js'
   import { confirmLeave } from '#lib/utils/routes.js'
   import type { StoryRecording, Voice } from '#lib/types/index.js'
 
@@ -53,7 +54,7 @@
 
   let controls = $state<HTMLDivElement | null>(null)
   const busy = $derived(recording || !!audioFile)
-  // Closes again once new audio is stored, because the recordings change then.
+  // Closes again when the recordings change; audio still waiting for a save keeps the controls open.
   let adding = $derived(!recordings?.length)
 
   const isAi = (id: number) => !!voices.find(voice => voice.id === id)?.elevenlabs_voice_id
@@ -61,6 +62,7 @@
   // The controls take the focus, because the button that opened them can be gone.
   async function add(id: number): Promise<void> {
     voiceId = id
+    if (id) writePref(VOICE_KEY, String(id))
     adding = true
     await tick()
     controls?.querySelector('select')?.focus()
@@ -82,9 +84,9 @@
   confirmLeave('De audio is nog niet opgeslagen.', () => !!audioFile)
 </script>
 
-<fieldset class="fieldset">
+<fieldset class="fieldset min-w-0">
   <legend class="fieldset-legend">Audio</legend>
-  <div class="flex max-w-xl flex-col gap-4 text-base">
+  <div class="flex max-w-xl min-w-0 flex-col gap-4 text-base">
     {@render children?.()}
 
     {#if recordings?.length}
@@ -130,9 +132,11 @@
           </li>
         {/each}
       </ul>
+    {:else if !canWrite}
+      <p class="text-sm text-base-content/60">Nog niemand heeft dit bericht ingesproken.</p>
     {/if}
 
-    {#if canWrite && (adding || busy)}
+    {#if canWrite && (adding || busy || generating)}
       <div
         bind:this={controls}
         class="flex flex-col gap-3"
@@ -225,8 +229,6 @@
         />
         Opname toevoegen
       </button>
-    {:else if !recordings?.length}
-      <p class="text-sm text-base-content/60">Nog niemand heeft dit bericht ingesproken.</p>
     {/if}
   </div>
   {@render fieldMessages('audio', error)}

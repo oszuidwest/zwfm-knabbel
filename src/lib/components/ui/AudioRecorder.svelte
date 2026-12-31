@@ -17,7 +17,7 @@
     /** The take is being saved. */
     saving?: boolean
     disabled?: boolean
-    /** Shown after the record controls, such as an upload link; told whether a take is shown. */
+    /** Shown after the record controls, such as an upload button; told whether a take is shown. */
     children?: Snippet<[hasTake: boolean]>
   }
 
@@ -180,12 +180,12 @@
   const meterPercent = (db: number) => ((db + 60) / 60) * 100
 </script>
 
-<!-- The microphone choice is rarely changed, so it sits behind a gear. -->
+<!-- The microphone choice is rarely changed, so it sits behind a gear. Its menu hangs on the whole row, to stay on a small screen. -->
 {#snippet tools()}
   {@render children?.(recorderState === 'recorded')}
   {#if env.mediaDevices}
     <details
-      class="dropdown dropdown-top"
+      class="dropdown static dropdown-top"
       ontoggle={async e => {
         if (!e.currentTarget.open) return
         await refreshMicrophones()
@@ -207,7 +207,7 @@
         />
       </summary>
       <label
-        class="dropdown-content z-10 mb-1 flex w-64 flex-col gap-2 rounded-box bg-base-100 p-3 text-sm font-medium shadow"
+        class="dropdown-content right-0 z-10 mb-1 flex w-64 flex-col gap-2 rounded-box bg-base-100 p-3 text-sm font-medium shadow"
       >
         Microfoon
         <select
@@ -330,7 +330,7 @@
     <p class="text-sm text-base-content/60">
       Opname van {elapsedLabel}
     </p>
-    <div class="flex flex-wrap items-center gap-2">
+    <div class="relative flex w-fit flex-wrap items-center gap-2">
       {#if onsave}
         <button
           type="button"
@@ -376,7 +376,7 @@
       {@render tools()}
     </div>
   {:else}
-    <div class="flex flex-wrap items-center gap-2">
+    <div class="relative flex w-fit flex-wrap items-center gap-2">
       <button
         type="button"
         class="btn btn-error"

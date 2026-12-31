@@ -80,28 +80,30 @@
 ></audio>
 
 {#snippet bar()}
-  <input
-    type="range"
-    class="range w-full min-w-0 flex-1 range-primary range-xs"
-    min="0"
-    max={total || 1}
-    step="0.1"
-    value={currentTime}
-    oninput={seek}
-    disabled={disabled || !total}
-    aria-label="Positie in {label}"
-  />
+  {#if unavailable}
+    <span class="text-sm text-base-content/60">Audio niet beschikbaar</span>
+  {:else}
+    <input
+      type="range"
+      class="range w-full min-w-0 flex-1 range-primary range-xs"
+      min="0"
+      max={total || 1}
+      step="0.1"
+      value={currentTime}
+      oninput={seek}
+      disabled={disabled || !total}
+      aria-label="Positie in {label}"
+    />
+  {/if}
 {/snippet}
 
 {#snippet time()}
-  <span class="shrink-0 text-xs text-base-content/60 tabular-nums">
-    {#if !title || currentTime}{formatDuration(currentTime)} /{/if}
-    {formatDuration(total)}
-  </span>
-{/snippet}
-
-{#snippet missing()}
-  <span class="text-sm text-base-content/60">Audio niet beschikbaar</span>
+  {#if !unavailable}
+    <span class="shrink-0 text-xs text-base-content/60 tabular-nums">
+      {#if !title || currentTime}{formatDuration(currentTime)} /{/if}
+      {formatDuration(total)}
+    </span>
+  {/if}
 {/snippet}
 
 {#if size === 'icon'}
@@ -111,10 +113,10 @@
     {@render playButton()}
     <div class="min-w-0 flex-1">
       <div class="flex items-baseline justify-between gap-3">
-        <span class="truncate text-sm font-medium">{title}</span>
-        {#if !unavailable}{@render time()}{/if}
+        <span class="min-w-0 text-sm font-medium wrap-break-word">{title}</span>
+        {@render time()}
       </div>
-      {@render (unavailable ? missing : bar)()}
+      {@render bar()}
     </div>
   </div>
 {:else}
@@ -125,11 +127,7 @@
     ]}
   >
     {@render playButton()}
-    {#if unavailable}
-      {@render missing()}
-    {:else}
-      {@render bar()}
-      {@render time()}
-    {/if}
+    {@render bar()}
+    {@render time()}
   </div>
 {/if}

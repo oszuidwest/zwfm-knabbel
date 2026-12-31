@@ -12,7 +12,6 @@ const { default: StoryEditForm } = await server.ssrLoadModule(
 const { default: VoicePicker } = await server.ssrLoadModule(
   '/src/lib/components/ui/VoicePicker.svelte'
 )
-const { createRawSnippet } = await server.ssrLoadModule('svelte')
 const { VOICE_KEY } = await server.ssrLoadModule('/src/lib/utils/prefs.ts')
 
 const voices = [
@@ -93,10 +92,9 @@ test('a story lists a player per voice and offers new audio behind a button', ()
 })
 
 test('the voice picker says when a new recording replaces one', () => {
-  const children = createRawSnippet(() => ({ render: () => '<i></i>' }))
   const picker = voiceId =>
     render(VoicePicker, {
-      props: { voiceId, voices, recordings: [recording(voices[0])], busy: false, children },
+      props: { voiceId, voices, recordings: [recording(voices[0])], busy: false, children() {} },
     }).body
   assert.ok(picker(3).includes('Anna heeft al een opname.'))
   assert.ok(!picker(4).includes('heeft al een opname.'))

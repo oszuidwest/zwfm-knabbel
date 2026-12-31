@@ -15,7 +15,7 @@
   <legend class="fieldset-legend">{label}</legend>
   <div class="flex flex-wrap gap-x-5 gap-y-2">
     {#each Object.entries(weekdayLabels) as [key, dayLabel] (key)}
-      <label class="fieldset-label cursor-pointer gap-1.5 text-base-content">
+      <label class="fieldset-label text-base-content">
         <input
           type="checkbox"
           bind:checked={value[key as keyof Weekdays]}
