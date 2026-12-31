@@ -7,8 +7,18 @@ const server = await createTestServer()
 const edit = '/src/routes/stations/[id=id]/edit'
 const { render } = await server.ssrLoadModule('svelte/server')
 const { default: FormatEditor } = await server.ssrLoadModule(`${edit}/FormatEditor.svelte`)
-const { newElement, moveElement, defaultBed, toFormat, groupFormatErrors } =
-  await server.ssrLoadModule(`${edit}/format.ts`)
+const {
+  BED,
+  EXAMPLES,
+  defaultBed,
+  formatErrors,
+  idsUnderBed,
+  moveElement,
+  newElement,
+  schedule,
+  stretchBed,
+  toFormat,
+} = await server.ssrLoadModule(`${edit}/format.ts`)
 const { fieldErrorsFromProblem } = await server.ssrLoadModule('/src/lib/api/problems.ts')
 
 const format = {
@@ -29,54 +39,90 @@ const format = {
   bed: null,
 }
 
+const assets = [
+  { slot: 'opener', kind: 'sound', duration_seconds: 4, mix_point: 3, fade_seconds: null },
+  { slot: 'afsluiter', kind: 'speech', duration_seconds: 2, mix_point: null, fade_seconds: null },
+]
+
 const renderEditor = (initial, canWrite = true) =>
-  render(FormatEditor, { props: { stationId: 1, initial, stationSlots: ['opener'], canWrite } })
-    .body
+  render(FormatEditor, { props: { stationId: 1, initial, assets, canWrite } }).body
+const ids = list => list.map(e => e.id)
 
-test('a station without a format says it makes no bulletins', () => {
+test('a station without a format says it makes no bulletins and offers formats to start from', () => {
   const html = renderEditor({ format: null })
-  assert.ok(html.includes('Nog geen formaat. Deze zender maakt geen bulletins.'))
-  assert.ok(html.includes('Nog geen blokken'))
+  assert.ok(html.includes('Deze zender maakt nog geen bulletins.'))
+  for (const { name } of EXAMPLES) assert.ok(html.includes(name))
+  assert.doesNotMatch(html, /Formaat opslaan/)
 })
 
-test('blocks render in order with keyboard reorder buttons that stop at the edges', () => {
+test('blocks render in order with their start times', () => {
   const html = renderEditor({ format })
-  assert.ok(!html.includes('Nog geen formaat'))
-  assert.match(
-    html,
-    /1\. Geluid \(opener\)[\s\S]*2\. Stem \(intro\)[\s\S]*3\. Bericht[\s\S]*4\. Stilte/
+  assert.doesNotMatch(html, /nog geen bulletins/)
+  const blocks = [...html.matchAll(/data-block="([^"]+)"[^>]*aria-label="([^"]+)"/g)]
+  assert.deepEqual(
+    blocks.map(b => b.slice(1)),
+    [
+      ['opener', 'Opener, zender'],
+      ['intro', 'Intro, mag ontbreken'],
+      ['s1', 'Bericht 1'],
+      ['silence', 'Stilte'],
+    ]
   )
-  assert.match(html, /<button(?=[^>]*aria-label="1\. Geluid \(opener\) omhoog")(?=[^>]*disabled)/)
-  assert.match(html, /<button(?=[^>]*aria-label="4\. Stilte omlaag")(?=[^>]*disabled)/)
-  assert.match(html, /<button(?=[^>]*aria-label="2\. Stem \(intro\) omhoog")(?![^>]*disabled)/)
-  assert.match(html, /<option value="opener">/)
+  // 4 s opener, 5 s intro that overlaps it by 2.5 s, 25 s story, 0.5 s silence.
+  assert.match(html, /Duurt ongeveer 0:32/)
 })
 
-test('without write permission nothing can be changed', () => {
-  const html = renderEditor({ format }, false)
-  assert.doesNotMatch(
-    html,
-    /<button(?=[^>]*aria-label="2\. Stem \(intro\) omhoog")(?![^>]*disabled)/
-  )
+test('without write permission nothing can be added', () => {
+  const add = /<button(?=[^>]*aria-label="Blok toevoegen")(?=[^>]*\sdisabled)/
+  assert.match(renderEditor({ format }, false), add)
+  assert.doesNotMatch(renderEditor({ format }), add)
 })
 
-test('new blocks get unused IDs and moves swap neighbours, not past the edges', () => {
-  const story = newElement('story', format.elements)
-  assert.deepEqual(story, { id: 'story-1', type: 'story' })
-  assert.equal(newElement('story', [...format.elements, story]).id, 'story-2')
-  assert.deepEqual(newElement('sound', []), {
+test('new blocks get an unused ID, audio that exists and the pause between stories', () => {
+  const add = (type, elements = format.elements, at = elements.length) =>
+    newElement(type, elements, at, assets)
+  assert.equal(add('story').id, 'story-1')
+  assert.equal(add('story', [{ id: 'story-1', type: 'story' }]).id, 'story-2')
+  assert.deepEqual(add('sound'), {
     id: 'sound-1',
     type: 'sound',
     scope: 'station',
-    slot: '',
+    slot: 'opener',
     required: true,
   })
-  assert.equal(newElement('voice', []).scope, 'station_voice')
+  assert.equal(add('voice').scope, 'station_voice')
 
-  const ids = list => list.map(e => e.id)
-  assert.deepEqual(ids(moveElement(format.elements, 2, -1)), ['opener', 's1', 'intro', 'silence'])
-  assert.deepEqual(ids(moveElement(format.elements, 3, 1)), ids(format.elements))
-  assert.deepEqual(ids(moveElement(format.elements, 0, -1)), ids(format.elements))
+  const [paused, overlapping] = [1.5, -1].map(offset => [{ id: 'a', type: 'story', offset }])
+  assert.equal(add('story', paused).offset, 1.5)
+  assert.equal(add('story', paused, 0).offset, 1.5)
+  assert.equal(add('story', overlapping).offset, undefined)
+})
+
+test('the bed stays under its blocks when they move or go', () => {
+  const { elements } = format
+  const bed = { ...defaultBed(elements), first: 'intro', last: 's1' }
+  const under = idsUnderBed(elements, bed)
+  assert.deepEqual(under, ['intro', 's1'])
+
+  const moved = moveElement(elements, 'intro', 3)
+  assert.deepEqual(ids(moved), ['opener', 's1', 'silence', 'intro'])
+  const stretched = stretchBed(bed, moved, under)
+  assert.deepEqual([stretched.first, stretched.last], ['s1', 'intro'])
+
+  const without = elements.filter(e => e.id !== 's1')
+  assert.equal(stretchBed(bed, without, under).last, 'intro')
+  assert.equal(stretchBed(bed, [elements[0]], under), null)
+})
+
+test('a bed that starts before the first block moves the bulletin back', () => {
+  const elements = [{ id: 'a', type: 'story' }]
+  const bed = { ...defaultBed(elements), lead_in: { seconds: 4 }, fade_seconds: 1 }
+  const { blocks, total } = schedule(elements, bed, assets)
+  assert.equal(blocks[0].start, 4)
+  assert.equal(total, 30)
+  // The station's opener has its mix point at 3 s and no fade of its own.
+  const own = { ...bed, scope: 'station', slot: 'opener', lead_in: { cue: 'mix_point' } }
+  assert.equal(schedule(elements, { ...own, fade_seconds: null }, assets).total, 28)
 })
 
 test('an emptied lead-in is saved as zero, and a cue replaces the seconds', () => {
@@ -102,12 +148,11 @@ test('format errors appear at their block, the bed or the format', () => {
       { field: 'elements', code: 'required' },
     ],
   })
-  const { blocks, bed, other } = groupFormatErrors(errors)
-  assert.deepEqual(blocks.get(2), [
-    ['Slot', 'the station has no "jingle" asset'],
-    ['Verschuiving', 'Ongeldig type'],
+  assert.deepEqual(formatErrors(errors, format.elements), [
+    { id: 's1', text: 'Audio: the station has no "jingle" asset' },
+    { id: 's1', text: 'Pauze of overlap: Ongeldig type' },
+    { id: 'opener', text: 'Dubbele invoer' },
+    { id: BED, text: 'Eerste blok: Bestaat niet (meer)' },
+    { id: null, text: 'Voeg minstens één berichtblok toe' },
   ])
-  assert.deepEqual(blocks.get(0), [['ID', 'Dubbele invoer']])
-  assert.deepEqual(bed, [['Eerste blok', 'Bestaat niet (meer)']])
-  assert.deepEqual(other, [['Blokken', 'Voeg minstens één berichtblok toe']])
 })

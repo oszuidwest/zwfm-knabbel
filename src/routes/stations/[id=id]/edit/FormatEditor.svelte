@@ -1,68 +1,89 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte'
+  import { untrack } from 'svelte'
   import { getFieldErrors, notifyMutationError } from '#lib/api/client.js'
   import { putStationsIdFormat } from '#lib/api/generated/sdk.gen.js'
-  import type { StationFormat } from '#lib/api/generated/types.gen.js'
-  import { ChevronLeft, ChevronRight, Check, Plus, Trash2 } from '#lib/components/icons.js'
+  import type { Asset, StationFormat } from '#lib/api/generated/types.gen.js'
+  import { Check, ChevronLeft, ChevronRight, Trash2 } from '#lib/components/icons.js'
   import { MaybeTooltip } from '#lib/components/ui/index.js'
   import { toast } from '#lib/stores/toast.js'
+  import { formatDuration } from '#lib/utils/format.js'
   import { confirmLeave } from '#lib/utils/routes.js'
   import {
-    MAX_ELEMENTS,
-    MAX_STORIES,
-    TYPE_LABELS,
+    BED,
+    EXAMPLES,
+    audioOptions,
     defaultBed,
-    groupFormatErrors,
+    elementLabel,
+    formatErrors,
+    idsUnderBed,
     moveElement,
     newElement,
+    schedule,
+    stretchBed,
     toFormat,
+    type ElementType,
     type FormatBed,
     type FormatElement,
   } from './format'
+  import AudioField from './AudioField.svelte'
+  import FormatTimeline from './FormatTimeline.svelte'
+  import OffsetField from './OffsetField.svelte'
+  import SecondsInput from './SecondsInput.svelte'
+  import Segments from './Segments.svelte'
 
   interface Props {
     stationId: number
     initial: StationFormat
-    /** Slots of the station's own assets, offered while typing a slot. */
-    stationSlots: string[]
+    /** The station's own audio. */
+    assets: Asset[]
     canWrite: boolean
   }
 
-  let { stationId, initial, stationSlots, canWrite }: Props = $props()
+  let { stationId, initial, assets, canWrite }: Props = $props()
 
   let stored = $state.raw(untrack(() => initial.format))
   let elements = $state<FormatElement[]>(untrack(() => stored?.elements ?? []))
   let bed = $state<FormatBed | null>(untrack(() => stored?.bed ?? null))
-  let errors = $state<Record<string, string>>({})
+  let selected = $state<string | null>(null)
+  let errors = $state.raw<ReturnType<typeof formatErrors>>([])
   let saving = $state(false)
 
   const disabled = $derived(!canWrite || saving)
-  const grouped = $derived(groupFormatErrors(errors))
+  const times = $derived(schedule(elements, bed, assets))
+  const at = $derived(elements.findIndex(e => e.id === selected))
+  const element = $derived<FormatElement | undefined>(elements[at])
   const dirty = $derived(
     JSON.stringify(toFormat(elements, bed)) !==
       JSON.stringify(toFormat(stored?.elements ?? [], stored?.bed ?? null))
   )
-  const storyCount = $derived(elements.filter(e => e.type === 'story').length)
 
-  function label(element: FormatElement, index: number): string {
-    const slot = element.slot ? ` (${element.slot})` : ''
-    return `${index + 1}. ${TYPE_LABELS[element.type]}${slot}`
-  }
-
-  // Error paths use indices, so they no longer fit once blocks change place.
-  function setElements(next: FormatElement[]): void {
+  /** Puts the blocks in this order; the bed stays under the blocks it was under. */
+  function arrange(next: FormatElement[], under = idsUnderBed(elements, bed)): void {
+    bed = stretchBed(bed, next, under)
     elements = next
-    errors = {}
+    // The first block has nothing to overlap.
+    if ((elements[0]?.offset ?? 0) < 0) elements[0].offset = undefined
   }
 
-  async function move(index: number, delta: -1 | 1): Promise<void> {
-    const { id } = elements[index]
-    setElements(moveElement(elements, index, delta))
-    await tick()
-    // Keeps focus on the moved block, on the other button once at an edge.
-    const buttons = document.querySelectorAll<HTMLButtonElement>(`[data-move="${id}"]`)
-    const preferred = delta === -1 ? buttons[0] : buttons[1]
-    ;(preferred?.disabled ? [...buttons].find(b => !b.disabled) : preferred)?.focus()
+  function add(type: ElementType, index: number): void {
+    const block = newElement(type, elements, index, assets)
+    const under = idsUnderBed(elements, bed)
+    // A story next to a story with music gets the music too.
+    const joins = [elements[index - 1], elements[index]].some(e => under.includes(e?.id))
+    if (type === 'story' && joins) under.push(block.id)
+    arrange(elements.toSpliced(index, 0, block), under)
+    selected = block.id
+  }
+
+  function remove(): void {
+    if (selected === BED) bed = null
+    else arrange(elements.filter(e => e.id !== selected))
+    selected = null
+  }
+
+  function stretch(ids: string[]): void {
+    if (!bed) selected = BED
+    bed = stretchBed(bed ?? defaultBed(elements), elements, ids)
   }
 
   async function save(e: Event): Promise<void> {
@@ -75,10 +96,10 @@
       stored = (await putStationsIdFormat({ path: { id: stationId }, body })).format
       elements = stored?.elements ?? []
       bed = stored?.bed ?? null
-      errors = {}
+      errors = []
       toast.success('Formaat opgeslagen')
     } catch (err) {
-      errors = getFieldErrors(err)
+      errors = formatErrors(getFieldErrors(err), body.elements)
       notifyMutationError(err, 'Formaat opslaan mislukt')
     } finally {
       saving = false
@@ -88,142 +109,124 @@
   confirmLeave('Het formaat heeft wijzigingen die niet zijn opgeslagen.', () => dirty)
 </script>
 
-{#snippet errorList(id: string, entries: [string, string][] | undefined)}
-  {#if entries?.length}
-    <ul
-      {id}
-      class="space-y-1 text-sm text-error"
-    >
-      {#each entries as [field, message], i (i)}
-        <li>{field ? `${field}: ` : ''}{message}</li>
-      {/each}
-    </ul>
-  {/if}
+{#snippet audioFields(target: FormatElement | FormatBed, label: string)}
+  <AudioField
+    {label}
+    value={target}
+    options={audioOptions(element?.type === 'voice' ? 'speech' : 'sound', assets)}
+    onchange={v => Object.assign(target, v)}
+  />
+  <Segments
+    legend="Als de audio ontbreekt"
+    options={{ skip: 'Overslaan', fail: 'Geen bulletin' }}
+    value={target.required === false ? 'skip' : 'fail'}
+    onpick={v => (target.required = v === 'fail')}
+  />
 {/snippet}
-
-{#snippet numberField(
-  labelText: string,
-  value: number | null | undefined,
-  set: (v: number | undefined) => void,
-  attrs: { min?: number; max?: number; step?: number | 'any'; placeholder?: string }
-)}
-  <label class="space-y-1">
-    <span class="text-sm font-medium">{labelText}</span>
-    <input
-      type="number"
-      class="input w-full input-sm"
-      {...attrs}
-      bind:value={() => value ?? null, v => set(v ?? undefined)}
-      {disabled}
-    />
-  </label>
-{/snippet}
-
-{#snippet slotFields(target: FormatElement | FormatBed, prefix: string)}
-  <label class="space-y-1">
-    <span class="text-sm font-medium">Eigenaar</span>
-    <select
-      class="select w-full select-sm"
-      bind:value={target.scope}
-      {disabled}
-    >
-      <option value="station">Zender</option>
-      <option value="station_voice">Stem van de nieuwslezer</option>
-    </select>
-  </label>
-  <label class="space-y-1">
-    <span class="text-sm font-medium">Slot</span>
-    <input
-      class={['input w-full input-sm', errors[`${prefix}.slot`] && 'input-error']}
-      list="slots-{target.scope}"
-      bind:value={target.slot}
-      aria-invalid={errors[`${prefix}.slot`] ? true : undefined}
-      {disabled}
-    />
-  </label>
-  <label class="flex items-center gap-2 self-end pb-1">
-    <input
-      type="checkbox"
-      class="checkbox checkbox-sm"
-      bind:checked={() => target.required ?? true, v => (target.required = v)}
-      {disabled}
-    />
-    <span class="text-sm">Verplicht</span>
-  </label>
-{/snippet}
-
-<datalist id="slots-station">
-  {#each stationSlots as slot (slot)}
-    <option value={slot}></option>
-  {/each}
-</datalist>
-<datalist id="slots-station_voice">
-  <option value="jingle"></option>
-  <option value="intro"></option>
-  <option value="outro"></option>
-</datalist>
 
 <form
   onsubmit={save}
   class="space-y-4"
 >
-  {#if !stored}
-    <div
-      role="status"
-      class="alert alert-warning"
-    >
-      Nog geen formaat. Deze zender maakt geen bulletins.
-    </div>
-  {/if}
-  {@render errorList('format-errors', grouped.other)}
+  <div class="flex flex-wrap items-baseline justify-between gap-x-4">
+    <h2 class="card-title">Formaat</h2>
+    {#if elements.length > 0}
+      <span class="text-sm text-base-content/70 tabular-nums">
+        Duurt ongeveer {formatDuration(times.total)}
+      </span>
+    {/if}
+  </div>
 
-  <ol class="space-y-3">
-    {#each elements as element, index (element.id)}
-      {@const prefix = `elements[${index}]`}
-      {@const blockErrors = grouped.blocks.get(index)}
-      <li
-        class={[
-          'space-y-3 rounded-xl border p-3',
-          blockErrors ? 'border-error' : 'border-base-300',
-        ]}
-        aria-label={label(element, index)}
-        aria-describedby={blockErrors ? `block-${element.id}-errors` : undefined}
+  {#if elements.length === 0}
+    <p>
+      {stored ? '' : 'Deze zender maakt nog geen bulletins.'} Kies een begin, daarna pas je het aan.
+    </p>
+    <div class="grid gap-3 sm:grid-cols-3">
+      {#each EXAMPLES as example (example.name)}
+        <button
+          type="button"
+          class="cursor-pointer space-y-3 rounded-xl border border-base-300 p-4 text-left hover:border-primary"
+          {disabled}
+          onclick={() => {
+            elements = structuredClone(example.elements)
+            bed = structuredClone(example.bed)
+          }}
+        >
+          <span class="block font-medium">{example.name}</span>
+          <span class="flex h-6 gap-1">
+            {#each example.elements as { id, type } (id)}
+              <span
+                class={[
+                  'rounded-sm',
+                  type === 'story' ? 'flex-1 bg-primary' : 'w-3 bg-neutral dark:bg-base-content',
+                ]}
+              ></span>
+            {/each}
+          </span>
+          <span class={['block h-3 rounded-sm', example.bed && 'bg-secondary/40']}></span>
+        </button>
+      {/each}
+    </div>
+  {:else}
+    <FormatTimeline
+      bind:elements
+      {bed}
+      {times}
+      bind:selected
+      invalid={errors.map(e => e.id)}
+      {disabled}
+      onadd={add}
+      onmove={(id, to) => arrange(moveElement(elements, id, to))}
+      onstretch={stretch}
+    />
+
+    {#if errors.length > 0}
+      <ul
+        role="alert"
+        class="space-y-1 text-sm text-error"
       >
-        <div class="flex items-center gap-2">
-          <span class="font-medium">{label(element, index)}</span>
-          <span class="flex-1"></span>
-          <button
-            type="button"
-            class="btn btn-square btn-ghost btn-sm"
-            data-move={element.id}
-            aria-label="{label(element, index)} omhoog"
-            onclick={() => move(index, -1)}
-            disabled={disabled || index === 0}
-          >
-            <ChevronLeft
-              class="h-4 w-4 rotate-90"
-              aria-hidden="true"
-            />
-          </button>
-          <button
-            type="button"
-            class="btn btn-square btn-ghost btn-sm"
-            data-move={element.id}
-            aria-label="{label(element, index)} omlaag"
-            onclick={() => move(index, 1)}
-            disabled={disabled || index === elements.length - 1}
-          >
-            <ChevronRight
-              class="h-4 w-4 rotate-90"
-              aria-hidden="true"
-            />
-          </button>
+        {#each errors as { id, text }, i (i)}
+          {@const block = elements.find(e => e.id === id)}
+          <li>
+            {block ? `${elementLabel(block, elements)}, ` : id === BED ? 'Muziek, ' : ''}{text}
+          </li>
+        {/each}
+      </ul>
+    {/if}
+
+    {#if element || (selected === BED && bed)}
+      <fieldset
+        class="min-w-0 space-y-4 rounded-xl border border-base-300 p-4"
+        {disabled}
+      >
+        <div class="flex items-center gap-1">
+          <span class="flex-1 font-medium">
+            {element ? elementLabel(element, elements) : 'Muziek onder het bulletin'}
+          </span>
+          {#if element}
+            {#each [['Eerder', ChevronLeft, at - 1], ['Later', ChevronRight, at + 1]] as const as [label, Icon, to] (label)}
+              <!-- Not disabled at an edge, which would drop the focus. -->
+              <button
+                type="button"
+                class={['btn btn-square btn-ghost btn-sm', !elements[to] && 'btn-disabled']}
+                aria-disabled={!elements[to]}
+                aria-label={label}
+                title={label}
+                onclick={() => elements[to] && arrange(moveElement(elements, element.id, to))}
+              >
+                <Icon
+                  class="h-4 w-4"
+                  aria-hidden="true"
+                />
+              </button>
+            {/each}
+          {/if}
           <button
             type="button"
             class="btn btn-square btn-ghost text-error btn-sm"
-            aria-label="{label(element, index)} verwijderen"
-            onclick={() => setElements(elements.filter((_, i) => i !== index))}
-            {disabled}
+            aria-label="Verwijderen"
+            title="Verwijderen"
+            onclick={remove}
           >
             <Trash2
               class="h-4 w-4"
@@ -232,164 +235,128 @@
           </button>
         </div>
 
-        <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {#if element.type === 'voice' || element.type === 'sound'}
-            {@render slotFields(element, prefix)}
-          {:else if element.type === 'gap'}
-            {@render numberField('Duur (s)', element.duration, v => (element.duration = v), {
-              min: 0,
-              step: 'any',
-            })}
-          {/if}
-          {@render numberField('Verschuiving (s)', element.offset, v => (element.offset = v), {
-            step: 'any',
-            placeholder: '0',
-          })}
+        <div class="flex flex-wrap items-start gap-x-6 gap-y-4">
+          {#key at}
+            {#if element}
+              {#if element.type === 'gap'}
+                <div class="space-y-1">
+                  <span class="block text-sm font-medium">Duur</span>
+                  <SecondsInput
+                    label="Duur"
+                    value={element.duration}
+                    onchange={v => (element.duration = v)}
+                  />
+                </div>
+              {:else if element.type !== 'story'}
+                {@render audioFields(element, 'Audio')}
+              {/if}
+              <OffsetField
+                value={element.offset}
+                first={at === 0}
+                onchange={v => (element.offset = v)}
+              />
+            {:else if bed}
+              {@render audioFields(bed, 'Muziek')}
+              <fieldset>
+                <legend class="mb-1 text-sm font-medium">Loopt van en tot en met</legend>
+                <div class="flex gap-2">
+                  {#each [['first', 'Eerste blok'], ['last', 'Laatste blok']] as const as [end, label] (end)}
+                    <select
+                      class="select w-32 min-w-0 shrink select-sm"
+                      aria-label={label}
+                      bind:value={
+                        () => bed?.[end],
+                        id => id && stretch([id, end === 'first' ? bed!.last : bed!.first])
+                      }
+                    >
+                      {#each elements as option (option.id)}
+                        <option value={option.id}>{elementLabel(option, elements)}</option>
+                      {/each}
+                    </select>
+                  {/each}
+                </div>
+              </fieldset>
+              <Segments
+                legend="Muziek vooraf"
+                options={{ cue: 'Tot het mixpunt', seconds: 'Vaste tijd' }}
+                value={bed.lead_in.cue ? 'cue' : 'seconds'}
+                onpick={v =>
+                  (bed!.lead_in =
+                    v === 'cue' ? { cue: 'mix_point' } : { seconds: times.bed?.lead })}
+              >
+                {#if !bed.lead_in.cue}
+                  <SecondsInput
+                    label="Seconden vooraf"
+                    value={bed.lead_in.seconds}
+                    onchange={seconds => (bed!.lead_in = { seconds })}
+                  />
+                {/if}
+              </Segments>
+              <label class="space-y-1">
+                <span class="block text-sm font-medium">Volume</span>
+                <span class="input w-24 input-sm">
+                  <input
+                    type="number"
+                    min="-60"
+                    max="12"
+                    step="any"
+                    bind:value={bed.gain}
+                  />
+                  <span class="text-base-content/70">dB</span>
+                </span>
+              </label>
+              <Segments
+                legend="Einde"
+                options={{ cut: 'Afkappen', fade: 'Uitfaden', backtime: 'Eigen einde' }}
+                value={bed.end}
+                onpick={v => (bed!.end = v)}
+              >
+                {#if bed.end === 'fade'}
+                  <SecondsInput
+                    label="Seconden uitfaden"
+                    placeholder="auto"
+                    value={bed.fade_seconds}
+                    onchange={v => (bed!.fade_seconds = v ?? null)}
+                  />
+                {/if}
+              </Segments>
+              <label class="flex h-8 items-center gap-2 self-end">
+                <input
+                  type="checkbox"
+                  class="toggle toggle-primary toggle-sm"
+                  bind:checked={bed.loop}
+                />
+                <span class="text-sm">Lus herhalen als de muziek te kort is</span>
+              </label>
+            {/if}
+          {/key}
         </div>
-        {@render errorList(`block-${element.id}-errors`, blockErrors)}
-      </li>
+      </fieldset>
     {:else}
-      <li class="text-sm text-base-content/70">Nog geen blokken</li>
-    {/each}
-  </ol>
-  <p class="text-xs text-base-content/70">
-    Verschuiving: seconden ten opzichte van het einde van het vorige blok; negatief laat blokken
-    overlappen, leeg is nul. Een pauze is een stilteblok of een positieve verschuiving.
-  </p>
-
-  <div class="flex flex-wrap gap-2">
-    {#each ['story', 'voice', 'sound', 'gap'] as const as type (type)}
-      <button
-        type="button"
-        class="btn btn-outline btn-sm"
-        onclick={() => setElements([...elements, newElement(type, elements)])}
-        disabled={disabled ||
-          elements.length >= MAX_ELEMENTS ||
-          (type === 'story' && storyCount >= MAX_STORIES)}
-      >
-        <Plus
-          class="h-4 w-4"
-          aria-hidden="true"
-        />
-        {TYPE_LABELS[type]}
-      </button>
-    {/each}
-  </div>
-
-  <div class="space-y-3 rounded-xl border border-base-300 p-3">
-    <label class="flex items-center justify-between gap-3">
-      <span class="font-medium">Bed onder de blokken</span>
-      <input
-        type="checkbox"
-        class="toggle toggle-primary toggle-sm"
-        checked={bed !== null}
-        onchange={e => (bed = e.currentTarget.checked ? defaultBed(elements) : null)}
-        {disabled}
-      />
-    </label>
-    {#if bed}
-      {@const target = bed}
-      <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {@render slotFields(bed, 'bed')}
-        <span></span>
-        {#each [['first', 'Eerste blok'], ['last', 'Laatste blok']] as const as [key, text] (key)}
-          <label class="space-y-1">
-            <span class="text-sm font-medium">{text}</span>
-            <select
-              class="select w-full select-sm"
-              bind:value={bed[key]}
-              {disabled}
-            >
-              {#each elements as element, index (element.id)}
-                <option value={element.id}>{label(element, index)}</option>
-              {/each}
-            </select>
-          </label>
-        {/each}
-        <label class="space-y-1">
-          <span class="text-sm font-medium">Aanloop</span>
-          <select
-            class="select w-full select-sm"
-            value={bed.lead_in.cue ? 'cue' : 'seconds'}
-            onchange={e => {
-              target.lead_in =
-                e.currentTarget.value === 'cue' ? { cue: 'mix_point' } : { seconds: 0 }
-            }}
-            {disabled}
-          >
-            <option value="cue">Mixpunt van het bed</option>
-            <option value="seconds">Vast aantal seconden</option>
-          </select>
-        </label>
-        {#if !bed.lead_in.cue}
-          {@render numberField(
-            'Aanloop (s)',
-            bed.lead_in.seconds,
-            v => (target.lead_in = { seconds: v }),
-            { min: 0, step: 'any' }
-          )}
-        {/if}
-        {@render numberField('Volume (dB)', bed.gain, v => (target.gain = v), {
-          min: -60,
-          max: 12,
-          step: 'any',
-        })}
-        <label class="flex items-center gap-2 self-end pb-1">
-          <input
-            type="checkbox"
-            class="checkbox checkbox-sm"
-            bind:checked={() => target.loop ?? false, v => (target.loop = v)}
-            {disabled}
-          />
-          <span class="text-sm">Lus herhalen</span>
-        </label>
-        <label class="space-y-1">
-          <span class="text-sm font-medium">Einde</span>
-          <select
-            class="select w-full select-sm"
-            bind:value={bed.end}
-            {disabled}
-          >
-            <option value="cut">Afkappen</option>
-            <option value="fade">Uitfaden</option>
-            <option value="backtime">Backtimen (opgenomen einde)</option>
-          </select>
-        </label>
-        {#if bed.end === 'fade'}
-          {@render numberField(
-            'Uitfaden (s)',
-            bed.fade_seconds,
-            v => (target.fade_seconds = v ?? null),
-            { min: 0, step: 'any', placeholder: 'standaard van de audio' }
-          )}
-        {/if}
-      </div>
-      <p class="text-xs text-base-content/70">
-        Het bed loopt van het eerste tot en met het laatste blok. De aanloop is de tijd tussen het
-        begin van het bed en het eerste blok.
+      <p class="text-sm text-base-content/70">
+        Klik op een blok, een pauze of de muziek om die aan te passen. Sleep om te verplaatsen.
       </p>
-      {@render errorList('bed-errors', grouped.bed)}
     {/if}
-  </div>
 
-  <div class="flex justify-end">
-    <MaybeTooltip
-      when={!canWrite}
-      tip="Geen rechten"
-      placement="tooltip-left"
-    >
-      <button
-        type="submit"
-        class="btn btn-primary"
-        disabled={disabled || !dirty}
+    <div class="flex justify-end">
+      <MaybeTooltip
+        when={!canWrite}
+        tip="Geen rechten"
+        placement="tooltip-left"
       >
-        {#if saving}
-          <span class="loading loading-sm loading-spinner"></span>
-        {:else}
-          <Check class="h-5 w-5" />
-        {/if}
-        Formaat opslaan
-      </button>
-    </MaybeTooltip>
-  </div>
+        <button
+          type="submit"
+          class="btn btn-primary"
+          disabled={disabled || !dirty}
+        >
+          {#if saving}
+            <span class="loading loading-sm loading-spinner"></span>
+          {:else}
+            <Check class="h-5 w-5" />
+          {/if}
+          Formaat opslaan
+        </button>
+      </MaybeTooltip>
+    </div>
+  {/if}
 </form>

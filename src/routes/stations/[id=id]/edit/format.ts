@@ -1,8 +1,14 @@
-import type { BulletinFormat, FormatBed, FormatElement } from '#lib/api/generated/types.gen.js'
+import type {
+  Asset,
+  AssetKind,
+  BulletinFormat,
+  FormatBed,
+  FormatElement,
+} from '#lib/api/generated/types.gen.js'
 
-export type Format = BulletinFormat
 export type { FormatBed, FormatElement }
 export type ElementType = FormatElement['type']
+export type AudioRef = Pick<FormatBed, 'scope' | 'slot'>
 
 export const TYPE_LABELS: Record<ElementType, string> = {
   story: 'Bericht',
@@ -11,60 +17,103 @@ export const TYPE_LABELS: Record<ElementType, string> = {
   gap: 'Stilte',
 }
 
+export const OWNER_LABELS = { station_voice: 'nieuwslezer', station: 'zender' } as const
+
 export const MAX_ELEMENTS = 50
 export const MAX_STORIES = 20
 
+/** Stands for the bed where a block ID is expected; IDs cannot hold a #. */
+export const BED = '#bed'
+
+/** Usual slots of a newsreader's own audio, which the station does not know. */
+const VOICE_SLOTS: Record<AssetKind, string[]> = { speech: ['intro', 'outro'], sound: ['jingle'] }
+
+/** Lengths to draw with where the real ones depend on the newsreader. */
+const STORY_SECONDS = 25
+const VOICE_ASSET = { duration_seconds: 5, mix_point: 3, fade_seconds: 2 }
+
 /** Labels for error paths below an element or the bed. */
-const FORMAT_FIELD_LABELS: Record<string, string> = {
-  elements: 'Blokken',
-  id: 'ID',
-  type: 'Soort',
-  scope: 'Eigenaar',
-  slot: 'Slot',
-  required: 'Verplicht',
+const FIELD_LABELS: Record<string, string> = {
+  scope: 'Audio',
+  slot: 'Audio',
   duration: 'Duur',
-  offset: 'Verschuiving',
+  offset: 'Pauze of overlap',
   first: 'Eerste blok',
   last: 'Laatste blok',
-  lead_in: 'Aanloop',
-  'lead_in.seconds': 'Aanloop',
-  'lead_in.cue': 'Aanloop',
+  lead_in: 'Muziek vooraf',
+  'lead_in.seconds': 'Muziek vooraf',
+  'lead_in.cue': 'Muziek vooraf',
   gain: 'Volume',
-  loop: 'Herhalen',
   end: 'Einde',
   fade_seconds: 'Uitfaden',
 }
 
-/** A new block of type with an ID no other block has. */
-export function newElement(type: ElementType, elements: FormatElement[]): FormatElement {
+/** "nieuws_kort" as "Nieuws kort". */
+export const slotLabel = (slot = ''): string =>
+  slot ? slot[0].toUpperCase() + slot.slice(1).replaceAll('_', ' ') : 'Kies audio'
+
+export function elementLabel(element: FormatElement, elements: FormatElement[]): string {
+  if (element.type === 'gap') return 'Stilte'
+  if (element.type !== 'story') return slotLabel(element.slot)
+  const stories = elements.filter(e => e.type === 'story')
+  return `Bericht ${stories.findIndex(e => e.id === element.id) + 1}`
+}
+
+export function offsetLabel(offset = 0): string {
+  const seconds = Math.abs(offset).toLocaleString('nl-NL')
+  return offset > 0 ? `${seconds} s pauze` : offset < 0 ? `${seconds} s overlap` : 'direct'
+}
+
+/** The audio a block or bed of this kind can play. */
+export const audioOptions = (kind: AssetKind, assets: Asset[]): AudioRef[] => [
+  ...VOICE_SLOTS[kind].map(slot => ({ scope: 'station_voice' as const, slot })),
+  ...assets.filter(a => a.kind === kind).map(a => ({ scope: 'station' as const, slot: a.slot })),
+]
+
+/** A new block for position at, with an ID no other block has. */
+export function newElement(
+  type: ElementType,
+  elements: FormatElement[],
+  at: number,
+  assets: Asset[]
+): FormatElement {
   const ids = new Set(elements.map(e => e.id))
   let n = 1
   while (ids.has(`${type}-${n}`)) n++
   const id = `${type}-${n}`
-  if (type === 'voice' || type === 'sound') {
-    return {
-      id,
-      type,
-      scope: type === 'voice' ? 'station_voice' : 'station',
-      slot: '',
-      required: true,
-    }
-  }
   if (type === 'gap') return { id, type, duration: 0.5 }
-  return { id, type }
+  if (type === 'story') {
+    // Keeps the pause that is already between the stories.
+    const next = [elements[at], elements[at - 1]].find(e => e?.type === 'story')
+    return { id, type, offset: Math.max(0, next?.offset ?? 0) || undefined }
+  }
+  const scope = type === 'voice' ? 'station_voice' : 'station'
+  const options = audioOptions(type === 'voice' ? 'speech' : 'sound', assets)
+  const slot = options.find(o => o.scope === scope)?.slot ?? ''
+  return { id, type, scope, slot, required: true }
 }
 
-/** A copy of elements with the block at index moved by delta, or unchanged at an edge. */
-export function moveElement(
-  elements: FormatElement[],
-  index: number,
-  delta: -1 | 1
-): FormatElement[] {
-  const target = index + delta
-  if (target < 0 || target >= elements.length) return elements
-  const moved = [...elements]
-  ;[moved[index], moved[target]] = [moved[target], moved[index]]
+/** A copy of elements with the block moved to index to. */
+export function moveElement(elements: FormatElement[], id: string, to: number): FormatElement[] {
+  const moved = elements.filter(e => e.id !== id)
+  moved.splice(to, 0, ...elements.filter(e => e.id === id))
   return moved
+}
+
+/** The IDs of the blocks the bed plays under. */
+export function idsUnderBed(elements: FormatElement[], bed: FormatBed | null): string[] {
+  const ids = elements.map(e => e.id)
+  return bed ? ids.slice(ids.indexOf(bed.first), ids.indexOf(bed.last) + 1) : []
+}
+
+/** The bed from the first to the last of these blocks, or none when they are gone. */
+export function stretchBed(
+  bed: FormatBed | null,
+  elements: FormatElement[],
+  ids: string[]
+): FormatBed | null {
+  const under = elements.filter(e => ids.includes(e.id))
+  return bed && under.length > 0 ? { ...bed, first: under[0].id, last: under.at(-1)!.id } : null
 }
 
 /** A bed over all blocks, with the station-voice jingle and its mix point as lead-in. */
@@ -83,8 +132,63 @@ export function defaultBed(elements: FormatElement[]): FormatBed {
   }
 }
 
+const stories: FormatElement[] = [1, 2, 3, 4].map(n => ({
+  id: `story-${n}`,
+  type: 'story',
+  offset: n > 1 ? 1 : undefined,
+}))
+const speech = (slot: string): FormatElement => ({
+  id: slot,
+  type: 'voice',
+  scope: 'station_voice',
+  slot,
+  required: false,
+})
+
+/** Formats to start from. */
+export const EXAMPLES = [
+  { name: 'Jingle onder de berichten', elements: stories, bed: defaultBed(stories) },
+  { name: 'Alleen berichten', elements: stories, bed: null },
+  {
+    name: 'Intro, berichten en outro',
+    elements: [speech('intro'), ...stories, speech('outro')],
+    bed: null,
+  },
+]
+
+/** Start and length of every block, with the bed's lead-in and fade, in seconds. */
+export function schedule(elements: FormatElement[], bed: FormatBed | null, assets: Asset[]) {
+  const audio = (ref: Partial<AudioRef>) =>
+    assets.find(a => ref.scope === 'station' && a.slot === ref.slot) ?? VOICE_ASSET
+  let end = 0
+  const blocks = elements.map(e => {
+    const seconds =
+      e.type === 'story'
+        ? STORY_SECONDS
+        : e.type === 'gap'
+          ? (e.duration ?? 0)
+          : audio(e).duration_seconds
+    const start = end + (e.offset ?? 0)
+    end = start + seconds
+    return { start, seconds }
+  })
+  const first = elements.findIndex(e => e.id === bed?.first)
+  const last = elements.findIndex(e => e.id === bed?.last)
+  if (!bed || !blocks[first] || !blocks[last]) return { blocks, total: end, bed: null }
+
+  const lead = (bed.lead_in.cue ? audio(bed).mix_point : bed.lead_in.seconds) ?? 0
+  const fade = bed.end === 'fade' ? (bed.fade_seconds ?? audio(bed).fade_seconds ?? 0) : 0
+  // A bed that starts before the first block moves the whole bulletin back.
+  const shift = Math.max(0, lead - blocks[first].start)
+  return {
+    blocks: blocks.map(b => ({ ...b, start: b.start + shift })),
+    total: Math.max(end, blocks[last].start + blocks[last].seconds + fade) + shift,
+    bed: { first, last, lead, fade },
+  }
+}
+
 /** The document Babbel stores; an emptied lead-in is zero. */
-export const toFormat = (elements: FormatElement[], bed: FormatBed | null): Format => ({
+export const toFormat = (elements: FormatElement[], bed: FormatBed | null): BulletinFormat => ({
   version: 1,
   elements,
   bed: bed && {
@@ -93,23 +197,12 @@ export const toFormat = (elements: FormatElement[], bed: FormatBed | null): Form
   },
 })
 
-/**
- * Splits field errors of a format PUT by where they belong: each block's
- * errors under its index, the bed's, and the rest.
- */
-export function groupFormatErrors(errors: Record<string, string>) {
-  const blocks = new Map<number, [string, string][]>()
-  const bed: [string, string][] = []
-  const other: [string, string][] = []
-  for (const [path, message] of Object.entries(errors)) {
-    const block = /^elements\[(\d+)\]\.?(.*)$/.exec(path)
-    const field = block ? block[2] : /^bed\.?(.*)$/.exec(path)?.[1]
-    const entry: [string, string] = [field ? (FORMAT_FIELD_LABELS[field] ?? field) : '', message]
-    if (block) {
-      const index = Number(block[1])
-      blocks.set(index, [...(blocks.get(index) ?? []), entry])
-    } else if (field !== undefined) bed.push(entry)
-    else other.push([FORMAT_FIELD_LABELS[path] ?? path, message])
-  }
-  return { blocks, bed, other }
+/** The field errors of a format PUT with the ID of the block they are about, or BED. */
+export function formatErrors(errors: Record<string, string>, elements: FormatElement[]) {
+  return Object.entries(errors).map(([path, message]) => {
+    const [, index, field = path] = /^(?:elements\[(\d+)\]|bed)\.?(.*)$/.exec(path) ?? []
+    const id = index ? elements[Number(index)]?.id : path.startsWith('bed') ? BED : null
+    const label = FIELD_LABELS[field]
+    return { id, text: label ? `${label}: ${message}` : message }
+  })
 }
