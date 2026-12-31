@@ -13,16 +13,11 @@
   let { value, first, onchange }: Props = $props()
 
   type Mode = 'overlap' | 'direct' | 'pause'
-  // Keeps the field open while someone types a value that starts with 0.
-  let picked = $state<Mode>()
+  // Keeps the field open while someone empties it or types a value that starts with 0.
+  let typing = $state<Mode>()
   const mode = $derived(
-    picked ?? (!value ? 'direct' : value > 0 ? 'pause' : first ? 'direct' : 'overlap')
+    !value ? (typing ?? 'direct') : value > 0 ? 'pause' : first ? 'direct' : 'overlap'
   )
-
-  function pick(next: Mode): void {
-    picked = next
-    onchange({ overlap: -0.5, direct: undefined, pause: 1 }[next])
-  }
 </script>
 
 <Segments
@@ -31,14 +26,17 @@
     ? { direct: 'Direct', pause: 'Eerst stil' }
     : { overlap: 'Overlap', direct: 'Direct', pause: 'Pauze' }}
   value={mode}
-  onpick={pick}
+  onpick={next => {
+    typing = undefined
+    onchange({ overlap: -0.5, direct: undefined, pause: 1 }[next])
+  }}
 >
   {#if mode !== 'direct'}
     <SecondsInput
       label={mode === 'pause' ? 'Seconden pauze' : 'Seconden overlap'}
       value={value && Math.abs(value)}
       onchange={v => {
-        picked = mode
+        typing = mode
         onchange(v && (mode === 'pause' ? Math.abs(v) : -Math.abs(v)))
       }}
     />

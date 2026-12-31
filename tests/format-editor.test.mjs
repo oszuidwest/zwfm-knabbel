@@ -11,6 +11,7 @@ const {
   BED,
   EXAMPLES,
   defaultBed,
+  elementLabel,
   formatErrors,
   idsUnderBed,
   moveElement,
@@ -70,6 +71,29 @@ test('blocks render in order with their start times', () => {
   )
   // 4 s opener, 5 s intro that overlaps it by 2.5 s, 25 s story, 0.5 s silence.
   assert.match(html, /Duurt ongeveer 0:32/)
+})
+
+test('blocks that share a name are numbered', () => {
+  const gap = id => ({ id, type: 'gap', duration: 1 })
+  const elements = [
+    gap('a'),
+    { id: 's', type: 'story' },
+    gap('b'),
+    { ...gap('c'), type: 'sound', slot: 'tune' },
+  ]
+  assert.deepEqual(
+    elements.map(e => elementLabel(e, elements)),
+    ['Stilte 1', 'Bericht 1', 'Stilte 2', 'Tune']
+  )
+})
+
+test('a short last block that overlaps a longer one does not shorten the bulletin', () => {
+  const elements = [
+    { id: 'long', type: 'gap', duration: 20 },
+    { id: 'short', type: 'gap', duration: 2, offset: -10 },
+  ]
+  assert.equal(schedule(elements, null, assets).total, 20)
+  assert.equal(schedule(elements, { ...defaultBed(elements), end: 'cut' }, assets).total, 23)
 })
 
 test('without write permission nothing can be added', () => {

@@ -75,19 +75,16 @@
       .join(' ') + ' 56px'
   )
 
-  /** Where the add menu puts a block. */
-  let addAt = $state(0)
+  /** Where the add menu puts a block; -1 while it is closed. */
+  let addAt = $state(-1)
   /** The dragged block: its index, the index it would get, and where the pointer was and is. */
   let drag = $state<{ from: number; to: number; startX: number; x: number }>()
   /** The other end of the bed while one end is dragged. */
   let anchor: string | undefined
 
-  /** The middle of every block on screen. */
-  const middles = () =>
-    [...grid.querySelectorAll<HTMLElement>('[data-block]')].map(el => {
-      const { left, width } = el.getBoundingClientRect()
-      return { id: el.dataset.block!, x: left + width / 2 }
-    })
+  /** Where every block is on screen. */
+  const boxes = () =>
+    [...grid.querySelectorAll('[data-block]')].map(el => el.getBoundingClientRect())
 
   // Touch scrolls the timeline; the buttons Eerder and Later move a block there.
   function grab(e: PointerEvent & { currentTarget: HTMLElement }, index: number): void {
@@ -100,7 +97,7 @@
     if (!drag) return
     const { from } = drag
     drag.x = x
-    drag.to = middles().filter((m, i) => i !== from && m.x < x).length
+    drag.to = boxes().filter((b, i) => i !== from && (b.left + b.right) / 2 < x).length
   }
 
   function drop(): void {
@@ -110,8 +107,9 @@
 
   function stretchTo(x: number): void {
     if (!anchor) return
-    const [nearest] = middles().sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))
-    onstretch([anchor, nearest.id])
+    // The block under the pointer, or the nearest one next to a pause.
+    const at = boxes().findIndex((b, i, all) => !all[i + 1] || x < (b.right + all[i + 1].left) / 2)
+    onstretch([anchor, elements[at].id])
   }
 
   const canAdd = (type: ElementType): boolean =>
@@ -299,6 +297,7 @@
           style:grid-column={2 * at + 2}
           role="presentation"
           onpointerdown={e => {
+            if (e.button) return
             e.currentTarget.setPointerCapture(e.pointerId)
             anchor = other
           }}
@@ -323,10 +322,14 @@
   </div>
 </div>
 
-<!-- Closes at once: while it faded out, its content would already be about the next block. -->
+<!-- No fade: its content goes as soon as it closes. -->
 <div
   bind:this={menu}
   popover="auto"
+  inert={disabled}
+  ontoggle={e => {
+    if (e.newState === 'closed') addAt = -1
+  }}
   role="dialog"
   aria-label="Tussen de blokken"
   class="dropdown dropdown-center w-86 max-w-[calc(100vw-1rem)] space-y-4 rounded-xl border border-base-300 bg-base-100 p-4 shadow-xl transition-none"

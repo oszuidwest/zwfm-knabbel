@@ -45,11 +45,15 @@ const FIELD_LABELS: Record<string, string> = {
 export const slotLabel = (slot = ''): string =>
   slot ? slot[0].toUpperCase() + slot.slice(1).replaceAll('_', ' ') : 'Kies audio'
 
+const elementName = ({ type, slot }: FormatElement): string =>
+  type === 'story' ? 'Bericht' : type === 'gap' ? 'Stilte' : slotLabel(slot)
+
+/** The name of a block, numbered for stories and for blocks that share a name. */
 export function elementLabel(element: FormatElement, elements: FormatElement[]): string {
-  if (element.type === 'gap') return 'Stilte'
-  if (element.type !== 'story') return slotLabel(element.slot)
-  const stories = elements.filter(e => e.type === 'story')
-  return `Bericht ${stories.findIndex(e => e.id === element.id) + 1}`
+  const name = elementName(element)
+  const same = elements.filter(e => elementName(e) === name)
+  if (element.type !== 'story' && same.length === 1) return name
+  return `${name} ${same.findIndex(e => e.id === element.id) + 1}`
 }
 
 export function offsetLabel(offset = 0): string {
@@ -161,9 +165,11 @@ export function schedule(elements: FormatElement[], bed: FormatBed | null, asset
     end = start + seconds
     return { start, seconds }
   })
+  // A short last block can end before the one it overlaps.
+  const total = Math.max(0, ...blocks.map(b => b.start + b.seconds))
   const first = elements.findIndex(e => e.id === bed?.first)
   const last = elements.findIndex(e => e.id === bed?.last)
-  if (!bed || !blocks[first] || !blocks[last]) return { blocks, total: end, bed: null }
+  if (!bed || !blocks[first] || !blocks[last]) return { blocks, total, bed: null }
 
   const lead = (bed.lead_in.cue ? audio(bed).mix_point : bed.lead_in.seconds) ?? 0
   const fade = bed.end === 'fade' ? (bed.fade_seconds ?? audio(bed).fade_seconds ?? 0) : 0
@@ -171,7 +177,7 @@ export function schedule(elements: FormatElement[], bed: FormatBed | null, asset
   const shift = Math.max(0, lead - blocks[first].start)
   return {
     blocks: blocks.map(b => ({ ...b, start: b.start + shift })),
-    total: Math.max(end, blocks[last].start + blocks[last].seconds + fade) + shift,
+    total: Math.max(total, blocks[last].start + blocks[last].seconds + fade) + shift,
     bed: { first, last, lead, fade },
   }
 }

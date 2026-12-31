@@ -78,6 +78,8 @@
   function remove(): void {
     if (selected === BED) bed = null
     else arrange(elements.filter(e => e.id !== selected))
+    // A new block can get the ID of a removed one.
+    errors = errors.filter(e => e.id !== selected)
     selected = null
   }
 
@@ -303,7 +305,7 @@
         </div>
 
         <div class="flex flex-wrap items-start gap-x-6 gap-y-4">
-          {#key at}
+          {#key selected}
             {#if element}
               {#if element.type === 'gap'}
                 <div class="space-y-1">
