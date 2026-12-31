@@ -80,8 +80,8 @@
   function remove(): void {
     if (selected === BED) bed = null
     else arrange(elements.filter(e => e.id !== selected))
-    // A new block can get the ID of a removed one.
-    errors = errors.filter(e => e.id !== selected)
+    // A new block can get the ID of a removed one, and a new bed has the same one.
+    errors = errors.filter(e => e.id !== selected && (bed || e.id !== BED))
     selected = null
   }
 
