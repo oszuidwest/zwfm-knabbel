@@ -78,9 +78,10 @@ test('an AI voice generates its audio instead of recording it', () => {
 })
 
 test('a story lists a player per voice and offers new audio behind a button', () => {
-  const { html, button } = editPage(voices.slice(0, 2).map(recording), 3)
+  const { html, button } = editPage(voices.map(recording), 3)
   assert.match(html, /<audio[^>]*src="[^"]*\/stories\/1\/audio\/3\?v=7"/)
   assert.match(html, /<audio[^>]*src="[^"]*\/stories\/1\/audio\/4\?v=7"/)
+  assert.ok(html.includes('Noor (AI-stem)'))
   assert.ok(html.includes('aria-label="Opname van Bart verwijderen"'))
   assert.ok(html.includes('aria-label="Opname van Bart opnieuw maken"'))
   assert.ok(button('Opname toevoegen'))
