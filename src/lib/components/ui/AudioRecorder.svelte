@@ -182,6 +182,7 @@
 
 <!-- The microphone choice is rarely changed, so it sits behind a gear. -->
 {#snippet tools()}
+  {@render children?.(recorderState === 'recorded')}
   {#if env.mediaDevices}
     <details
       class="dropdown dropdown-top"
@@ -224,16 +225,7 @@
         </select>
       </label>
     </details>
-    {#if children}
-      <span
-        class="text-base-content/30"
-        aria-hidden="true"
-      >
-        |
-      </span>
-    {/if}
   {/if}
-  {@render children?.(recorderState === 'recorded')}
 {/snippet}
 
 <div

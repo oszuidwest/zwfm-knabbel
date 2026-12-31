@@ -1,8 +1,8 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte'
+  import { tick, type Snippet } from 'svelte'
   import { getMediaUrl } from '#lib/api/client.js'
   import { AUDIO_ACCEPT } from '#lib/audio/upload.js'
-  import { AudioLines, Trash2, X } from '#lib/components/icons.js'
+  import { AudioLines, Plus, RefreshCw, Trash2, X } from '#lib/components/icons.js'
   import AudioRecorder from '#lib/components/ui/AudioRecorder.svelte'
   import VoicePicker from '#lib/components/ui/VoicePicker.svelte'
   import { AudioPlayer, fieldA11y, fieldMessages } from '#lib/components/ui/index.js'
@@ -51,7 +51,20 @@
   // Bumped to remount the recorder and file input, which drops the take and empties the input.
   let recorderKey = $state(0)
 
+  let controls = $state<HTMLDivElement | null>(null)
+  const busy = $derived(recording || !!audioFile)
+  // Closes again once new audio is stored, because the recordings change then.
+  let adding = $derived(!recordings?.length)
+
   const isAi = (id: number) => !!voices.find(voice => voice.id === id)?.elevenlabs_voice_id
+
+  // The controls take the focus, because the button that opened them can be gone.
+  async function add(id: number): Promise<void> {
+    voiceId = id
+    adding = true
+    await tick()
+    controls?.querySelector('select')?.focus()
+  }
 
   // The error is about the audio sent last.
   function setAudio(file: File | null): void {
@@ -70,33 +83,40 @@
 </script>
 
 <fieldset class="fieldset">
-  <legend class="fieldset-legend text-base font-medium">Audio</legend>
-  <div class="flex flex-col gap-4 text-base">
+  <legend class="fieldset-legend">Audio</legend>
+  <div class="flex max-w-xl flex-col gap-4 text-base">
     {@render children?.()}
 
-    {#if recordings}
-      <ul class="space-y-2">
+    {#if recordings?.length}
+      <ul class="space-y-4">
         {#each recordings as entry (entry.voice_id)}
           {@const label = `Opname van ${entry.voice_name}`}
-          <li class="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span class="w-24 text-sm font-medium wrap-break-word">
-              {entry.voice_name}
-              {#if isAi(entry.voice_id)}
-                <span class="badge badge-ghost badge-sm">AI</span>
-              {/if}
-            </span>
-            <div class="order-last min-w-0 basis-full sm:order-0 sm:flex-1 sm:basis-0">
+          <li class="flex items-center gap-2">
+            <div class="min-w-0 flex-1">
               <AudioPlayer
                 src={getMediaUrl(`${entry.audio_url}?v=${audioVersion}`)}
                 duration={entry.duration_seconds}
                 {label}
-                size="sm"
+                title="{entry.voice_name}{isAi(entry.voice_id) ? ' (AI-stem)' : ''}"
               />
             </div>
             {#if canWrite}
               <button
                 type="button"
-                class="btn ml-auto btn-square btn-ghost btn-sm hover:text-error"
+                class="btn ml-1 btn-sm max-sm:btn-square"
+                aria-label="{label} opnieuw maken"
+                onclick={() => add(entry.voice_id)}
+                disabled={disabled || busy}
+              >
+                <RefreshCw
+                  aria-hidden="true"
+                  class="h-4 w-4"
+                />
+                <span class="max-sm:hidden">Opnieuw</span>
+              </button>
+              <button
+                type="button"
+                class="btn btn-square btn-ghost btn-sm hover:text-error"
                 aria-label="{label} verwijderen"
                 onclick={() => ondelete?.(entry)}
                 {disabled}
@@ -108,19 +128,20 @@
               </button>
             {/if}
           </li>
-        {:else}
-          <li class="text-sm text-base-content/60">Nog niemand heeft dit bericht ingesproken.</li>
         {/each}
       </ul>
     {/if}
 
-    {#if canWrite}
-      <div class={['flex flex-col gap-3', recordings && 'border-t border-base-300 pt-4']}>
+    {#if canWrite && (adding || busy)}
+      <div
+        bind:this={controls}
+        class="flex flex-col gap-3"
+      >
         <VoicePicker
           bind:voiceId
           {voices}
           {recordings}
-          busy={recording || !!audioFile}
+          {busy}
           {disabled}
         >
           {#if isAi(voiceId)}
@@ -152,7 +173,7 @@
                 {#snippet children(hasTake: boolean)}
                   <button
                     type="button"
-                    class="link text-sm disabled:pointer-events-none disabled:opacity-50"
+                    class="btn btn-ghost"
                     {...fieldA11y('audio', error)}
                     onclick={() => fileInput?.click()}
                     disabled={disabled || !voiceId}
@@ -191,6 +212,21 @@
           <p class="text-sm text-base-content/70">Het bericht wordt eerst opgeslagen.</p>
         {/if}
       </div>
+    {:else if canWrite}
+      <button
+        type="button"
+        class="btn -ml-3 w-fit btn-ghost btn-sm"
+        onclick={() => add(recordings?.some(entry => entry.voice_id === voiceId) ? 0 : voiceId)}
+        {disabled}
+      >
+        <Plus
+          aria-hidden="true"
+          class="h-4 w-4"
+        />
+        Opname toevoegen
+      </button>
+    {:else if !recordings?.length}
+      <p class="text-sm text-base-content/60">Nog niemand heeft dit bericht ingesproken.</p>
     {/if}
   </div>
   {@render fieldMessages('audio', error)}
