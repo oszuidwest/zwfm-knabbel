@@ -43,6 +43,7 @@ const format = {
 const assets = [
   { slot: 'opener', kind: 'sound', duration_seconds: 4, mix_point: 3, fade_seconds: null },
   { slot: 'afsluiter', kind: 'speech', duration_seconds: 2, mix_point: null, fade_seconds: null },
+  { slot: 'tune', kind: 'sound', duration_seconds: 2, mix_point: null, fade_seconds: null },
 ]
 
 const renderEditor = (initial, canWrite = true) =>
@@ -158,20 +159,17 @@ test('an emptied lead-in is saved as zero', () => {
   assert.equal(toFormat([], null).bed, null)
 })
 
-test('a bed that needs a cue its audio lacks is reported, as Babbel makes no bulletin with it', () => {
-  const show = (slot, bed) =>
-    /De muziek heeft (.+), dus/.exec(
-      renderEditor({
-        format: {
-          ...format,
-          bed: { ...defaultBed(format.elements), scope: 'station', slot, ...bed },
-        },
-      })
-    )?.[1]
-  assert.equal(show('opener'), undefined)
-  assert.equal(show('afsluiter'), 'geen mixpunt')
-  assert.equal(show('afsluiter', { lead_in: { seconds: 1 } }), undefined)
-  assert.equal(show('opener', { end: 'backtime' }), 'geen eigen einde na de lus')
+test('a bed that needs a cue its sound lacks is reported', () => {
+  const show = (slot, change) => {
+    const bed = { ...defaultBed(format.elements), scope: 'station', slot, ...change }
+    return renderEditor({ format: { ...format, bed } })
+  }
+  assert.doesNotMatch(show('opener'), /role="alert"/)
+  assert.match(show('tune'), /geen mixpunt/)
+  assert.doesNotMatch(show('tune', { lead_in: { seconds: 1 } }), /role="alert"/)
+  assert.match(show('opener', { end: 'backtime' }), /geen eigen einde na de lus/)
+  // Speech under the bulletin is refused on save.
+  assert.doesNotMatch(show('afsluiter'), /role="alert"/)
 })
 
 test('format errors appear at their block, the bed or the format', () => {

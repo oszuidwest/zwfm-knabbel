@@ -253,7 +253,7 @@
         role="alert"
         class="text-sm text-error"
       >
-        De muziek heeft {problem}, dus er komt geen bulletin.
+        De muziek heeft {problem}, dus met deze muziek komt er geen bulletin.
       </p>
     {/if}
 

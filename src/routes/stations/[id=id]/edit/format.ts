@@ -180,10 +180,10 @@ export function schedule(elements: FormatElement[], bed: FormatBed | null, asset
   }
 }
 
-/** What the bed needs and the station's audio lacks. Babbel stores that, but makes no bulletin. */
+/** What the bed needs and the station's sound lacks. Babbel stores that, but fails when it uses it. */
 export function bedProblem(bed: FormatBed | null, assets: Asset[]): string | undefined {
   const audio = assets.find(a => bed?.scope === 'station' && a.slot === bed.slot)
-  if (!bed || !audio) return
+  if (!bed || audio?.kind !== 'sound') return
   if (bed.lead_in.cue && audio.mix_point == null) return 'geen mixpunt'
   if (bed.end === 'backtime' && (audio.loop_end ?? Infinity) >= audio.duration_seconds)
     return 'geen eigen einde na de lus'
