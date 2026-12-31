@@ -158,6 +158,22 @@ test('an emptied lead-in is saved as zero', () => {
   assert.equal(toFormat([], null).bed, null)
 })
 
+test('a bed that needs a cue its audio lacks is reported, as Babbel makes no bulletin with it', () => {
+  const show = (slot, bed) =>
+    /De muziek heeft (.+), dus/.exec(
+      renderEditor({
+        format: {
+          ...format,
+          bed: { ...defaultBed(format.elements), scope: 'station', slot, ...bed },
+        },
+      })
+    )?.[1]
+  assert.equal(show('opener'), undefined)
+  assert.equal(show('afsluiter'), 'geen mixpunt')
+  assert.equal(show('afsluiter', { lead_in: { seconds: 1 } }), undefined)
+  assert.equal(show('opener', { end: 'backtime' }), 'geen eigen einde na de lus')
+})
+
 test('format errors appear at their block, the bed or the format', () => {
   const errors = fieldErrorsFromProblem({
     errors: [

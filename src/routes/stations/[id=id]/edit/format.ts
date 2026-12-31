@@ -34,8 +34,6 @@ const FIELD_LABELS: Record<string, string> = {
   first: 'Eerste blok',
   last: 'Laatste blok',
   lead_in: 'Muziek vooraf',
-  'lead_in.seconds': 'Muziek vooraf',
-  'lead_in.cue': 'Muziek vooraf',
   gain: 'Volume',
   end: 'Einde',
   fade_seconds: 'Uitfaden',
@@ -182,6 +180,15 @@ export function schedule(elements: FormatElement[], bed: FormatBed | null, asset
   }
 }
 
+/** What the bed needs and the station's audio lacks. Babbel stores that, but makes no bulletin. */
+export function bedProblem(bed: FormatBed | null, assets: Asset[]): string | undefined {
+  const audio = assets.find(a => bed?.scope === 'station' && a.slot === bed.slot)
+  if (!bed || !audio) return
+  if (bed.lead_in.cue && audio.mix_point == null) return 'geen mixpunt'
+  if (bed.end === 'backtime' && (audio.loop_end ?? Infinity) >= audio.duration_seconds)
+    return 'geen eigen einde na de lus'
+}
+
 /** The document Babbel stores; an emptied lead-in is zero. */
 export const toFormat = (elements: FormatElement[], bed: FormatBed | null): BulletinFormat => ({
   version: 1,
@@ -195,8 +202,9 @@ export const toFormat = (elements: FormatElement[], bed: FormatBed | null): Bull
 /** The field errors of a format PUT with the ID of the block they are about, or BED. */
 export function formatErrors(errors: Record<string, string>, elements: FormatElement[]) {
   return Object.entries(errors).map(([path, message]) => {
-    const [, index, field = path] = /^(?:elements\[(\d+)\]|bed)\.?(.*)$/.exec(path) ?? []
-    const id = index ? elements[Number(index)]?.id : path.startsWith('bed') ? BED : null
+    const [target, field] = path.split('.')
+    const index = /^elements\[(\d+)\]$/.exec(target)?.[1]
+    const id = index ? elements[Number(index)]?.id : target === 'bed' ? BED : null
     const label = FIELD_LABELS[field]
     return { id, text: label ? `${label}: ${message}` : message }
   })

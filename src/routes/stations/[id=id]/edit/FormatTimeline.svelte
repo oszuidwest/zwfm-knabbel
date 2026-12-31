@@ -163,7 +163,7 @@
         class="row-start-1 text-xs text-base-content/70 tabular-nums"
         style:grid-column={2 * i + 2}
       >
-        {formatDuration(times.blocks[i].start)}
+        {formatDuration(Math.max(0, times.blocks[i].start))}
       </span>
       <button
         type="button"

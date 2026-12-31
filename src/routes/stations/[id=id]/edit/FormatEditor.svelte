@@ -12,6 +12,7 @@
     BED,
     EXAMPLES,
     audioOptions,
+    bedProblem,
     defaultBed,
     elementLabel,
     formatErrors,
@@ -50,6 +51,7 @@
 
   const disabled = $derived(!canWrite || saving)
   const times = $derived(schedule(elements, bed, assets))
+  const problem = $derived(bedProblem(bed, assets))
   const at = $derived(elements.findIndex(e => e.id === selected))
   const element = $derived<FormatElement | undefined>(elements[at])
   const dirty = $derived(
@@ -245,6 +247,15 @@
       onmove={(from, to) => arrange(moveElement(elements, from, to))}
       onstretch={stretch}
     />
+
+    {#if problem}
+      <p
+        role="alert"
+        class="text-sm text-error"
+      >
+        De muziek heeft {problem}, dus er komt geen bulletin.
+      </p>
+    {/if}
 
     {#if errors.length > 0}
       <ul
