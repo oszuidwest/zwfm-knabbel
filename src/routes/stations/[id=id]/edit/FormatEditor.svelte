@@ -126,7 +126,7 @@
 
 {#snippet bedFields(bed: FormatBed)}
   {@render audioFields(bed, 'Muziek')}
-  <fieldset>
+  <fieldset class="min-w-0">
     <legend class="mb-1 text-sm font-medium">Loopt van en tot en met</legend>
     <div class="flex gap-2">
       {#each [['first', 'Eerste blok'], ['last', 'Laatste blok']] as const as [end, label] (end)}

@@ -323,12 +323,13 @@
   </div>
 </div>
 
+<!-- Closes at once: while it faded out, its content would already be about the next block. -->
 <div
   bind:this={menu}
   popover="auto"
   role="dialog"
   aria-label="Tussen de blokken"
-  class="dropdown dropdown-center w-86 max-w-[calc(100vw-1rem)] space-y-4 rounded-xl border border-base-300 bg-base-100 p-4 shadow-xl"
+  class="dropdown dropdown-center w-86 max-w-[calc(100vw-1rem)] space-y-4 rounded-xl border border-base-300 bg-base-100 p-4 shadow-xl transition-none"
   style:position-try-fallbacks="flip-block"
 >
   {#if elements[addAt]}
